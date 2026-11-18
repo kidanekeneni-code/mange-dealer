@@ -1,0 +1,227 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+
+}
+.font-heading {
+  font-family: var(--font-montserrat), Arial, Helvetica, sans-serif;
+}
+/* Mengistu premium motion system */
+
+@keyframes pageFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes cardFloatIn {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+    filter: blur(8px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.01);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes iconPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-10deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes softFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-9px) rotate(1deg);
+  }
+}
+
+@keyframes arrowNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes glowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 26px rgba(226, 34, 39, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 52px rgba(226, 34, 39, 0.55);
+  }
+}
+
+@keyframes backgroundDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -18px, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-page-in {
+  animation: pageFadeUp 0.85s ease-out both;
+}
+
+.motion-card {
+  animation: cardFloatIn 0.75s ease-out both;
+}
+
+.motion-card-delay-1 {
+  animation-delay: 0.08s;
+}
+
+.motion-card-delay-2 {
+  animation-delay: 0.16s;
+}
+
+.motion-card-delay-3 {
+  animation-delay: 0.24s;
+}
+
+.motion-card-delay-4 {
+  animation-delay: 0.32s;
+}
+
+.motion-card-delay-5 {
+  animation-delay: 0.4s;
+}
+
+.motion-card-delay-6 {
+  animation-delay: 0.48s;
+}
+
+.motion-icon {
+  animation: iconPop 0.7s ease-out both;
+}
+
+.motion-float {
+  animation: softFloat 4.5s ease-in-out infinite;
+}
+
+.motion-glow {
+  animation: glowPulse 3.8s ease-in-out infinite;
+}
+
+.motion-bg {
+  animation: backgroundDrift 8s ease-in-out infinite;
+}
+
+.motion-arrow {
+  display: inline-block;
+  transition: transform 0.25s ease;
+}
+
+.group:hover .motion-arrow {
+  animation: arrowNudge 0.75s ease-in-out infinite;
+}
+
+.motion-hover-lift {
+  transition:
+    transform 0.35s ease,
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease;
+}
+
+.motion-hover-lift:hover {
+  transform: translateY(-10px) scale(1.015);
+  box-shadow: 0 24px 80px rgba(226, 34, 39, 0.18);
+}
+
+.motion-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.motion-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%);
+  background: linear-gradient(
+    120deg,
+    transparent,
+    rgba(255, 255, 255, 0.22),
+    transparent
+  );
+  transition: transform 0.75s ease;
+}
+
+.motion-button:hover::before {
+  transform: translateX(120%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-in,
+  .motion-card,
+  .motion-icon,
+  .motion-float,
+  .motion-glow,
+  .motion-bg {
+    animation: none !important;
+  }
+
+  .motion-hover-lift:hover {
+    transform: none;
+  }
+}
