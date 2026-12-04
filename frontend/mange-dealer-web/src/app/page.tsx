@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import InstallAppButton from "../components/InstallAppButton";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import ThemeToggleButton from "../components/ThemeToggleButton";
@@ -77,6 +77,20 @@ export default function Home() {
   const showIntro = !introAlreadyPlayed && !introDismissed;
   const copy = t.home;
 
+  useEffect(() => {
+    if (!showIntro || !isMobileViewport) {
+      return;
+    }
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [showIntro, isMobileViewport]);
+
   function closeIntro() {
     try {
       sessionStorage.setItem("mengistuIntroPlayed", "true");
@@ -93,7 +107,19 @@ export default function Home() {
     >
       {showIntro && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black"
+          className={
+            isMobileViewport
+              ? "fixed inset-0 z-[9999] m-0 flex h-[100dvh] min-h-[100svh] w-screen max-h-none max-w-none touch-none items-center justify-center overflow-hidden overscroll-none rounded-none bg-[#1f0d09] p-0"
+              : "fixed inset-0 z-[9999] flex items-center justify-center bg-black"
+          }
+          style={
+            isMobileViewport
+              ? {
+                  background:
+                    "linear-gradient(180deg, #1f0d09 0%, #200d09 50%, #210e0a 100%)",
+                }
+              : undefined
+          }
           role="dialog"
           aria-modal="true"
           aria-label="Intro video"
@@ -115,13 +141,28 @@ export default function Home() {
             preload="metadata"
             onEnded={closeIntro}
             onError={closeIntro}
-            className="h-full w-full object-contain lg:object-cover"
+            className={
+              isMobileViewport
+                ? "m-0 block h-[100dvh] min-h-[100svh] w-full max-h-none max-w-none rounded-none object-contain object-center p-0"
+                : "h-full w-full object-contain lg:object-cover"
+            }
           />
+
+          {isMobileViewport && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(180deg, #1f0d09 0%, rgba(31,13,9,0.92) 9%, rgba(31,13,9,0) 20%, rgba(33,14,10,0) 80%, rgba(33,14,10,0.92) 91%, #210e0a 100%)",
+              }}
+            />
+          )}
 
           <button
             type="button"
             onClick={closeIntro}
-            className="absolute bottom-6 right-6 min-h-[44px] rounded-full border border-white/25 bg-black/70 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20 sm:bottom-8 sm:right-8 sm:px-6 sm:text-sm"
+            className="absolute bottom-6 right-6 z-10 min-h-[44px] rounded-full border border-white/25 bg-black/70 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20 sm:bottom-8 sm:right-8 sm:px-6 sm:text-sm"
           >
             {copy.skipIntro}
           </button>
