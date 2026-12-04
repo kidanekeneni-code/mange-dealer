@@ -31,11 +31,38 @@ function getIntroPlayedServerSnapshot() {
   return true;
 }
 
+function subscribeMobileViewport(onStoreChange: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) {
+    return () => {};
+  }
+  const mediaQuery = window.matchMedia("(max-width: 767px)");
+  mediaQuery.addEventListener("change", onStoreChange);
+  return () => mediaQuery.removeEventListener("change", onStoreChange);
+}
+
+function getMobileViewportSnapshot() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return window.matchMedia
+    ? window.matchMedia("(max-width: 767px)").matches
+    : window.innerWidth < 768;
+}
+
+function getMobileViewportServerSnapshot() {
+  return false;
+}
+
 export default function Home() {
   const introAlreadyPlayed = useSyncExternalStore(
     subscribeNoop,
     getIntroPlayedSnapshot,
     getIntroPlayedServerSnapshot,
+  );
+  const isMobileViewport = useSyncExternalStore(
+    subscribeMobileViewport,
+    getMobileViewportSnapshot,
+    getMobileViewportServerSnapshot,
   );
   const [introDismissed, setIntroDismissed] = useState(false);
   const { t } = useTranslations();
@@ -72,7 +99,16 @@ export default function Home() {
           aria-label="Intro video"
         >
           <video
-            src="/videos/mange-intro.mp4"
+            key={
+              isMobileViewport
+                ? "/videos/mange-intro-mobile.mp4"
+                : "/videos/mange-intro.mp4"
+            }
+            src={
+              isMobileViewport
+                ? "/videos/mange-intro-mobile.mp4"
+                : "/videos/mange-intro.mp4"
+            }
             autoPlay
             muted
             playsInline

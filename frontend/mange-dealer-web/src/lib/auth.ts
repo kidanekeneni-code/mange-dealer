@@ -194,6 +194,13 @@ export async function signOutSession(): Promise<void> {
       // Always complete local cleanup even if network/server is unreachable
     }
   }
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem("mengistuIntroPlayed");
+    } catch {
+      // Ignore storage errors
+    }
+  }
   clearAuthSession();
 }
 
