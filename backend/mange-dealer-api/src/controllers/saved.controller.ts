@@ -3,6 +3,10 @@ import { supabase } from "../config/supabase";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
 import { getParam, isValidUuid } from "../utils/validation";
+import {
+  isMissingColumnError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 const MEDIA_BUCKET_NAME = "listing-media";
 
@@ -51,7 +55,7 @@ export const getSavedListings = asyncHandler(
       throw new ApiError(401, "Authentication required.");
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("saved_listings")
       .select(
         `
@@ -69,7 +73,28 @@ export const getSavedListings = asyncHandler(
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
+    if (error && isMissingColumnError(error)) {
+      logSupabaseError("saved.list.schema_fallback", error);
+      const fallbackRes = await supabase
+        .from("saved_listings")
+        .select(
+          `
+            *,
+            listings (
+              *,
+              property_details (*),
+              vehicle_details (*),
+              listing_media (*)
+            )
+          `,
+        )
+        .eq("user_id", userId);
+      data = fallbackRes.data as typeof data;
+      error = fallbackRes.error;
+    }
+
     if (error) {
+      logSupabaseError("saved.list", error);
       throw new ApiError(500, "Could not retrieve saved listings.");
     }
 
@@ -140,6 +165,7 @@ export const saveListing = asyncHandler(async (req: Request, res: Response) => {
       throw new ApiError(409, "Listing is already saved.");
     }
 
+    logSupabaseError("saved.create", saveError);
     throw new ApiError(500, "Could not save listing.");
   }
 
@@ -173,6 +199,7 @@ export const unsaveListing = asyncHandler(
       .maybeSingle();
 
     if (error) {
+      logSupabaseError("saved.delete", error);
       throw new ApiError(500, "Could not remove saved listing.");
     }
 

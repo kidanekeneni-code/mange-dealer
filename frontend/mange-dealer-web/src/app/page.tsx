@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import InstallAppButton from "../components/InstallAppButton";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import ThemeToggleButton from "../components/ThemeToggleButton";
+import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
 
 const colors = {
@@ -38,6 +39,13 @@ export default function Home() {
   );
   const [introDismissed, setIntroDismissed] = useState(false);
   const { t } = useTranslations();
+  const session = useAuthSession();
+  const isSignedIn =
+    session.status === "authenticated" && Boolean(session.user);
+  const accountHref =
+    session.user?.role === "admin" ? "/admin" : "/dashboard";
+  const accountLabel =
+    session.user?.role === "admin" ? t.adminNav.adminPanel : t.nav.dashboard;
 
   const showIntro = !introAlreadyPlayed && !introDismissed;
   const copy = t.home;
@@ -224,10 +232,10 @@ export default function Home() {
                 </Link>
 
                 <Link
-                  href="/login"
+                  href={isSignedIn ? accountHref : "/login"}
                   className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white backdrop-blur-md transition hover:bg-white/20 sm:px-4 sm:py-3 sm:text-sm"
                 >
-                  {copy.signInUp}
+                  {isSignedIn ? accountLabel : copy.signInUp}
                 </Link>
               </nav>
 

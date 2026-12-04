@@ -1,4 +1,8 @@
 import { isSupabaseConfigured, supabase } from "../config/supabase";
+import {
+  extractMissingColumnName,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 export type NotificationPriority = "low" | "medium" | "high";
 
@@ -11,6 +15,35 @@ export type CreateNotificationInput = {
   actionHref?: string | null;
 };
 
+const OPTIONAL_NOTIFICATION_COLUMNS = new Set(["priority", "action_href"]);
+
+async function insertNotificationRows(
+  rows: Record<string, unknown>[],
+  context: string,
+): Promise<void> {
+  let workingRows = rows.map((row) => ({ ...row }));
+
+  for (let attempt = 0; attempt <= OPTIONAL_NOTIFICATION_COLUMNS.size; attempt += 1) {
+    const { error } = await supabase.from("notifications").insert(workingRows);
+    if (!error) {
+      return;
+    }
+
+    const missingCol = extractMissingColumnName(error);
+    if (missingCol && OPTIONAL_NOTIFICATION_COLUMNS.has(missingCol)) {
+      workingRows = workingRows.map((row) => {
+        const copy = { ...row };
+        delete copy[missingCol];
+        return copy;
+      });
+      continue;
+    }
+
+    logSupabaseError(context, error);
+    return;
+  }
+}
+
 export async function createNotification(
   input: CreateNotificationInput,
 ): Promise<void> {
@@ -18,18 +51,19 @@ export async function createNotification(
     return;
   }
 
-  const { error } = await supabase.from("notifications").insert({
-    user_id: input.userId,
-    type: input.type,
-    priority: input.priority ?? "medium",
-    title: input.title,
-    message: input.message,
-    action_href: input.actionHref ?? null,
-  });
-
-  if (error) {
-    console.error("[notifications] Failed to create notification:", error.message);
-  }
+  await insertNotificationRows(
+    [
+      {
+        user_id: input.userId,
+        type: input.type,
+        priority: input.priority ?? "medium",
+        title: input.title,
+        message: input.message,
+        action_href: input.actionHref ?? null,
+      },
+    ],
+    "notifications.create",
+  );
 }
 
 export async function notifyActiveAdmins(
@@ -47,7 +81,7 @@ export async function notifyActiveAdmins(
 
   if (error || !admins || admins.length === 0) {
     if (error) {
-      console.error("[notifications] Failed to look up admins:", error.message);
+      logSupabaseError("notifications.lookup_admins", error);
     }
     return;
   }
@@ -67,14 +101,6 @@ export async function notifyActiveAdmins(
     return;
   }
 
-  const { error: insertError } = await supabase
-    .from("notifications")
-    .insert(rows);
-
-  if (insertError) {
-    console.error(
-      "[notifications] Failed to notify admins:",
-      insertError.message,
-    );
-  }
+  await insertNotificationRows(rows, "notifications.notify_admins");
 }
+

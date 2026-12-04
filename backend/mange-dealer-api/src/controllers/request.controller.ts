@@ -14,6 +14,22 @@ import {
   notifyActiveAdmins,
 } from "../services/notification.service";
 import { recordAuditLog } from "../services/audit.service";
+import {
+  extractMissingColumnName,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
+
+const OPTIONAL_REQUEST_INSERT_COLUMNS = new Set([
+  "email",
+  "preferred_contact_method",
+  "category",
+  "location",
+  "budget",
+  "preferred_date",
+  "preferred_time",
+  "deadline",
+  "admin_notes",
+]);
 
 const ALLOWED_REQUEST_TYPES = ["viewing", "purchase", "rent", "enquiry"] as const;
 const ALLOWED_REQUEST_STATUSES = [
@@ -90,6 +106,7 @@ export const getRequests = asyncHandler(async (req: Request, res: Response) => {
   const { data, error, count } = await query;
 
   if (error) {
+    logSupabaseError("requests.list", error);
     throw new ApiError(500, "Could not retrieve client requests.");
   }
 
@@ -239,32 +256,67 @@ export const createRequest = asyncHandler(
       );
     }
 
-    const { data: created, error: insertError } = await supabase
-      .from("client_requests")
-      .insert({
-        user_id: userId,
-        listing_id: listing.id,
-        client_name: user.full_name,
-        phone: resolvedPhone,
-        email: user.email,
-        preferred_contact_method: contactMethod,
-        request_type: requestType,
-        category: listing.category,
-        location:
-          typeof location === "string" && location.trim()
-            ? location.trim()
-            : null,
-        budget:
-          typeof budget === "string" && budget.trim() ? budget.trim() : null,
-        preferred_date: preferredDate || null,
-        preferred_time: preferredTime || null,
-        message: message.trim(),
-        status: "pending",
-      })
-      .select("*")
-      .single();
+    const insertPayload: Record<string, unknown> = {
+      user_id: userId,
+      listing_id: listing.id,
+      client_name: user.full_name,
+      phone: resolvedPhone,
+      email: user.email,
+      preferred_contact_method: contactMethod,
+      request_type: requestType,
+      category: listing.category,
+      location:
+        typeof location === "string" && location.trim()
+          ? location.trim()
+          : null,
+      budget:
+        typeof budget === "string" && budget.trim() ? budget.trim() : null,
+      preferred_date: preferredDate || null,
+      preferred_time: preferredTime || null,
+      message: message.trim(),
+      status: "pending",
+    };
+
+    let created: Record<string, unknown> | null = null;
+    let insertError: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null = null;
+
+    for (let attempt = 0; attempt <= OPTIONAL_REQUEST_INSERT_COLUMNS.size; attempt += 1) {
+      const result = await supabase
+        .from("client_requests")
+        .insert(insertPayload)
+        .select("*")
+        .single();
+
+      created = (result.data as Record<string, unknown> | null) ?? null;
+      insertError = result.error;
+
+      if (!insertError && created) {
+        break;
+      }
+
+      const missingCol = extractMissingColumnName(insertError);
+      if (
+        missingCol &&
+        OPTIONAL_REQUEST_INSERT_COLUMNS.has(missingCol) &&
+        Object.prototype.hasOwnProperty.call(insertPayload, missingCol)
+      ) {
+        console.warn(
+          `[supabase:requests.create] Live client_requests table is missing optional column "${missingCol}". Retrying without it — run database/migrate_live_supabase.sql to sync schema.`,
+        );
+        delete insertPayload[missingCol];
+        continue;
+      }
+
+      break;
+    }
 
     if (insertError || !created) {
+      logSupabaseError("requests.create", insertError);
       throw new ApiError(500, "Could not submit your request.");
     }
 

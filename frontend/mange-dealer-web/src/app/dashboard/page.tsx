@@ -125,46 +125,76 @@ function DashboardOverviewContent() {
       return () => controller.abort();
     }
 
-    Promise.all([
+    Promise.allSettled([
       getSavedListings(controller.signal),
       getRequests({ page: 1, limit: 5, signal: controller.signal }),
       getMeetings({ page: 1, limit: 5, signal: controller.signal }),
       getNotifications({ page: 1, limit: 5, signal: controller.signal }),
-    ])
-      .then(([savedRes, requestsRes, meetingsRes, notificationsRes]) => {
-        if (controller.signal.aborted) return;
-        setState({
-          key: requestKey,
-          data: {
-            savedCount: savedRes.data.length,
-            requestsCount:
-              requestsRes.pagination?.totalRequests ?? requestsRes.data.length,
-            meetingsCount:
-              meetingsRes.pagination?.totalMeetings ?? meetingsRes.data.length,
-            unreadNotifications: notificationsRes.unreadCount ?? 0,
-            recentRequests: requestsRes.data.slice(0, 3),
-            upcomingMeetings: meetingsRes.data
+    ]).then(([savedResult, requestsResult, meetingsResult, notificationsResult]) => {
+      if (controller.signal.aborted) return;
+
+      const errors: string[] = [];
+      const collectError = (reason: unknown) => {
+        const msg =
+          reason instanceof ApiClientError
+            ? reason.status === 503
+              ? "Database is temporarily unavailable (503)."
+              : reason.message
+            : "Could not load part of your dashboard.";
+        if (!errors.includes(msg)) {
+          errors.push(msg);
+        }
+      };
+
+      const savedData =
+        savedResult.status === "fulfilled" ? savedResult.value.data : [];
+      if (savedResult.status === "rejected") {
+        collectError(savedResult.reason);
+      }
+
+      const requestsValue =
+        requestsResult.status === "fulfilled" ? requestsResult.value : null;
+      if (requestsResult.status === "rejected") {
+        collectError(requestsResult.reason);
+      }
+
+      const meetingsValue =
+        meetingsResult.status === "fulfilled" ? meetingsResult.value : null;
+      if (meetingsResult.status === "rejected") {
+        collectError(meetingsResult.reason);
+      }
+
+      const notificationsValue =
+        notificationsResult.status === "fulfilled"
+          ? notificationsResult.value
+          : null;
+      if (notificationsResult.status === "rejected") {
+        collectError(notificationsResult.reason);
+      }
+
+      setState({
+        key: requestKey,
+        data: {
+          savedCount: savedData.length,
+          requestsCount:
+            requestsValue?.pagination?.totalRequests ??
+            requestsValue?.data.length ??
+            0,
+          meetingsCount:
+            meetingsValue?.pagination?.totalMeetings ??
+            meetingsValue?.data.length ??
+            0,
+          unreadNotifications: notificationsValue?.unreadCount ?? 0,
+          recentRequests: requestsValue?.data.slice(0, 3) ?? [],
+          upcomingMeetings:
+            meetingsValue?.data
               .filter((m) => m.status === "scheduled")
-              .slice(0, 3),
-            recentNotifications: notificationsRes.data.slice(0, 3),
-          },
-          error: null,
-        });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message =
-          err instanceof ApiClientError
-            ? err.status === 503
-              ? "Database is temporarily unavailable (503). Live dashboard summaries could not be loaded."
-              : err.message
-            : "Could not load your dashboard summary. Please check your connection and try again.";
-        setState({
-          key: requestKey,
-          data: null,
-          error: message,
-        });
+              .slice(0, 3) ?? [],
+          recentNotifications: notificationsValue?.data.slice(0, 3) ?? [],
+        },
+        error: errors.length > 0 ? errors.join(" • ") : null,
       });
+    });
 
     return () => controller.abort();
   }, [isDemoMode, requestKey]);

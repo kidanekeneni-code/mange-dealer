@@ -14,6 +14,7 @@ import {
   notifyActiveAdmins,
 } from "../services/notification.service";
 import { recordAuditLog } from "../services/audit.service";
+import { logSupabaseError } from "../utils/supabaseErrors";
 
 const ALLOWED_MEETING_MODES = ["in_person", "phone", "video"] as const;
 const ALLOWED_MEETING_STATUSES = [
@@ -89,6 +90,7 @@ export const getMeetings = asyncHandler(async (req: Request, res: Response) => {
   const { data, error, count } = await query;
 
   if (error) {
+    logSupabaseError("meetings.list", error);
     throw new ApiError(500, "Could not retrieve meetings.");
   }
 

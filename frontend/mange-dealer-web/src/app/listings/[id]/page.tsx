@@ -98,7 +98,11 @@ export default function ListingDetailsPage() {
     () => new Set(),
   );
   const [togglingSave, setTogglingSave] = useState(false);
-  const [savedMessage, setSavedMessage] = useState("");
+  const [savedToast, setSavedToast] = useState<{
+    message: string;
+    tone: "success" | "error";
+    requiresAuth?: boolean;
+  } | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [videoErrorId, setVideoErrorId] = useState<string | null>(null);
   const [detailState, setDetailState] = useState<ListingDetailState>(() =>
@@ -218,13 +222,18 @@ export default function ListingDetailsPage() {
 
   const listing = detailState.listing;
 
-  function showSavedToast(message: string, durationMs = 3000) {
-    setSavedMessage(message);
+  function showSavedToast(
+    message: string,
+    tone: "success" | "error" = "success",
+    durationMs = 3500,
+    requiresAuth = false,
+  ) {
+    setSavedToast({ message, tone, requiresAuth });
     if (savedMessageTimerRef.current) {
       clearTimeout(savedMessageTimerRef.current);
     }
     savedMessageTimerRef.current = setTimeout(() => {
-      setSavedMessage("");
+      setSavedToast(null);
     }, durationMs);
   }
 
@@ -243,7 +252,7 @@ export default function ListingDetailsPage() {
             next.delete(listing.id);
             return next;
           });
-          showSavedToast(`${listing.title} — ${copy.removedFromSaved}`);
+          showSavedToast(`${listing.title} — ${copy.removedFromSaved}`, "success");
         } else {
           await saveListingApi(listing.id);
           setLiveSavedIds((prev) => {
@@ -251,18 +260,37 @@ export default function ListingDetailsPage() {
             next.add(listing.id);
             return next;
           });
-          showSavedToast(`${listing.title} — ${copy.savedToAccount}`);
+          showSavedToast(`${listing.title} — ${copy.savedToAccount}`, "success");
         }
       } catch (err: unknown) {
+        if (err instanceof ApiClientError && err.status === 409 && !isSaved) {
+          setLiveSavedIds((prev) => {
+            const next = new Set(prev);
+            next.add(listing.id);
+            return next;
+          });
+          showSavedToast(`${listing.title} — ${copy.savedToAccount}`, "success");
+          return;
+        }
+        if (err instanceof ApiClientError && err.status === 404 && isSaved) {
+          setLiveSavedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(listing.id);
+            return next;
+          });
+          showSavedToast(`${listing.title} — ${copy.removedFromSaved}`, "success");
+          return;
+        }
+        const isAuthError = err instanceof ApiClientError && err.status === 401;
         const msg =
           err instanceof ApiClientError
-            ? err.status === 401
+            ? isAuthError
               ? copy.signInToSave
               : err.message
             : isSaved
               ? copy.unsaveFailed
               : copy.saveFailed;
-        showSavedToast(msg, 4000);
+        showSavedToast(msg, "error", 5000, isAuthError);
       } finally {
         setTogglingSave(false);
       }
@@ -274,12 +302,12 @@ export default function ListingDetailsPage() {
       writeBrowserSavedListingIds(
         currentSavedIds.filter((itemId) => itemId !== listing.id),
       );
-      showSavedToast(`${listing.title} — ${copy.removedFromSaved}`);
+      showSavedToast(`${listing.title} — ${copy.removedFromSaved}`, "success");
       return;
     }
 
     writeBrowserSavedListingIds([...currentSavedIds, listing.id]);
-    showSavedToast(`${listing.title} — ${copy.savedToPreview}`);
+    showSavedToast(`${listing.title} — ${copy.savedToPreview}`, "success");
   }
 
   if (detailState.status === "loading") {
@@ -419,23 +447,42 @@ export default function ListingDetailsPage() {
         />
 
         <div className="relative z-10 mx-auto max-w-7xl">
-          {savedMessage && (
+          {savedToast && (
             <div
-              role="status"
-              aria-live="polite"
-              className="mb-6 rounded-2xl border border-emerald-400/35 bg-emerald-950/70 p-4 backdrop-blur-xl"
+              role={savedToast.tone === "error" ? "alert" : "status"}
+              aria-live={savedToast.tone === "error" ? "assertive" : "polite"}
+              className={`fixed bottom-5 right-5 z-50 w-[min(92vw,420px)] rounded-2xl border p-4 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl ${
+                savedToast.tone === "error"
+                  ? "border-red-400/50 bg-[#2a0709]/95"
+                  : "border-emerald-400/40 bg-emerald-950/90"
+              }`}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-semibold text-emerald-100">
-                  {savedMessage}
+                <p
+                  className={`text-sm font-semibold ${
+                    savedToast.tone === "error"
+                      ? "text-red-100"
+                      : "text-emerald-100"
+                  }`}
+                >
+                  {savedToast.message}
                 </p>
 
-                <Link
-                  href="/dashboard/saved"
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                >
-                  {copy.viewSaved}
-                </Link>
+                {savedToast.tone === "success" ? (
+                  <Link
+                    href="/dashboard/saved"
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    {copy.viewSaved}
+                  </Link>
+                ) : savedToast.requiresAuth ? (
+                  <Link
+                    href={`/login?mode=login&next=${encodeURIComponent(`/listings/${listing.id}`)}`}
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-red-300/40 bg-red-600/40 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-600/60"
+                  >
+                    {t.nav.signIn}
+                  </Link>
+                ) : null}
               </div>
             </div>
           )}

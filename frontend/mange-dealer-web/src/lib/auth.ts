@@ -42,6 +42,8 @@ export const DEMO_PREVIEW_ADMIN: ApiUser = {
 let memoryUser: ApiUser | null = null;
 let memoryVerified = false;
 let sessionVersion = 0;
+let inFlightAuthCheck: Promise<{ user: ApiUser | null; error: string | null }> | null =
+  null;
 
 function purgeLegacyAuthStorage(): void {
   if (typeof window === "undefined") {
@@ -115,6 +117,7 @@ export function isDemoAdminSessionActive(): boolean {
 export function setAuthSession(user: ApiUser): void {
   memoryUser = user;
   memoryVerified = true;
+  inFlightAuthCheck = null;
   if (typeof window !== "undefined") {
     purgeLegacyAuthStorage();
     try {
@@ -133,6 +136,7 @@ export function enableDemoSession(): boolean {
   }
   memoryUser = null;
   memoryVerified = false;
+  inFlightAuthCheck = null;
   purgeLegacyAuthStorage();
   try {
     window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
@@ -150,6 +154,7 @@ export function enableDemoAdminSession(): boolean {
   }
   memoryUser = null;
   memoryVerified = false;
+  inFlightAuthCheck = null;
   purgeLegacyAuthStorage();
   try {
     window.localStorage.removeItem(DEMO_SESSION_KEY);
@@ -164,6 +169,7 @@ export function enableDemoAdminSession(): boolean {
 export function clearAuthSession(): void {
   memoryUser = null;
   memoryVerified = false;
+  inFlightAuthCheck = null;
   if (typeof window !== "undefined") {
     purgeLegacyAuthStorage();
     try {
@@ -225,6 +231,55 @@ function getAuthServerSnapshot(): string {
   return "ssr";
 }
 
+function verifyCurrentUserShared(): Promise<{
+  user: ApiUser | null;
+  error: string | null;
+}> {
+  if (inFlightAuthCheck) {
+    return inFlightAuthCheck;
+  }
+
+  const startVersion = sessionVersion;
+  const promise = getCurrentUser()
+    .then((res) => {
+      if (sessionVersion === startVersion) {
+        const changed = !memoryVerified || memoryUser?.id !== res.user.id;
+        memoryUser = res.user;
+        memoryVerified = true;
+        if (changed) {
+          dispatchAuthChange();
+        }
+      }
+      return { user: res.user, error: null };
+    })
+    .catch((err: unknown) => {
+      if (err instanceof ApiClientError && err.status === 401) {
+        if (sessionVersion === startVersion) {
+          const hadUser = memoryUser !== null || memoryVerified;
+          memoryUser = null;
+          memoryVerified = false;
+          if (hadUser) {
+            dispatchAuthChange();
+          }
+        }
+        return { user: null, error: null };
+      }
+      const message =
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not verify your session with the server.";
+      return { user: memoryUser, error: message };
+    })
+    .finally(() => {
+      if (inFlightAuthCheck === promise) {
+        inFlightAuthCheck = null;
+      }
+    });
+
+  inFlightAuthCheck = promise;
+  return promise;
+}
+
 type VerifiedRemoteState = {
   forVersion: number;
   user: ApiUser | null;
@@ -279,51 +334,21 @@ export function useAuthSession(): AuthSessionResult {
       return;
     }
 
-    const currentVersion = sessionVersion;
-    const controller = new AbortController();
+    let cancelled = false;
 
-    getCurrentUser(controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        memoryUser = res.user;
-        memoryVerified = true;
-        setRemoteState({
-          forVersion: currentVersion,
-          user: res.user,
-          verifiedByServer: true,
-          error: null,
-          done: true,
-        });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        if (err instanceof ApiClientError && err.status === 401) {
-          memoryUser = null;
-          memoryVerified = false;
-          setRemoteState({
-            forVersion: currentVersion,
-            user: null,
-            verifiedByServer: false,
-            error: null,
-            done: true,
-          });
-          return;
-        }
-        const message =
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not verify your session with the server.";
-        setRemoteState({
-          forVersion: currentVersion,
-          user: memoryUser,
-          verifiedByServer: false,
-          error: message,
-          done: true,
-        });
+    verifyCurrentUserShared().then((result) => {
+      if (cancelled) return;
+      setRemoteState({
+        forVersion: sessionVersion,
+        user: result.user,
+        verifiedByServer: Boolean(result.user) && !result.error,
+        error: result.error,
+        done: true,
       });
+    });
 
     return () => {
-      controller.abort();
+      cancelled = true;
     };
   }, [apiConfigured, snapshot, refreshTick]);
 
@@ -340,6 +365,7 @@ export function useAuthSession(): AuthSessionResult {
 
   const refreshSession = useCallback(() => {
     memoryVerified = false;
+    inFlightAuthCheck = null;
     setRefreshTick((n) => n + 1);
   }, []);
 

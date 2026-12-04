@@ -3,6 +3,10 @@ import { supabase } from "../config/supabase";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
 import { recordAuditLog } from "../services/audit.service";
+import {
+  isMissingColumnError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 const CONTACT_FIELD_KEYS = [
   "phone",
@@ -118,7 +122,7 @@ function validateContactFieldValue(
  */
 export const getPublicContactSettings = asyncHandler(
   async (_req: Request, res: Response) => {
-    const { data: row, error } = await supabase
+    let { data: row, error } = await supabase
       .from("contact_settings")
       .select(
         "phone, whatsapp, email, telegram, facebook, instagram, tiktok, youtube, office_location, working_hours, short_note, published_fields, updated_at",
@@ -127,7 +131,19 @@ export const getPublicContactSettings = asyncHandler(
       .limit(1)
       .maybeSingle();
 
+    if (error && isMissingColumnError(error)) {
+      logSupabaseError("contact_settings.public.schema_fallback", error);
+      const fallbackRes = await supabase
+        .from("contact_settings")
+        .select("*")
+        .limit(1)
+        .maybeSingle();
+      row = fallbackRes.data as typeof row;
+      error = fallbackRes.error;
+    }
+
     if (error) {
+      logSupabaseError("contact_settings.public", error);
       throw new ApiError(500, "Could not retrieve contact settings.");
     }
 

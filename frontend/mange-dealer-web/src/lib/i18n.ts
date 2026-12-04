@@ -24,6 +24,7 @@ export type TranslationDictionary = {
     about: string;
     contact: string;
     signIn: string;
+    dashboard: string;
     menu: string;
     close: string;
     languageLabel: string;
@@ -378,6 +379,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       about: "About",
       contact: "Contact",
       signIn: "Sign In / Up",
+      dashboard: "Dashboard",
       menu: "Menu",
       close: "Close",
       languageLabel: "Choose language",
@@ -902,6 +904,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       about: "Waa’ee Mengistu",
       contact: "Quunnamtii",
       signIn: "Seeni / Galmaa’i",
+      dashboard: "Daashboordii",
       menu: "Meenuu",
       close: "Cufi",
       languageLabel: "Afaan filadhu",
@@ -1425,6 +1428,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       about: "ስለ Mengistu",
       contact: "ያግኙን",
       signIn: "ይግቡ / ይመዝገቡ",
+      dashboard: "ዳሽቦርድ",
       menu: "ሜኑ",
       close: "ዝጋ",
       languageLabel: "ቋንቋ ይምረጡ",

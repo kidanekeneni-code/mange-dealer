@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
 import InstallAppButton from "./InstallAppButton";
 import LanguageSwitcher from "./LanguageSwitcher";
@@ -18,6 +19,13 @@ export default function PublicNavbar() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const { t } = useTranslations();
+  const session = useAuthSession();
+  const isSignedIn =
+    session.status === "authenticated" && Boolean(session.user);
+  const accountHref =
+    session.user?.role === "admin" ? "/admin" : "/dashboard";
+  const accountLabel =
+    session.user?.role === "admin" ? t.adminNav.adminPanel : t.nav.dashboard;
 
   const navLinks = [
     { label: t.nav.home, href: "/" },
@@ -94,13 +102,13 @@ export default function PublicNavbar() {
           <InstallAppButton variant="navbar" />
 
           <Link
-            href="/login"
+            href={isSignedIn ? accountHref : "/login"}
             className="whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110"
             style={{
               background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
             }}
           >
-            {t.nav.signIn}
+            {isSignedIn ? accountLabel : t.nav.signIn}
           </Link>
         </div>
 
@@ -154,14 +162,14 @@ export default function PublicNavbar() {
             </div>
 
             <Link
-              href="/login"
+              href={isSignedIn ? accountHref : "/login"}
               onClick={() => setMenuOpen(false)}
               className="mt-1.5 flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-center text-sm font-bold text-white"
               style={{
                 background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
               }}
             >
-              {t.nav.signIn}
+              {isSignedIn ? accountLabel : t.nav.signIn}
             </Link>
           </div>
         </div>

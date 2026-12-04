@@ -3,6 +3,35 @@ import { supabase } from "../config/supabase";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
 import { getParam, isValidUuid, parsePagination } from "../utils/validation";
+import {
+  isMissingColumnError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
+
+function normalizeNotificationRow(row: Record<string, unknown>) {
+  const rawPriority = row.priority;
+  const priority =
+    rawPriority === "low" || rawPriority === "medium" || rawPriority === "high"
+      ? rawPriority
+      : "medium";
+
+  return {
+    id: String(row.id ?? ""),
+    user_id: String(row.user_id ?? ""),
+    type: typeof row.type === "string" ? row.type : "system",
+    priority,
+    title: typeof row.title === "string" ? row.title : "",
+    message: typeof row.message === "string" ? row.message : "",
+    action_href:
+      typeof row.action_href === "string" ? row.action_href : null,
+    is_read: Boolean(row.is_read),
+    read_at: typeof row.read_at === "string" ? row.read_at : null,
+    created_at:
+      typeof row.created_at === "string"
+        ? row.created_at
+        : new Date().toISOString(),
+  };
+}
 
 /**
  * GET /api/notifications
@@ -36,7 +65,7 @@ export const getNotifications = asyncHandler(
       listQuery = listQuery.eq("is_read", false);
     }
 
-    const [
+    let [
       { data, error, count },
       { count: unreadCount, error: unreadError },
     ] = await Promise.all([
@@ -48,7 +77,35 @@ export const getNotifications = asyncHandler(
         .eq("is_read", false),
     ]);
 
+    // Fallback when live Supabase notifications table lacks optional Phase 3 columns (priority/action_href/read_at)
+    if (error && isMissingColumnError(error)) {
+      logSupabaseError("notifications.list.schema_fallback", error);
+      let fallbackQuery = supabase
+        .from("notifications")
+        .select("*", { count: "exact" })
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .range(from, to);
+
+      if (unreadOnly && !isMissingColumnError(unreadError)) {
+        fallbackQuery = fallbackQuery.eq("is_read", false);
+      }
+
+      const fallbackRes = await fallbackQuery;
+      data = (fallbackRes.data ?? []).map((row) =>
+        normalizeNotificationRow(row as Record<string, unknown>),
+      );
+      error = fallbackRes.error;
+      count = fallbackRes.count;
+
+      if (unreadError && isMissingColumnError(unreadError)) {
+        unreadCount = (data ?? []).filter((item) => !item.is_read).length;
+        unreadError = null;
+      }
+    }
+
     if (error || unreadError) {
+      logSupabaseError("notifications.list", error ?? unreadError);
       throw new ApiError(500, "Could not retrieve notifications.");
     }
 
@@ -57,7 +114,9 @@ export const getNotifications = asyncHandler(
     res.status(200).json({
       success: true,
       message: "Notifications retrieved successfully.",
-      data: data ?? [],
+      data: (data ?? []).map((row) =>
+        normalizeNotificationRow(row as Record<string, unknown>),
+      ),
       unreadCount: unreadCount ?? 0,
       pagination: {
         page,
@@ -85,14 +144,39 @@ export const markNotificationRead = asyncHandler(
       throw new ApiError(404, "Notification not found.");
     }
 
-    const { data: existing, error: findError } = await supabase
+    let { data: existing, error: findError } = await supabase
       .from("notifications")
       .select("id, is_read, read_at")
       .eq("id", id)
       .eq("user_id", userId)
       .maybeSingle();
 
+    if (findError && isMissingColumnError(findError)) {
+      const fallbackFind = await supabase
+        .from("notifications")
+        .select("*")
+        .eq("id", id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      existing = fallbackFind.data
+        ? {
+            id: String((fallbackFind.data as Record<string, unknown>).id),
+            is_read: Boolean(
+              (fallbackFind.data as Record<string, unknown>).is_read,
+            ),
+            read_at:
+              typeof (fallbackFind.data as Record<string, unknown>).read_at ===
+              "string"
+                ? ((fallbackFind.data as Record<string, unknown>)
+                    .read_at as string)
+                : null,
+          }
+        : null;
+      findError = fallbackFind.error;
+    }
+
     if (findError) {
+      logSupabaseError("notifications.find", findError);
       throw new ApiError(500, "Could not retrieve notification.");
     }
 
@@ -101,7 +185,7 @@ export const markNotificationRead = asyncHandler(
     }
 
     const now = new Date().toISOString();
-    const { data: updated, error: updateError } = await supabase
+    let { data: updated, error: updateError } = await supabase
       .from("notifications")
       .update({
         is_read: true,
@@ -114,14 +198,32 @@ export const markNotificationRead = asyncHandler(
       )
       .single();
 
+    if (updateError && isMissingColumnError(updateError)) {
+      logSupabaseError("notifications.mark_read.schema_fallback", updateError);
+      const fallbackUpdate = await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("id", id)
+        .eq("user_id", userId)
+        .select("*")
+        .single();
+      updated = fallbackUpdate.data
+        ? normalizeNotificationRow(
+            fallbackUpdate.data as Record<string, unknown>,
+          )
+        : null;
+      updateError = fallbackUpdate.error;
+    }
+
     if (updateError || !updated) {
+      logSupabaseError("notifications.mark_read", updateError);
       throw new ApiError(500, "Could not update notification.");
     }
 
     res.status(200).json({
       success: true,
       message: "Notification marked as read.",
-      data: updated,
+      data: normalizeNotificationRow(updated as Record<string, unknown>),
     });
   },
 );
@@ -138,7 +240,7 @@ export const markAllNotificationsRead = asyncHandler(
     }
 
     const now = new Date().toISOString();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("notifications")
       .update({
         is_read: true,
@@ -148,7 +250,20 @@ export const markAllNotificationsRead = asyncHandler(
       .eq("is_read", false)
       .select("id");
 
+    if (error && isMissingColumnError(error)) {
+      logSupabaseError("notifications.read_all.schema_fallback", error);
+      const fallbackRes = await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("user_id", userId)
+        .eq("is_read", false)
+        .select("id");
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
     if (error) {
+      logSupabaseError("notifications.read_all", error);
       throw new ApiError(500, "Could not mark notifications as read.");
     }
 
@@ -161,3 +276,4 @@ export const markAllNotificationsRead = asyncHandler(
     });
   },
 );
+
