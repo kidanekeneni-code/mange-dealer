@@ -1,904 +1,1718 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import AdminAuthGuard, {
+  useAdminAuth,
+} from "../../../components/AdminAuthGuard";
 import AdminNavbar from "../../../components/AdminNavbar";
 import {
-  listings as starterListings,
-  type Listing,
-  type ListingCategory,
-  type ListingType,
-} from "../../../data/listings";
+  DEMO_ADMIN_LISTINGS_KEY,
+  initialDemoAdminListings,
+  loadAdminDemoData,
+  saveAdminDemoData,
+} from "../../../data/adminDemo";
+import {
+  ApiClientError,
+  createListingApi,
+  deleteListingMediaApi,
+  getAdminListings,
+  getListingMediaApi,
+  reorderListingMediaApi,
+  setListingCoverApi,
+  updateListingApi,
+  updateListingStatusApi,
+  uploadListingMediaApi,
+  type ApiListing,
+  type ApiListingCategory,
+  type ApiListingMedia,
+  type ApiListingStatus,
+  type ApiListingType,
+  type ApiPropertyDetails,
+  type ApiVehicleDetails,
+} from "../../../lib/api";
+import { useTranslations } from "../../../lib/i18n";
+import { useExtraTranslations } from "../../../lib/i18nExtra";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
   darkRed: "#6C0102",
-  deepRed: "#440101",
-  navy: "#222831",
-  grayBlue: "#55606E",
 };
 
-type AdminListing = Listing & {
-  galleryImages: string[];
-  galleryVideos: string[];
-};
+const MAX_IMAGES = 20;
+const MAX_VIDEOS = 5;
+const MAX_IMAGE_MB = 5;
+const MAX_VIDEO_MB = 50;
+const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_VIDEO_MIMES = new Set([
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+]);
 
-type ListingForm = {
+function unwrapOne<T>(val: T | T[] | null | undefined): T | null {
+  if (!val) return null;
+  return Array.isArray(val) ? (val[0] ?? null) : val;
+}
+
+function getAllowedNextStatuses(listing: ApiListing): ApiListingStatus[] {
+  const transitions: Record<ApiListingStatus, ApiListingStatus[]> = {
+    draft: ["published", "archived"],
+    published: ["reserved", "sold", "rented", "archived"],
+    reserved: ["published", "sold", "rented", "archived"],
+    sold: ["archived"],
+    rented: ["archived"],
+    archived: ["draft"],
+  };
+
+  return (transitions[listing.status] ?? []).filter((next) => {
+    if (next === "sold" && listing.listing_type !== "sale") return false;
+    if (
+      next === "rented" &&
+      (listing.category !== "real_estate" || listing.listing_type !== "rent")
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function statusPillTone(status: ApiListingStatus): string {
+  switch (status) {
+    case "published":
+      return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
+    case "reserved":
+      return "border-amber-400/35 bg-amber-500/15 text-amber-200";
+    case "sold":
+    case "rented":
+      return "border-sky-400/35 bg-sky-500/15 text-sky-200";
+    case "archived":
+      return "border-white/15 bg-white/10 text-gray-400";
+    default:
+      return "border-purple-400/35 bg-purple-500/15 text-purple-200";
+  }
+}
+
+type ListingFormState = {
+  editingId: string | null;
   title: string;
-  category: ListingCategory;
-  type: ListingType;
-  location: string;
-  price: string;
-  priceLabel: string;
-  status: Listing["status"];
-  shortDescription: string;
   description: string;
-  features: string;
-  imageUrl: string;
-  imageAlt: string;
-  uploadedImages: string[];
-  uploadedVideos: string[];
+  category: ApiListingCategory;
+  listingType: ApiListingType;
+  price: string;
+  currency: string;
+  city: string;
+  region: string;
+  address: string;
+  featured: boolean;
+  // Real estate details
+  propertyType: string;
+  bedrooms: string;
+  bathrooms: string;
+  areaSqm: string;
+  furnished: boolean;
+  parkingSpaces: string;
+  // Vehicle details
+  make: string;
+  model: string;
+  year: string;
+  mileageKm: string;
+  fuelType: string;
+  transmission: string;
+  condition: string;
 };
 
-const categories: ListingCategory[] = [
-  "Apartment",
-  "House",
-  "Car",
-  "Land",
-  "Hall",
-  "Guest House",
-];
-
-const types: ListingType[] = ["Rent", "Sale"];
-
-const statuses: Listing["status"][] = [
-  "Available",
-  "Booked",
-  "New",
-  "Verified",
-];
-
-const starterAdminListings: AdminListing[] = starterListings.map((listing) => ({
-  ...listing,
-  galleryImages: [listing.imageUrl],
-  galleryVideos: [],
-}));
-
-const emptyForm: ListingForm = {
+const emptyForm: ListingFormState = {
+  editingId: null,
   title: "",
-  category: "Apartment",
-  type: "Rent",
-  location: "",
-  price: "",
-  priceLabel: "",
-  status: "Available",
-  shortDescription: "",
   description: "",
-  features: "",
-  imageUrl: "",
-  imageAlt: "",
-  uploadedImages: [],
-  uploadedVideos: [],
+  category: "real_estate",
+  listingType: "sale",
+  price: "",
+  currency: "USD",
+  city: "Addis Ababa",
+  region: "",
+  address: "",
+  featured: false,
+  propertyType: "Apartment",
+  bedrooms: "",
+  bathrooms: "",
+  areaSqm: "",
+  furnished: false,
+  parkingSpaces: "",
+  make: "",
+  model: "",
+  year: "",
+  mileageKm: "",
+  fuelType: "Petrol",
+  transmission: "Automatic",
+  condition: "Used",
 };
 
-function makeFormFromListing(listing: AdminListing): ListingForm {
+function listingToForm(item: ApiListing): ListingFormState {
+  const prop = unwrapOne<ApiPropertyDetails>(item.property_details);
+  const veh = unwrapOne<ApiVehicleDetails>(item.vehicle_details);
   return {
-    title: listing.title,
-    category: listing.category,
-    type: listing.type,
-    location: listing.location,
-    price: String(listing.price),
-    priceLabel: listing.priceLabel,
-    status: listing.status,
-    shortDescription: listing.shortDescription,
-    description: listing.description,
-    features: listing.features.join(", "),
-    imageUrl: listing.imageUrl,
-    imageAlt: listing.imageAlt,
-    uploadedImages: listing.galleryImages.filter(
-      (image) => image !== listing.imageUrl
-    ),
-    uploadedVideos: listing.galleryVideos,
+    editingId: item.id,
+    title: item.title,
+    description: item.description,
+    category: item.category,
+    listingType: item.category === "vehicle" ? "sale" : item.listing_type,
+    price: String(item.price),
+    currency: item.currency || "USD",
+    city: item.city,
+    region: item.region ?? "",
+    address: item.address ?? "",
+    featured: Boolean(item.featured),
+    propertyType: prop?.property_type ?? "Apartment",
+    bedrooms: prop?.bedrooms != null ? String(prop.bedrooms) : "",
+    bathrooms: prop?.bathrooms != null ? String(prop.bathrooms) : "",
+    areaSqm: prop?.area_sqm != null ? String(prop.area_sqm) : "",
+    furnished: Boolean(prop?.furnished),
+    parkingSpaces:
+      prop?.parking_spaces != null ? String(prop.parking_spaces) : "",
+    make: veh?.make ?? "",
+    model: veh?.model ?? "",
+    year: veh?.year != null ? String(veh.year) : "",
+    mileageKm: veh?.mileage_km != null ? String(veh.mileage_km) : "",
+    fuelType: veh?.fuel_type ?? "Petrol",
+    transmission: veh?.transmission ?? "Automatic",
+    condition: veh?.condition ?? "Used",
   };
 }
 
-function statusStyle(status: Listing["status"]) {
-  if (status === "Available") {
-    return "border-emerald-400/30 bg-emerald-400/10 text-emerald-200";
-  }
+function AdminListingsContent() {
+  const { user, isDemoMode } = useAdminAuth();
+  const { t } = useTranslations();
+  const { extra } = useExtraTranslations();
+  const copy = extra.admin;
 
-  if (status === "Booked") {
-    return "border-orange-400/30 bg-orange-400/10 text-orange-200";
-  }
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<"all" | ApiListingStatus>("all");
+  const [reloadTick, setReloadTick] = useState(0);
 
-  if (status === "Verified") {
-    return "border-blue-400/30 bg-blue-400/10 text-blue-200";
-  }
+  const [form, setForm] = useState<ListingFormState>(emptyForm);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyStatusId, setBusyStatusId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
-  return "border-red-400/30 bg-red-400/10 text-red-100";
-}
+  // Media manager drawer state
+  const [mediaListing, setMediaListing] = useState<ApiListing | null>(null);
+  const [mediaItems, setMediaItems] = useState<ApiListingMedia[]>([]);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaAltText, setMediaAltText] = useState("");
+  const [mediaFeedback, setMediaFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
-export default function AdminListingsPage() {
-  const [adminListings, setAdminListings] =
-    useState<AdminListing[]>(starterAdminListings);
-  const [form, setForm] = useState<ListingForm>(emptyForm);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"All" | ListingCategory>(
-    "All"
-  );
-  const [successMessage, setSuccessMessage] = useState("");
+  const requestKey = `${isDemoMode ? "demo" : user.id}:${page}:${reloadTick}`;
+  const [listState, setListState] = useState<{
+    key: string;
+    items: ApiListing[];
+    totalPages: number;
+    totalListings: number;
+    error: string | null;
+  }>({ key: "", items: [], totalPages: 1, totalListings: 0, error: null });
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        const demoItems = loadAdminDemoData(
+          DEMO_ADMIN_LISTINGS_KEY,
+          initialDemoAdminListings,
+        );
+        setListState({
+          key: requestKey,
+          items: demoItems,
+          totalPages: 1,
+          totalListings: demoItems.length,
+          error: null,
+        });
+      });
+      return () => controller.abort();
+    }
+
+    getAdminListings({ page, limit: 15, signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setListState({
+          key: requestKey,
+          items: res.data,
+          totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
+          totalListings: res.pagination?.totalListings ?? res.data.length,
+          error: null,
+        });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setListState({
+          key: requestKey,
+          items: [],
+          totalPages: 1,
+          totalListings: 0,
+          error:
+            err instanceof ApiClientError
+              ? err.status === 503
+                ? "Database is temporarily unavailable (503). Could not load admin listings."
+                : err.message
+              : "Could not load listings from backend.",
+        });
+      });
+
+    return () => controller.abort();
+  }, [isDemoMode, page, requestKey]);
 
   const filteredListings = useMemo(() => {
-    return adminListings.filter((listing) => {
-      const matchesSearch =
-        listing.title.toLowerCase().includes(search.toLowerCase()) ||
-        listing.location.toLowerCase().includes(search.toLowerCase()) ||
-        listing.category.toLowerCase().includes(search.toLowerCase());
+    if (statusFilter === "all") return listState.items;
+    return listState.items.filter((item) => item.status === statusFilter);
+  }, [listState.items, statusFilter]);
 
-      const matchesCategory =
-        categoryFilter === "All" || listing.category === categoryFilter;
+  const loading = listState.key !== requestKey;
 
-      return matchesSearch && matchesCategory;
-    });
-  }, [adminListings, search, categoryFilter]);
-
-  const availableCount = adminListings.filter(
-    (item) => item.status === "Available"
-  ).length;
-
-  const bookedCount = adminListings.filter(
-    (item) => item.status === "Booked"
-  ).length;
-
-  const mediaCount = adminListings.reduce((total, listing) => {
-    return total + listing.galleryImages.length + listing.galleryVideos.length;
-  }, 0);
-
-  function updateForm<K extends keyof ListingForm>(
-    key: K,
-    value: ListingForm[K]
-  ) {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-  }
-
-  function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-
-    if (files.length === 0) return;
-
-    const imageUrls = files.map((file) => URL.createObjectURL(file));
-
-    setForm((previous) => ({
-      ...previous,
-      uploadedImages: [...previous.uploadedImages, ...imageUrls],
-    }));
-
-    event.target.value = "";
-  }
-
-  function handleVideoUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-
-    if (files.length === 0) return;
-
-    const videoUrls = files.map((file) => URL.createObjectURL(file));
-
-    setForm((previous) => ({
-      ...previous,
-      uploadedVideos: [...previous.uploadedVideos, ...videoUrls],
-    }));
-
-    event.target.value = "";
-  }
-
-  function removeUploadedImage(indexToRemove: number) {
-    setForm((previous) => ({
-      ...previous,
-      uploadedImages: previous.uploadedImages.filter(
-        (_, index) => index !== indexToRemove
-      ),
-    }));
-  }
-
-  function removeUploadedVideo(indexToRemove: number) {
-    setForm((previous) => ({
-      ...previous,
-      uploadedVideos: previous.uploadedVideos.filter(
-        (_, index) => index !== indexToRemove
-      ),
-    }));
-  }
-
-  function resetForm() {
+  function openCreateForm() {
+    setBanner(null);
     setForm(emptyForm);
-    setEditingId(null);
-    setSuccessMessage("");
+    setShowForm(true);
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function openEditForm(item: ApiListing) {
+    setBanner(null);
+    setForm(listingToForm(item));
+    setShowForm(true);
+  }
 
-    const cleanedTitle = form.title.trim();
-    const cleanedLocation = form.location.trim();
+  async function handleSaveListing(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBanner(null);
+
+    const trimmedTitle = form.title.trim();
+    const trimmedDesc = form.description.trim();
+    const trimmedCity = form.city.trim();
     const numericPrice = Number(form.price);
 
-    if (!cleanedTitle || !cleanedLocation || !form.priceLabel.trim()) {
-      setSuccessMessage("Please fill title, location, and price label.");
+    if (trimmedTitle.length < 3 || trimmedTitle.length > 150) {
+      setBanner({
+        kind: "error",
+        text: "Title must be between 3 and 150 characters.",
+      });
+      return;
+    }
+    if (trimmedDesc.length < 10) {
+      setBanner({
+        kind: "error",
+        text: "Description must be at least 10 characters.",
+      });
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      setBanner({
+        kind: "error",
+        text: "Price must be a valid non-negative number.",
+      });
+      return;
+    }
+    if (!trimmedCity) {
+      setBanner({ kind: "error", text: "City is required." });
       return;
     }
 
-    if (Number.isNaN(numericPrice) || numericPrice < 0) {
-      setSuccessMessage("Please enter a valid price number.");
+    // Enforce vehicle-no-rentals rule explicitly on client before submit
+    if (form.category === "vehicle" && form.listingType !== "sale") {
+      setBanner({
+        kind: "error",
+        text: "Vehicles can only be listed for sale. Rental listings are for real estate only.",
+      });
       return;
     }
 
-    const featureList = form.features
-      .split(",")
-      .map((feature) => feature.trim())
-      .filter(Boolean);
+    if (form.category === "real_estate" && !form.propertyType.trim()) {
+      setBanner({ kind: "error", text: "Property type is required." });
+      return;
+    }
 
-    const fallbackImage =
-      "https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=1400&q=80";
+    if (
+      form.category === "vehicle" &&
+      (!form.make.trim() || !form.model.trim())
+    ) {
+      setBanner({
+        kind: "error",
+        text: "Vehicle make and model are required.",
+      });
+      return;
+    }
 
-    const mainImage = form.uploadedImages[0] || form.imageUrl.trim() || fallbackImage;
+    const effectiveListingType: ApiListingType =
+      form.category === "vehicle" ? "sale" : form.listingType;
 
-    const galleryImages = Array.from(
-      new Set([
-        mainImage,
-        ...form.uploadedImages,
-        ...(form.imageUrl.trim() ? [form.imageUrl.trim()] : []),
-      ])
-    );
+    const propertyDetails =
+      form.category === "real_estate"
+        ? {
+            property_type: form.propertyType.trim(),
+            bedrooms: form.bedrooms ? Number(form.bedrooms) : null,
+            bathrooms: form.bathrooms ? Number(form.bathrooms) : null,
+            area_sqm: form.areaSqm ? Number(form.areaSqm) : null,
+            furnished: form.furnished,
+            parking_spaces: form.parkingSpaces
+              ? Number(form.parkingSpaces)
+              : null,
+          }
+        : undefined;
 
-    const listingData: AdminListing = {
-      id:
-        editingId ??
-        `${form.category.toLowerCase().replaceAll(" ", "-")}-${Date.now()}`,
-      title: cleanedTitle,
-      category: form.category,
-      type: form.type,
-      location: cleanedLocation,
-      price: numericPrice,
-      priceLabel: form.priceLabel.trim(),
-      status: form.status,
-      shortDescription:
-        form.shortDescription.trim() ||
-        "A listing managed by Mengistu dealer platform.",
-      description:
-        form.description.trim() ||
-        "This listing can be updated by Mengistu from the admin panel.",
-      features: featureList.length > 0 ? featureList : ["Managed Listing"],
-      imageUrl: mainImage,
-      imageAlt: form.imageAlt.trim() || cleanedTitle,
-      galleryImages,
-      galleryVideos: form.uploadedVideos,
-    };
+    const vehicleDetails =
+      form.category === "vehicle"
+        ? {
+            make: form.make.trim(),
+            model: form.model.trim(),
+            year: form.year ? Number(form.year) : null,
+            mileage_km: form.mileageKm ? Number(form.mileageKm) : null,
+            fuel_type: form.fuelType.trim() || null,
+            transmission: form.transmission.trim() || null,
+            condition: form.condition.trim() || null,
+          }
+        : undefined;
 
-    if (editingId) {
-      setAdminListings((previous) =>
-        previous.map((listing) =>
-          listing.id === editingId ? listingData : listing
-        )
+    setSaving(true);
+
+    if (isDemoMode) {
+      const current = loadAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        initialDemoAdminListings,
       );
-      setSuccessMessage("Listing updated successfully.");
-    } else {
-      setAdminListings((previous) => [listingData, ...previous]);
-      setSuccessMessage("New listing added successfully.");
+      if (form.editingId) {
+        const updated = current.map((item) =>
+          item.id === form.editingId
+            ? {
+                ...item,
+                title: trimmedTitle,
+                description: trimmedDesc,
+                listing_type: effectiveListingType,
+                price: numericPrice,
+                currency: form.currency || "USD",
+                city: trimmedCity,
+                region: form.region.trim() || null,
+                address: form.address.trim() || null,
+                featured: form.featured,
+                updated_at: new Date().toISOString(),
+                property_details: propertyDetails
+                  ? { listing_id: item.id, ...propertyDetails }
+                  : item.property_details,
+                vehicle_details: vehicleDetails
+                  ? { listing_id: item.id, ...vehicleDetails }
+                  : item.vehicle_details,
+              }
+            : item,
+        );
+        saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, updated);
+        setBanner({
+          kind: "success",
+          text: "Listing updated in Admin Demo Preview Mode.",
+        });
+      } else {
+        const newId = `demo-lst-${Date.now()}`;
+        const created: ApiListing = {
+          id: newId,
+          title: trimmedTitle,
+          slug: `${trimmedTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`,
+          description: trimmedDesc,
+          category: form.category,
+          listing_type: effectiveListingType,
+          price: numericPrice,
+          currency: form.currency || "USD",
+          city: trimmedCity,
+          region: form.region.trim() || null,
+          address: form.address.trim() || null,
+          status: "draft",
+          featured: false,
+          created_by: "demo-preview-admin",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          property_details: propertyDetails
+            ? { listing_id: newId, ...propertyDetails }
+            : null,
+          vehicle_details: vehicleDetails
+            ? { listing_id: newId, ...vehicleDetails }
+            : null,
+          listing_media: [],
+        };
+        saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, [created, ...current]);
+        setBanner({
+          kind: "success",
+          text: "Draft listing created in Admin Demo Preview Mode.",
+        });
+      }
+      setShowForm(false);
+      setForm(emptyForm);
+      setReloadTick((n) => n + 1);
+      setSaving(false);
+      return;
     }
 
-    setForm(emptyForm);
-    setEditingId(null);
+    try {
+      if (form.editingId) {
+        await updateListingApi(form.editingId, {
+          title: trimmedTitle,
+          description: trimmedDesc,
+          listingType: effectiveListingType,
+          price: numericPrice,
+          currency: form.currency || "ETB",
+          city: trimmedCity,
+          region: form.region.trim() || null,
+          address: form.address.trim() || null,
+          featured: form.featured,
+          propertyDetails,
+          vehicleDetails,
+        });
+        setBanner({ kind: "success", text: "Listing updated successfully." });
+      } else {
+        await createListingApi({
+          title: trimmedTitle,
+          description: trimmedDesc,
+          category: form.category,
+          listingType: effectiveListingType,
+          price: numericPrice,
+          currency: form.currency || "ETB",
+          city: trimmedCity,
+          region: form.region.trim() || null,
+          address: form.address.trim() || null,
+          propertyDetails,
+          vehicleDetails,
+        });
+        setBanner({
+          kind: "success",
+          text: "Listing created as Draft. Publish it when ready.",
+        });
+      }
+      setShowForm(false);
+      setForm(emptyForm);
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setBanner({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not save listing.",
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function editListing(listing: AdminListing) {
-    setForm(makeFormFromListing(listing));
-    setEditingId(listing.id);
-    setSuccessMessage("Editing mode opened. Update the form and save.");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  async function handleStatusChange(
+    listing: ApiListing,
+    nextStatus: ApiListingStatus,
+  ) {
+    setBanner(null);
+    setBusyStatusId(listing.id);
+
+    if (isDemoMode) {
+      const current = loadAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        initialDemoAdminListings,
+      );
+      const updated = current.map((item) =>
+        item.id === listing.id
+          ? {
+              ...item,
+              status: nextStatus,
+              published_at:
+                nextStatus === "published" && !item.published_at
+                  ? new Date().toISOString()
+                  : item.published_at,
+            }
+          : item,
+      );
+      saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, updated);
+      setBanner({
+        kind: "success",
+        text: `Listing status changed to "${nextStatus}" in Demo Preview Mode.`,
+      });
+      setReloadTick((n) => n + 1);
+      setBusyStatusId(null);
+      return;
+    }
+
+    try {
+      await updateListingStatusApi(listing.id, nextStatus);
+      setBanner({
+        kind: "success",
+        text: `Listing status updated to ${nextStatus}.`,
+      });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setBanner({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not change listing status.",
+      });
+    } finally {
+      setBusyStatusId(null);
+    }
   }
 
-  function deleteListing(id: string) {
-    const confirmed = window.confirm(
-      "Are you sure you want to remove this listing from the admin preview?"
-    );
+  async function openMediaManager(listing: ApiListing) {
+    setMediaListing(listing);
+    setMediaFeedback(null);
+    setMediaAltText("");
 
-    if (!confirmed) return;
+    if (isDemoMode) {
+      const sorted = [...(listing.listing_media ?? [])].sort(
+        (a, b) => a.sort_order - b.sort_order,
+      );
+      setMediaItems(sorted);
+      return;
+    }
 
-    setAdminListings((previous) =>
-      previous.filter((listing) => listing.id !== id)
-    );
-
-    if (editingId === id) resetForm();
-
-    setSuccessMessage("Listing removed from preview.");
+    setMediaLoading(true);
+    try {
+      const res = await getListingMediaApi(listing.id);
+      setMediaItems(res.data);
+    } catch (err: unknown) {
+      setMediaFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not load listing media.",
+      });
+      setMediaItems([]);
+    } finally {
+      setMediaLoading(false);
+    }
   }
 
-  function changeStatus(id: string, status: Listing["status"]) {
-    setAdminListings((previous) =>
-      previous.map((listing) =>
-        listing.id === id ? { ...listing, status } : listing
-      )
-    );
+  async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !mediaListing) return;
 
-    setSuccessMessage("Listing status changed.");
+    setMediaFeedback(null);
+
+    const isImage = ALLOWED_IMAGE_MIMES.has(file.type);
+    const isVideo = ALLOWED_VIDEO_MIMES.has(file.type);
+
+    if (!isImage && !isVideo) {
+      setMediaFeedback({
+        kind: "error",
+        text: "Unsupported file type. Upload JPEG, PNG, WebP (images) or MP4, WebM, MOV (videos).",
+      });
+      return;
+    }
+
+    const maxBytes = (isImage ? MAX_IMAGE_MB : MAX_VIDEO_MB) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setMediaFeedback({
+        kind: "error",
+        text: `File is too large. Maximum is ${isImage ? MAX_IMAGE_MB : MAX_VIDEO_MB} MB for ${isImage ? "images" : "videos"}.`,
+      });
+      return;
+    }
+
+    const currentImageCount = mediaItems.filter(
+      (m) => m.media_type === "image",
+    ).length;
+    const currentVideoCount = mediaItems.filter(
+      (m) => m.media_type === "video",
+    ).length;
+
+    if (isImage && currentImageCount >= MAX_IMAGES) {
+      setMediaFeedback({
+        kind: "error",
+        text: `This listing already has the maximum of ${MAX_IMAGES} images.`,
+      });
+      return;
+    }
+
+    if (isVideo && currentVideoCount >= MAX_VIDEOS) {
+      setMediaFeedback({
+        kind: "error",
+        text: `This listing already has the maximum of ${MAX_VIDEOS} videos.`,
+      });
+      return;
+    }
+
+    if (isDemoMode) {
+      setMediaFeedback({
+        kind: "error",
+        text: "File uploads require a live backend & Supabase Storage connection (not available in offline Demo Preview Mode).",
+      });
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      const res = await uploadListingMediaApi(
+        mediaListing.id,
+        file,
+        mediaAltText,
+      );
+      setMediaItems((prev) => [...prev, res.data]);
+      setMediaAltText("");
+      setMediaFeedback({ kind: "success", text: "Media uploaded successfully." });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setMediaFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Media upload failed.",
+      });
+    } finally {
+      setMediaBusy(false);
+    }
   }
+
+  async function handleSetCover(mediaId: string) {
+    if (!mediaListing) return;
+    setMediaFeedback(null);
+
+    if (isDemoMode) {
+      const updatedMedia = mediaItems.map((m) => ({
+        ...m,
+        is_cover: m.id === mediaId,
+      }));
+      setMediaItems(updatedMedia);
+      const current = loadAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        initialDemoAdminListings,
+      );
+      saveAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        current.map((l) =>
+          l.id === mediaListing.id ? { ...l, listing_media: updatedMedia } : l,
+        ),
+      );
+      setMediaFeedback({
+        kind: "success",
+        text: "Cover image updated in Demo Preview Mode.",
+      });
+      setReloadTick((n) => n + 1);
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      await setListingCoverApi(mediaListing.id, mediaId);
+      setMediaItems((prev) =>
+        prev.map((m) => ({ ...m, is_cover: m.id === mediaId })),
+      );
+      setMediaFeedback({
+        kind: "success",
+        text: "Cover image updated atomically via set_listing_cover RPC.",
+      });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setMediaFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not update cover image.",
+      });
+    } finally {
+      setMediaBusy(false);
+    }
+  }
+
+  async function handleMoveMedia(index: number, direction: -1 | 1) {
+    if (!mediaListing) return;
+    const target = index + direction;
+    if (target < 0 || target >= mediaItems.length) return;
+
+    const reordered = [...mediaItems];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+    const normalized = reordered.map((item, idx) => ({
+      ...item,
+      sort_order: idx,
+    }));
+
+    setMediaFeedback(null);
+
+    if (isDemoMode) {
+      setMediaItems(normalized);
+      const current = loadAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        initialDemoAdminListings,
+      );
+      saveAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        current.map((l) =>
+          l.id === mediaListing.id ? { ...l, listing_media: normalized } : l,
+        ),
+      );
+      setReloadTick((n) => n + 1);
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      await reorderListingMediaApi(
+        mediaListing.id,
+        normalized.map((m) => m.id),
+      );
+      setMediaItems(normalized);
+      setMediaFeedback({ kind: "success", text: "Media order saved." });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setMediaFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not reorder listing media.",
+      });
+    } finally {
+      setMediaBusy(false);
+    }
+  }
+
+  async function handleDeleteMedia(mediaId: string) {
+    if (!mediaListing) return;
+    setMediaFeedback(null);
+
+    if (isDemoMode) {
+      const remaining = mediaItems.filter((m) => m.id !== mediaId);
+      setMediaItems(remaining);
+      const current = loadAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        initialDemoAdminListings,
+      );
+      saveAdminDemoData(
+        DEMO_ADMIN_LISTINGS_KEY,
+        current.map((l) =>
+          l.id === mediaListing.id ? { ...l, listing_media: remaining } : l,
+        ),
+      );
+      setMediaFeedback({
+        kind: "success",
+        text: "Media removed in Demo Preview Mode.",
+      });
+      setReloadTick((n) => n + 1);
+      return;
+    }
+
+    setMediaBusy(true);
+    try {
+      await deleteListingMediaApi(mediaListing.id, mediaId);
+      setMediaItems((prev) => prev.filter((m) => m.id !== mediaId));
+      setMediaFeedback({ kind: "success", text: "Media deleted." });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setMediaFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not delete media.",
+      });
+    } finally {
+      setMediaBusy(false);
+    }
+  }
+
+  const imageCount = mediaItems.filter((m) => m.media_type === "image").length;
+  const videoCount = mediaItems.filter((m) => m.media_type === "video").length;
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
       <AdminNavbar />
 
-      <section className="relative overflow-hidden px-6 pb-16 pt-32 md:px-10">
+      <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
-          className="absolute inset-0 motion-bg"
+          className="absolute inset-0"
           style={{
             background: `
-              radial-gradient(circle at 12% 12%, rgba(226,34,39,0.24), transparent 32%),
-              radial-gradient(circle at 88% 8%, rgba(199,8,12,0.18), transparent 30%),
-              radial-gradient(circle at 80% 90%, rgba(85,96,110,0.16), transparent 34%),
-              linear-gradient(135deg, #08080a 0%, #222831 50%, #440101 100%)
+              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
+              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
+              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
             `,
           }}
         />
 
-        <div className="absolute left-[10%] top-[16%] h-72 w-72 rounded-full bg-red-600/20 blur-3xl motion-bg" />
-        <div className="absolute bottom-[10%] right-[8%] h-80 w-80 rounded-full bg-red-900/30 blur-3xl motion-bg" />
-
-        <div className="relative mx-auto max-w-7xl">
-          <div className="animate-page-in flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="relative z-10 mx-auto max-w-7xl">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p
-                className="mb-4 text-sm font-black uppercase tracking-[0.35em]"
+                className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
                 style={{ color: colors.brightRed }}
               >
-                Admin Listings
+                {copy.listingsEyebrow}
               </p>
-              <h1 className="font-heading max-w-4xl text-4xl font-black leading-tight sm:text-5xl md:text-7xl">
-                Manage listings with images and videos.
+              <h1 className="font-heading mt-3 text-3xl font-black leading-tight sm:text-5xl">
+                {copy.listingsHeading}
               </h1>
-              <p className="mt-6 max-w-3xl text-lg leading-8 text-gray-300">
-                Add listings, upload many images, optionally upload videos, edit
-                listing details, and update status from one admin page.
+              <p className="mt-2 max-w-2xl text-sm text-gray-300 sm:text-base">
+                {copy.listingsSubtitle}
               </p>
             </div>
 
-            <Link
-              href="/explore"
-              className="motion-button rounded-full px-6 py-3 text-sm font-black text-white shadow-2xl"
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
               style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
+                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
               }}
             >
-              View Public Listings
-            </Link>
+              {copy.createListingBtn}
+            </button>
           </div>
 
-          <div className="mt-10 grid gap-5 md:grid-cols-4">
-            {[
-              ["Total Listings", adminListings.length],
-              ["Available", availableCount],
-              ["Booked", bookedCount],
-              ["Media Files", mediaCount],
-            ].map(([label, value], index) => (
-              <div
-                key={label}
-                className={`motion-card motion-card-delay-${
-                  index + 1
-                } rounded-[2rem] border border-white/10 bg-white/[0.07] p-6 backdrop-blur-2xl motion-hover-lift`}
-              >
-                <p className="text-sm font-bold uppercase tracking-[0.2em] text-gray-400">
-                  {label}
-                </p>
-                <p className="mt-3 text-4xl font-black">{value}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-10 grid gap-8 lg:grid-cols-[0.95fr_1.35fr]">
-            <form
-              onSubmit={handleSubmit}
-              className="motion-card rounded-[2rem] border border-white/10 bg-white/[0.08] p-6 shadow-[0_25px_80px_rgba(0,0,0,0.38)] backdrop-blur-2xl"
+          {banner && (
+            <div
+              role={banner.kind === "error" ? "alert" : "status"}
+              className={`mt-6 rounded-2xl border px-5 py-3.5 text-sm ${
+                banner.kind === "error"
+                  ? "border-red-400/40 bg-red-500/15 text-red-100"
+                  : "border-emerald-400/35 bg-emerald-500/15 text-emerald-100"
+              }`}
             >
-              <div className="mb-6 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-black uppercase tracking-[0.22em] text-gray-400">
-                    Listing Form
-                  </p>
-                  <h2 className="mt-2 text-2xl font-black">
-                    {editingId ? "Edit Listing" : "Add New Listing"}
-                  </h2>
+              {banner.text}
+            </div>
+          )}
+
+          {/* Create / Edit Listing Form */}
+          {showForm && (
+            <section className="mt-7 rounded-2xl border border-red-400/30 bg-[#12141b]/95 p-6 shadow-2xl sm:p-8">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-heading text-2xl font-black">
+                  {form.editingId ? copy.editListingHeading : copy.createDraftHeading}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForm(false);
+                    setForm(emptyForm);
+                  }}
+                  className="rounded-xl border border-white/15 px-3.5 py-2 text-xs font-bold text-gray-300 hover:bg-white/10"
+                >
+                  {copy.closeBtn}
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveListing} className="mt-6 space-y-5">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="lst-title"
+                      className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                    >
+                      {copy.titleLabel}
+                    </label>
+                    <input
+                      id="lst-title"
+                      type="text"
+                      required
+                      value={form.title}
+                      onChange={(e) =>
+                        setForm({ ...form, title: e.target.value })
+                      }
+                      placeholder="3-Bedroom Apartment in Bole"
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="lst-category"
+                        className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                      >
+                        {copy.categoryLabel}
+                      </label>
+                      <select
+                        id="lst-category"
+                        disabled={Boolean(form.editingId)}
+                        value={form.category}
+                        onChange={(e) => {
+                          const nextCategory = e.target
+                            .value as ApiListingCategory;
+                          setForm({
+                            ...form,
+                            category: nextCategory,
+                            listingType:
+                              nextCategory === "vehicle"
+                                ? "sale"
+                                : form.listingType,
+                          });
+                        }}
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-3 py-3 text-sm text-white outline-none focus:border-red-400 disabled:opacity-60"
+                      >
+                        <option value="real_estate" className="bg-[#171b22]">
+                          {copy.realEstate}
+                        </option>
+                        <option value="vehicle" className="bg-[#171b22]">
+                          {copy.vehicle}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="lst-type"
+                        className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                      >
+                        {copy.listingTypeLabel}
+                      </label>
+                      <select
+                        id="lst-type"
+                        disabled={form.category === "vehicle"}
+                        value={
+                          form.category === "vehicle" ? "sale" : form.listingType
+                        }
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            listingType: e.target.value as ApiListingType,
+                          })
+                        }
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-3 py-3 text-sm text-white outline-none focus:border-red-400 disabled:opacity-60"
+                      >
+                        <option value="sale" className="bg-[#171b22]">
+                          {copy.sale}
+                        </option>
+                        {form.category !== "vehicle" && (
+                          <option value="rent" className="bg-[#171b22]">
+                            {copy.rent}
+                          </option>
+                        )}
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
-                {editingId && (
+                {form.category === "vehicle" && (
+                  <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-100">
+                    <strong>{copy.vehiclePolicyTitle}</strong> {copy.vehiclePolicyBody}
+                  </p>
+                )}
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label
+                      htmlFor="lst-price"
+                      className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                    >
+                      {copy.priceLabel}
+                    </label>
+                    <input
+                      id="lst-price"
+                      type="number"
+                      min="0"
+                      step="any"
+                      required
+                      value={form.price}
+                      onChange={(e) =>
+                        setForm({ ...form, price: e.target.value })
+                      }
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lst-currency"
+                      className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                    >
+                      {copy.currencyLabel}
+                    </label>
+                    <select
+                      id="lst-currency"
+                      value={form.currency}
+                      onChange={(e) =>
+                        setForm({ ...form, currency: e.target.value })
+                      }
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    >
+                      <option value="ETB" className="bg-[#171b22]">
+                        ETB
+                      </option>
+                      <option value="USD" className="bg-[#171b22]">
+                        USD
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lst-city"
+                      className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                    >
+                      {copy.cityLabel}
+                    </label>
+                    <input
+                      id="lst-city"
+                      type="text"
+                      required
+                      value={form.city}
+                      onChange={(e) =>
+                        setForm({ ...form, city: e.target.value })
+                      }
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lst-region"
+                      className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                    >
+                      {copy.regionLabel}
+                    </label>
+                    <input
+                      id="lst-region"
+                      type="text"
+                      value={form.region}
+                      onChange={(e) =>
+                        setForm({ ...form, region: e.target.value })
+                      }
+                      placeholder="Bole, CMC, Kazanchis..."
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lst-address"
+                    className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                  >
+                    {copy.addressLabel}
+                  </label>
+                  <input
+                    id="lst-address"
+                    type="text"
+                    value={form.address}
+                    onChange={(e) =>
+                      setForm({ ...form, address: e.target.value })
+                    }
+                    className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lst-desc"
+                    className="block text-xs font-bold uppercase tracking-wider text-gray-300"
+                  >
+                    {copy.descriptionLabel}
+                  </label>
+                  <textarea
+                    id="lst-desc"
+                    rows={3}
+                    required
+                    value={form.description}
+                    onChange={(e) =>
+                      setForm({ ...form, description: e.target.value })
+                    }
+                    className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                  />
+                </div>
+
+                {form.category === "real_estate" ? (
+                  <div className="rounded-xl border border-white/10 bg-black/30 p-4">
+                    <p className="text-xs font-black uppercase tracking-wider text-red-200">
+                      {copy.realEstateDetails}
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                      <div>
+                        <label
+                          htmlFor="prop-type"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.propertyTypeLabel}
+                        </label>
+                        <select
+                          id="prop-type"
+                          value={form.propertyType}
+                          onChange={(e) =>
+                            setForm({ ...form, propertyType: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        >
+                          <option value="House" className="bg-[#171b22]">
+                            House
+                          </option>
+                          <option value="Apartment" className="bg-[#171b22]">
+                            Apartment
+                          </option>
+                          <option value="Land" className="bg-[#171b22]">
+                            Land
+                          </option>
+                          <option value="Hall" className="bg-[#171b22]">
+                            Hall
+                          </option>
+                          <option value="Guest House" className="bg-[#171b22]">
+                            Guest House
+                          </option>
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="prop-beds"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.bedroomsLabel}
+                        </label>
+                        <input
+                          id="prop-beds"
+                          type="number"
+                          min="0"
+                          value={form.bedrooms}
+                          onChange={(e) =>
+                            setForm({ ...form, bedrooms: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="prop-baths"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.bathroomsLabel}
+                        </label>
+                        <input
+                          id="prop-baths"
+                          type="number"
+                          min="0"
+                          value={form.bathrooms}
+                          onChange={(e) =>
+                            setForm({ ...form, bathrooms: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="prop-area"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.areaLabel}
+                        </label>
+                        <input
+                          id="prop-area"
+                          type="number"
+                          min="0"
+                          value={form.areaSqm}
+                          onChange={(e) =>
+                            setForm({ ...form, areaSqm: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div className="flex items-end pb-1.5">
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-200">
+                          <input
+                            type="checkbox"
+                            checked={form.furnished}
+                            onChange={(e) =>
+                              setForm({ ...form, furnished: e.target.checked })
+                            }
+                            className="h-4 w-4 accent-[#E22227]"
+                          />
+                          {copy.furnishedLabel}
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-white/10 bg-black/30 p-4">
+                    <p className="text-xs font-black uppercase tracking-wider text-red-200">
+                      {copy.vehicleDetails}
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <label
+                          htmlFor="veh-make"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.makeLabel}
+                        </label>
+                        <input
+                          id="veh-make"
+                          type="text"
+                          required
+                          value={form.make}
+                          onChange={(e) =>
+                            setForm({ ...form, make: e.target.value })
+                          }
+                          placeholder="Toyota"
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="veh-model"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.modelLabel}
+                        </label>
+                        <input
+                          id="veh-model"
+                          type="text"
+                          required
+                          value={form.model}
+                          onChange={(e) =>
+                            setForm({ ...form, model: e.target.value })
+                          }
+                          placeholder="Land Cruiser Prado"
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="veh-year"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.yearLabel}
+                        </label>
+                        <input
+                          id="veh-year"
+                          type="number"
+                          value={form.year}
+                          onChange={(e) =>
+                            setForm({ ...form, year: e.target.value })
+                          }
+                          placeholder="2021"
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="veh-km"
+                          className="block text-xs text-gray-300"
+                        >
+                          {copy.mileageLabel}
+                        </label>
+                        <input
+                          id="veh-km"
+                          type="number"
+                          min="0"
+                          value={form.mileageKm}
+                          onChange={(e) =>
+                            setForm({ ...form, mileageKm: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {form.editingId && (
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-200">
+                    <input
+                      type="checkbox"
+                      checked={form.featured}
+                      onChange={(e) =>
+                        setForm({ ...form, featured: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[#E22227]"
+                    />
+                    {copy.markFeatured}
+                  </label>
+                )}
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-xl px-6 py-3 text-sm font-black text-white disabled:opacity-50"
+                    style={{
+                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
+                    }}
+                  >
+                    {saving
+                      ? extra.client.saving
+                      : form.editingId
+                        ? copy.saveChanges
+                        : copy.createDraftBtn}
+                  </button>
                   <button
                     type="button"
-                    onClick={resetForm}
-                    className="rounded-full border border-white/10 px-4 py-2 text-xs font-black text-gray-200 hover:bg-white/10"
+                    onClick={() => {
+                      setShowForm(false);
+                      setForm(emptyForm);
+                    }}
+                    className="rounded-xl border border-white/15 px-5 py-3 text-sm font-bold text-gray-300 hover:bg-white/10"
                   >
-                    Cancel Edit
+                    {t.common.cancel}
                   </button>
-                )}
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* Media Management Panel */}
+          {mediaListing && (
+            <section className="mt-7 rounded-2xl border border-red-400/35 bg-[#12141b]/95 p-6 shadow-2xl sm:p-8">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.25em] text-red-300">
+                    {copy.mediaManagerEyebrow}
+                  </p>
+                  <h2 className="font-heading mt-1 text-2xl font-black">
+                    {mediaListing.title}
+                  </h2>
+                  <p className="mt-1.5 text-xs text-gray-300">
+                    <strong className="text-white">
+                      {imageCount}/{MAX_IMAGES}
+                    </strong>{" "}
+                    (JPEG/PNG/WebP, max {MAX_IMAGE_MB} MB) •{" "}
+                    <strong className="text-white">
+                      {videoCount}/{MAX_VIDEOS}
+                    </strong>{" "}
+                    (MP4/WebM/MOV, max {MAX_VIDEO_MB} MB)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMediaListing(null)}
+                  className="rounded-xl border border-white/15 px-3.5 py-2 text-xs font-bold text-gray-300 hover:bg-white/10"
+                >
+                  {copy.closeMediaPanel}
+                </button>
               </div>
 
-              {successMessage && (
-                <div className="mb-5 rounded-2xl border border-red-400/20 bg-red-500/10 p-4 text-sm font-bold text-red-100">
-                  {successMessage}
+              {mediaFeedback && (
+                <div
+                  role={mediaFeedback.kind === "error" ? "alert" : "status"}
+                  className={`mt-4 rounded-xl border px-4 py-3 text-xs ${
+                    mediaFeedback.kind === "error"
+                      ? "border-red-400/40 bg-red-500/15 text-red-100"
+                      : "border-emerald-400/35 bg-emerald-500/15 text-emerald-100"
+                  }`}
+                >
+                  {mediaFeedback.text}
                 </div>
               )}
 
-              <div className="grid gap-4">
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">Title</span>
-                  <input
-                    value={form.title}
-                    onChange={(event) => updateForm("title", event.target.value)}
-                    placeholder="Modern 2 Bedroom Apartment"
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <label className="grid gap-2">
-                    <span className="text-sm font-bold text-gray-300">
-                      Category
-                    </span>
-                    <select
-                      value={form.category}
-                      onChange={(event) =>
-                        updateForm(
-                          "category",
-                          event.target.value as ListingCategory
-                        )
-                      }
-                      className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                    >
-                      {categories.map((category) => (
-                        <option key={category}>{category}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="grid gap-2">
-                    <span className="text-sm font-bold text-gray-300">Type</span>
-                    <select
-                      value={form.type}
-                      onChange={(event) =>
-                        updateForm("type", event.target.value as ListingType)
-                      }
-                      className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                    >
-                      {types.map((type) => (
-                        <option key={type}>{type}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Location
-                  </span>
-                  <input
-                    value={form.location}
-                    onChange={(event) =>
-                      updateForm("location", event.target.value)
-                    }
-                    placeholder="Addis Ababa, Bole"
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <label className="grid gap-2">
-                    <span className="text-sm font-bold text-gray-300">
-                      Price Number
-                    </span>
-                    <input
-                      value={form.price}
-                      onChange={(event) =>
-                        updateForm("price", event.target.value)
-                      }
-                      placeholder="700"
-                      className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                    />
-                  </label>
-
-                  <label className="grid gap-2">
-                    <span className="text-sm font-bold text-gray-300">
-                      Price Label
-                    </span>
-                    <input
-                      value={form.priceLabel}
-                      onChange={(event) =>
-                        updateForm("priceLabel", event.target.value)
-                      }
-                      placeholder="$700 / month"
-                      className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                    />
-                  </label>
-                </div>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">Status</span>
-                  <select
-                    value={form.status}
-                    onChange={(event) =>
-                      updateForm(
-                        "status",
-                        event.target.value as Listing["status"]
-                      )
-                    }
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
+              <div className="mt-5 flex flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-black/30 p-4">
+                <div className="min-w-[200px] flex-1">
+                  <label
+                    htmlFor="media-alt"
+                    className="block text-xs font-bold text-gray-300"
                   >
-                    {statuses.map((status) => (
-                      <option key={status}>{status}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Short Description
-                  </span>
-                  <textarea
-                    value={form.shortDescription}
-                    onChange={(event) =>
-                      updateForm("shortDescription", event.target.value)
-                    }
-                    placeholder="Short card description..."
-                    rows={3}
-                    className="resize-none rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Full Description
-                  </span>
-                  <textarea
-                    value={form.description}
-                    onChange={(event) =>
-                      updateForm("description", event.target.value)
-                    }
-                    placeholder="Full listing description..."
-                    rows={4}
-                    className="resize-none rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Features
-                  </span>
+                    {copy.altTextLabel}
+                  </label>
                   <input
-                    value={form.features}
-                    onChange={(event) =>
-                      updateForm("features", event.target.value)
-                    }
-                    placeholder="2 Bedrooms, Balcony, Parking"
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
+                    id="media-alt"
+                    type="text"
+                    value={mediaAltText}
+                    onChange={(e) => setMediaAltText(e.target.value)}
+                    placeholder={copy.altTextPlaceholder}
+                    className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white outline-none focus:border-red-400"
                   />
-                </label>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Image URL Optional
-                  </span>
-                  <input
-                    value={form.imageUrl}
-                    onChange={(event) =>
-                      updateForm("imageUrl", event.target.value)
-                    }
-                    placeholder="https://..."
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <label className="grid gap-2">
-                  <span className="text-sm font-bold text-gray-300">
-                    Image Alt Text
-                  </span>
-                  <input
-                    value={form.imageAlt}
-                    onChange={(event) =>
-                      updateForm("imageAlt", event.target.value)
-                    }
-                    placeholder="Modern apartment living room"
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-white outline-none focus:border-red-400"
-                  />
-                </label>
-
-                <div className="rounded-[1.6rem] border border-white/10 bg-black/25 p-5">
-                  <p className="text-sm font-black uppercase tracking-[0.2em] text-gray-400">
-                    Upload Media From Device
-                  </p>
-
-                  <p className="mt-2 text-sm leading-6 text-gray-500">
-                    Images and videos are optional. You can select many files.
-                    Right now they are preview-only until backend storage is
-                    added.
-                  </p>
-
-                  <div className="mt-5 grid gap-4">
-                    <label className="grid gap-2">
-                      <span className="text-sm font-bold text-gray-300">
-                        Upload Images Optional
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handleImageUpload}
-                        className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none file:mr-4 file:rounded-full file:border-0 file:bg-red-600 file:px-4 file:py-2 file:text-sm file:font-black file:text-white hover:file:bg-red-700"
-                      />
-                    </label>
-
-                    {form.uploadedImages.length > 0 && (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {form.uploadedImages.map((image, index) => (
-                          <div
-                            key={image}
-                            className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05]"
-                          >
-                            <img
-                              src={image}
-                              alt={`Uploaded preview ${index + 1}`}
-                              className="h-36 w-full object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => removeUploadedImage(index)}
-                              className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs font-black text-white"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <label className="grid gap-2">
-                      <span className="text-sm font-bold text-gray-300">
-                        Upload Videos Optional
-                      </span>
-                      <input
-                        type="file"
-                        accept="video/*"
-                        multiple
-                        onChange={handleVideoUpload}
-                        className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none file:mr-4 file:rounded-full file:border-0 file:bg-red-600 file:px-4 file:py-2 file:text-sm file:font-black file:text-white hover:file:bg-red-700"
-                      />
-                    </label>
-
-                    {form.uploadedVideos.length > 0 && (
-                      <div className="grid gap-3">
-                        {form.uploadedVideos.map((video, index) => (
-                          <div
-                            key={video}
-                            className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05]"
-                          >
-                            <video
-                              src={video}
-                              controls
-                              className="h-44 w-full bg-black object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => removeUploadedVideo(index)}
-                              className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs font-black text-white"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
                 </div>
 
-                <button
-                  type="submit"
-                  className="motion-button mt-2 rounded-full px-6 py-4 text-sm font-black text-white shadow-2xl"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
-                >
-                  {editingId ? "Save Changes" : "Add Listing"}
-                </button>
-              </div>
-            </form>
-
-            <section className="motion-card motion-card-delay-2 rounded-[2rem] border border-white/10 bg-white/[0.06] p-5 backdrop-blur-2xl">
-              <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <p className="text-sm font-black uppercase tracking-[0.22em] text-gray-400">
-                    Listing Database Preview
-                  </p>
-                  <h2 className="mt-2 text-2xl font-black">Current Listings</h2>
-                </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#E22227] px-4 py-2.5 text-xs font-black text-white transition hover:bg-[#C7080C]">
+                  <span>{mediaBusy ? copy.workingBtn : copy.uploadMediaBtn}</span>
                   <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search listing..."
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                    disabled={mediaBusy}
+                    onChange={handleFileUpload}
+                    className="sr-only"
                   />
-
-                  <select
-                    value={categoryFilter}
-                    onChange={(event) =>
-                      setCategoryFilter(
-                        event.target.value as "All" | ListingCategory
-                      )
-                    }
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
-                  >
-                    <option>All</option>
-                    {categories.map((category) => (
-                      <option key={category}>{category}</option>
-                    ))}
-                  </select>
-                </div>
+                </label>
               </div>
 
-              <div className="grid gap-4">
-                {filteredListings.length === 0 ? (
-                  <div className="rounded-[2rem] border border-white/10 bg-black/25 p-8 text-center text-gray-300">
-                    No listing found.
-                  </div>
-                ) : (
-                  filteredListings.map((listing, index) => (
-                    <article
-                      key={listing.id}
-                      className={`motion-card motion-card-delay-${
-                        (index % 6) + 1
-                      } overflow-hidden rounded-[2rem] border border-white/10 bg-black/25 p-4 motion-hover-lift`}
+              {mediaLoading ? (
+                <p className="mt-5 text-sm text-gray-300">{copy.loadingMedia}</p>
+              ) : mediaItems.length === 0 ? (
+                <p className="mt-5 rounded-xl border border-white/10 bg-black/25 p-5 text-center text-sm text-gray-400">
+                  {copy.noMediaYet}
+                </p>
+              ) : (
+                <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {mediaItems.map((media, idx) => (
+                    <li
+                      key={media.id}
+                      className={`overflow-hidden rounded-xl border bg-black/35 ${
+                        media.is_cover
+                          ? "border-red-400/70"
+                          : "border-white/10"
+                      }`}
                     >
-                      <div className="grid gap-4 md:grid-cols-[180px_1fr]">
-                        <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-black/40">
+                      <div className="relative flex h-40 items-center justify-center bg-black">
+                        {media.media_type === "video" ? (
+                          <div className="px-4 text-center text-xs text-gray-300">
+                            <p className="font-black uppercase text-red-300">
+                              Video
+                            </p>
+                            <p className="mt-1 truncate">{media.storage_path}</p>
+                          </div>
+                        ) : media.publicUrl ? (
                           <img
-                            src={listing.imageUrl}
-                            alt={listing.imageAlt}
-                            className="h-40 w-full object-cover md:h-44"
+                            src={media.publicUrl}
+                            alt={media.alt_text || mediaListing.title}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
                           />
+                        ) : (
+                          <span className="text-xs text-gray-400">Image</span>
+                        )}
 
-                          <div className="grid grid-cols-3 gap-1 p-2">
-                            {listing.galleryImages.slice(0, 3).map((image) => (
-                              <img
-                                key={image}
-                                src={image}
-                                alt={listing.imageAlt}
-                                className="h-14 rounded-xl object-cover"
-                              />
-                            ))}
-                          </div>
-
-                          {listing.galleryVideos.length > 0 && (
-                            <div className="px-3 pb-3 text-xs font-black text-red-100">
-                              {listing.galleryVideos.length} video file
-                              {listing.galleryVideos.length > 1 ? "s" : ""}
-                            </div>
+                        <div className="absolute left-2.5 top-2.5 flex gap-1.5">
+                          <span className="rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                            #{idx + 1} • {media.media_type}
+                          </span>
+                          {media.is_cover && (
+                            <span className="rounded bg-[#E22227] px-2 py-0.5 text-[10px] font-black uppercase text-white">
+                              {copy.coverBadge}
+                            </span>
                           )}
                         </div>
-
-                        <div className="flex flex-col justify-between gap-4">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded-full border px-3 py-1 text-xs font-black ${statusStyle(
-                                  listing.status
-                                )}`}
-                              >
-                                {listing.status}
-                              </span>
-
-                              <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-black text-gray-200">
-                                {listing.category}
-                              </span>
-
-                              <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-black text-gray-200">
-                                {listing.type}
-                              </span>
-                            </div>
-
-                            <h3 className="mt-4 text-2xl font-black">
-                              {listing.title}
-                            </h3>
-
-                            <p className="mt-2 text-sm text-gray-400">
-                              {listing.location}
-                            </p>
-
-                            <p
-                              className="mt-3 text-xl font-black"
-                              style={{ color: colors.brightRed }}
-                            >
-                              {listing.priceLabel}
-                            </p>
-
-                            <p className="mt-3 text-sm leading-6 text-gray-300">
-                              {listing.shortDescription}
-                            </p>
-
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {listing.features.slice(0, 4).map((feature) => (
-                                <span
-                                  key={feature}
-                                  className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs font-bold text-gray-300"
-                                >
-                                  {feature}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                            <div className="flex flex-wrap gap-2">
-                              {statuses.map((status) => (
-                                <button
-                                  key={status}
-                                  type="button"
-                                  onClick={() => changeStatus(listing.id, status)}
-                                  className={`rounded-full border px-3 py-2 text-xs font-black transition ${
-                                    listing.status === status
-                                      ? "border-red-400 bg-red-500/20 text-red-100"
-                                      : "border-white/10 bg-white/5 text-gray-300 hover:bg-white/10"
-                                  }`}
-                                >
-                                  {status}
-                                </button>
-                              ))}
-                            </div>
-
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => editListing(listing)}
-                                className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-black text-white hover:bg-white/15"
-                              >
-                                Edit
-                              </button>
-
-                              <Link
-                                href={`/listings/${listing.id}`}
-                                className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-black text-white hover:bg-white/15"
-                              >
-                                View
-                              </Link>
-
-                              <button
-                                type="button"
-                                onClick={() => deleteListing(listing.id)}
-                                className="rounded-full border border-red-400/30 bg-red-500/10 px-4 py-2 text-xs font-black text-red-100 hover:bg-red-500/20"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        </div>
                       </div>
-                    </article>
-                  ))
-                )}
-              </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 p-3">
+                        <button
+                          type="button"
+                          disabled={mediaBusy || idx === 0}
+                          onClick={() => handleMoveMedia(idx, -1)}
+                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-bold text-gray-200 hover:bg-white/10 disabled:opacity-35"
+                        >
+                          {copy.moveLeft}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={mediaBusy || idx === mediaItems.length - 1}
+                          onClick={() => handleMoveMedia(idx, 1)}
+                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-bold text-gray-200 hover:bg-white/10 disabled:opacity-35"
+                        >
+                          {copy.moveRight}
+                        </button>
+                        {media.media_type === "image" && !media.is_cover && (
+                          <button
+                            type="button"
+                            disabled={mediaBusy}
+                            onClick={() => handleSetCover(media.id)}
+                            className="rounded-lg border border-red-400/40 bg-red-500/20 px-2.5 py-1 text-[11px] font-black text-red-100 hover:bg-red-500/35 disabled:opacity-40"
+                          >
+                            {copy.setCover}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={mediaBusy}
+                          onClick={() => handleDeleteMedia(media.id)}
+                          className="ml-auto rounded-lg border border-red-400/30 px-2 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/20 disabled:opacity-40"
+                        >
+                          {copy.deleteBtn}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
+          )}
+
+          {/* Status filter bar */}
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  "all",
+                  "draft",
+                  "published",
+                  "reserved",
+                  "sold",
+                  "rented",
+                  "archived",
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-bold capitalize transition ${
+                    statusFilter === st
+                      ? "border-red-400 bg-red-500/20 text-white"
+                      : "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
+                  }`}
+                >
+                  {copy.listingStatuses[st] ?? st}
+                </button>
+              ))}
+            </div>
+
+            <span className="text-xs font-bold text-gray-400 tabular-nums">
+              {listState.totalListings} {copy.totalListingsLabel}
+            </span>
           </div>
 
-          <div className="motion-card motion-card-delay-4 mt-8 rounded-[2rem] border border-red-400/20 bg-red-500/10 p-6 backdrop-blur-2xl">
-            <h3 className="text-xl font-black">Upload note</h3>
-            <p className="mt-3 leading-7 text-red-100/90">
-              Device image and video uploads are preview-only right now. When we
-              add backend storage, these files will be uploaded permanently and
-              shown in Explore/listing details for all users.
-            </p>
-          </div>
+          {listState.error && (
+            <div
+              role="alert"
+              className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
+            >
+              <p className="text-sm text-red-100">{listState.error}</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase text-white"
+              >
+                {t.common.retry}
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="mt-7 space-y-4">
+              <div className="h-28 animate-pulse rounded-2xl bg-white/[0.05]" />
+              <div className="h-28 animate-pulse rounded-2xl bg-white/[0.05]" />
+            </div>
+          ) : filteredListings.length === 0 ? (
+            <div className="mt-7 rounded-2xl border border-white/10 bg-white/[0.05] p-10 text-center">
+              <p className="font-heading text-xl font-black">
+                {copy.noListingsFound}
+                {statusFilter !== "all"
+                  ? ` (${copy.listingStatuses[statusFilter] ?? statusFilter})`
+                  : ""}
+              </p>
+            </div>
+          ) : (
+            <div className="mt-7 space-y-4">
+              {filteredListings.map((item) => {
+                const nextStatuses = getAllowedNextStatuses(item);
+                const mediaCount = item.listing_media?.length ?? 0;
+
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 backdrop-blur-xl"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${statusPillTone(item.status)}`}
+                          >
+                            {copy.listingStatuses[item.status] ?? item.status}
+                          </span>
+                          <span className="rounded-md border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-200">
+                            {item.category === "vehicle"
+                              ? `${copy.vehicle} • ${copy.sale}`
+                              : `${copy.realEstate} • ${item.listing_type === "rent" ? copy.rent : copy.sale}`}
+                          </span>
+                          {item.featured && (
+                            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-black text-amber-200">
+                              {copy.featuredBadge}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-heading mt-2 text-xl font-black text-white">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1 text-sm font-bold text-red-300 tabular-nums">
+                          {item.currency} {Number(item.price).toLocaleString()}
+                          {item.listing_type === "rent" ? ` ${copy.perMonth}` : ""} •{" "}
+                          <span className="font-normal text-gray-300">
+                            {item.city}
+                            {item.region ? `, ${item.region}` : ""} •{" "}
+                            {mediaCount} {copy.mediaItemsLabel}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          href={`/listings/${item.id}`}
+                          className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-gray-200 hover:bg-white/15 hover:text-white"
+                        >
+                          {copy.publicViewBtn}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(item)}
+                          className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20"
+                        >
+                          {copy.editBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openMediaManager(item)}
+                          className="rounded-xl border border-red-400/35 bg-red-500/15 px-3.5 py-2 text-xs font-black text-red-100 hover:bg-red-500/30"
+                        >
+                          {copy.mediaBtn} ({mediaCount})
+                        </button>
+                      </div>
+                    </div>
+
+                    {nextStatuses.length > 0 && (
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                          {copy.changeStatusLabel}
+                        </span>
+                        {nextStatuses.map((nextSt) => (
+                          <button
+                            key={nextSt}
+                            type="button"
+                            disabled={busyStatusId === item.id}
+                            onClick={() => handleStatusChange(item, nextSt)}
+                            className="rounded-lg border border-white/15 bg-black/35 px-3 py-1.5 text-xs font-bold capitalize text-gray-100 transition hover:border-red-400/60 hover:bg-red-500/20 disabled:opacity-40"
+                          >
+                            → {copy.listingStatuses[nextSt] ?? nextSt}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {listState.totalPages > 1 && (
+            <div className="mt-7 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                ← {t.common.previous}
+              </button>
+              <span className="text-xs font-bold text-gray-300 tabular-nums">
+                {copy.pageOf} {page} {copy.ofWord} {listState.totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= listState.totalPages}
+                onClick={() =>
+                  setPage((p) => Math.min(listState.totalPages, p + 1))
+                }
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                {t.common.next} →
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </main>
+  );
+}
+
+export default function AdminListingsPage() {
+  return (
+    <AdminAuthGuard>
+      <AdminListingsContent />
+    </AdminAuthGuard>
   );
 }

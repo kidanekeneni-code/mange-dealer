@@ -1,8 +1,14 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #08080a;
+  --foreground: #ffffff;
+  --surface: #12141a;
+  --surface-elevated: #171b22;
+  --surface-border: rgba(255, 255, 255, 0.14);
+  --brand-red: #e22227;
+  --brand-red-dark: #c7080c;
 }
 
 @theme inline {
@@ -12,22 +18,16 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-font-family: var(--font-inter), Arial, Helvetica, sans-serif;
-
+  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
 }
+
 .font-heading {
   font-family: var(--font-montserrat), Arial, Helvetica, sans-serif;
 }
+
 /* Mengistu premium motion system */
 
 @keyframes pageFadeUp {
@@ -211,17 +211,83 @@ font-family: var(--font-inter), Arial, Helvetica, sans-serif;
   transform: translateX(120%);
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #e22227;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-page-in,
   .motion-card,
   .motion-icon,
   .motion-float,
   .motion-glow,
-  .motion-bg {
+  .motion-bg,
+  .home-orb-one,
+  .home-orb-two,
+  .home-orb-three,
+  .home-image-drift,
+  .home-scan-line,
+  .home-logo-pulse {
     animation: none !important;
   }
 
   .motion-hover-lift:hover {
     transform: none;
   }
+}
+
+/* OpenStreetMap / Leaflet black & red theme integration */
+.mengistu-map-pin {
+  background: transparent;
+  border: 0;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+}
+
+.mengistu-leaflet-map .leaflet-control-zoom {
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+.mengistu-leaflet-map .leaflet-control-zoom a {
+  background-color: rgba(14, 15, 20, 0.92) !important;
+  color: #ffffff !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.mengistu-leaflet-map .leaflet-control-zoom a:hover {
+  background-color: #e22227 !important;
+  color: #ffffff !important;
+}
+
+.mengistu-leaflet-map .leaflet-control-attribution {
+  background: rgba(8, 8, 10, 0.82) !important;
+  color: #d1d5db !important;
+  font-size: 10px !important;
+}
+
+.mengistu-leaflet-map .leaflet-control-attribution a {
+  color: #f87171 !important;
+}
+
+.mengistu-leaflet-map .leaflet-popup-content-wrapper,
+.mengistu-leaflet-map .leaflet-popup-tip {
+  background: #12141a !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.mengistu-leaflet-map .leaflet-popup-close-button {
+  color: #d1d5db !important;
 }

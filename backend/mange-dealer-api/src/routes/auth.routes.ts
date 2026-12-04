@@ -3,10 +3,11 @@ import { Router } from "express";
 import {
   register,
   login,
+  logout,
   getCurrentUser,
 } from "../controllers/auth.controller";
 
-import { authenticate, requireAdmin } from "../middleware/authMiddleware";
+import { authenticate } from "../middleware/authMiddleware";
 
 import { authRateLimiter } from "../middleware/rateLimitMiddleware";
 
@@ -17,6 +18,9 @@ router.post("/register", authRateLimiter, register);
 
 // Log in
 router.post("/login", authRateLimiter, login);
+
+// Log out (clears HttpOnly session cookie)
+router.post("/logout", logout);
 
 // Get the currently logged-in user's profile
 router.get("/me", authenticate, getCurrentUser);

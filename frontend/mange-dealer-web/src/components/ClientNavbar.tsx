@@ -4,137 +4,181 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { signOutSession } from "../lib/auth";
+import { useTranslations } from "../lib/i18n";
+import LanguageSwitcher from "./LanguageSwitcher";
+import ThemeToggleButton from "./ThemeToggleButton";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
 };
 
-const navLinks = [
-  {
-    label: "Dashboard",
-    href: "/dashboard",
-  },
-  {
-    label: "Requests",
-    href: "/dashboard/requests",
-  },
-  {
-    label: "Saved Listings",
-    href: "/dashboard/saved",
-  },
-  {
-    label: "Profile",
-    href: "/dashboard/profile",
-  },
-];
+type ClientNavbarProps = {
+  unreadCount?: number;
+};
 
-export default function ClientNavbar() {
+export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useTranslations();
+
+  const navLinks = [
+    { label: t.clientNav.overview, href: "/dashboard" },
+    { label: t.clientNav.saved, href: "/dashboard/saved" },
+    { label: t.clientNav.requests, href: "/dashboard/requests" },
+    { label: t.clientNav.meetings, href: "/dashboard/meetings" },
+    { label: t.clientNav.notifications, href: "/dashboard/notifications" },
+    { label: t.clientNav.profile, href: "/dashboard/profile" },
+  ];
 
   function isActive(href: string) {
     if (href === "/dashboard") {
       return pathname === "/dashboard";
     }
-
-    return pathname.startsWith(href);
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  function logout() {
-    sessionStorage.removeItem("mengistuIntroPlayed");
-    router.push("/");
+  async function handleSignOut() {
+    await signOutSession();
+    try {
+      sessionStorage.removeItem("mengistuIntroPlayed");
+    } catch {
+      // Ignore storage errors
+    }
+    setMenuOpen(false);
+    router.replace("/login");
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-black/35 px-5 py-4 text-white backdrop-blur-2xl sm:px-8 md:px-10">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-        <Link href="/dashboard" className="flex items-center gap-3">
-          <div className="relative flex h-14 w-20 items-center justify-center overflow-visible rounded-2xl border border-white/10 bg-white/[0.04] shadow-[0_0_35px_rgba(226,34,39,0.35)] backdrop-blur-xl sm:h-16 sm:w-24">
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#08080a]/90 px-4 py-3 text-white backdrop-blur-2xl sm:px-6 lg:px-8">
+      <nav
+        aria-label="Client dashboard navigation"
+        className="mx-auto flex max-w-7xl items-center justify-between gap-2.5"
+      >
+        <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
+          <div className="relative flex h-10 w-16 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] shadow-[0_0_24px_rgba(226,34,39,0.28)] sm:h-11 sm:w-18">
             <Image
               src="/images/mengistu-logo-big.png"
               alt="Mengistu logo"
               fill
               priority
-              className="object-contain p-1 drop-shadow-[0_0_22px_rgba(226,34,39,0.95)]"
+              sizes="72px"
+              className="object-contain p-1 drop-shadow-[0_0_16px_rgba(226,34,39,0.85)]"
             />
           </div>
 
-          <div className="hidden sm:block">
-            <p className="font-heading text-lg font-black leading-none">
-              Client Area
+          <div className="hidden 2xl:block">
+            <p className="font-heading text-sm font-black leading-none text-white">
+              {t.clientNav.clientArea}
             </p>
-            <p className="mt-1 text-xs text-gray-400">Mengistu Platform</p>
+            <p className="mt-1 text-[11px] text-gray-400">
+              {t.clientNav.brandSub}
+            </p>
           </div>
         </Link>
 
-        <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 p-2 lg:flex">
+        <div className="hidden items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.href);
+            const showUnread =
+              link.href === "/dashboard/notifications" &&
+              typeof unreadCount === "number" &&
+              unreadCount > 0;
 
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rounded-full px-5 py-3 text-sm font-bold transition ${
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition xl:px-3.5 xl:text-sm ${
                   active
-                    ? "bg-red-500/20 text-white"
+                    ? "bg-red-500/20 text-white shadow-inner"
                     : "text-gray-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                {link.label}
+                <span>{link.label}</span>
+                {showUnread && (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
         </div>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <ThemeToggleButton compact />
+          <LanguageSwitcher id="client-language-select" compact />
+
           <Link
             href="/explore"
-            className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+            className="whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
           >
-            Public Listings
+            {t.clientNav.explore}
           </Link>
 
           <button
             type="button"
-            onClick={logout}
-            className="rounded-full px-6 py-3 text-sm font-black text-white shadow-[0_0_30px_rgba(226,34,39,0.35)] transition hover:scale-105"
+            onClick={handleSignOut}
+            className="whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:brightness-110"
             style={{
               background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
             }}
           >
-            Logout
+            {t.clientNav.signOut}
           </button>
         </div>
 
-        <button
-          onClick={() => setMenuOpen((value) => !value)}
-          className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-black text-white backdrop-blur-xl transition hover:bg-white/20 lg:hidden"
-        >
-          {menuOpen ? "Close" : "Menu"}
-        </button>
+        <div className="flex items-center gap-1.5 lg:hidden">
+          <ThemeToggleButton compact />
+          <LanguageSwitcher id="client-mobile-language-select" compact />
+
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="client-mobile-nav"
+            onClick={() => setMenuOpen((value) => !value)}
+            className="min-h-[40px] rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/20"
+          >
+            {menuOpen ? t.nav.close : t.nav.menu}
+          </button>
+        </div>
       </nav>
 
       {menuOpen && (
-        <div className="mx-auto mt-4 max-w-7xl rounded-[2rem] border border-white/10 bg-white/[0.06] p-4 shadow-[0_20px_70px_rgba(0,0,0,0.45)] backdrop-blur-2xl lg:hidden">
-          <div className="grid gap-2">
+        <div
+          id="client-mobile-nav"
+          className="mx-auto mt-3 max-w-7xl rounded-2xl border border-white/10 bg-[#121318]/95 p-3 shadow-[0_20px_70px_rgba(0,0,0,0.55)] backdrop-blur-2xl lg:hidden"
+        >
+          <div className="grid gap-1.5">
             {navLinks.map((link) => {
               const active = isActive(link.href);
+              const showUnread =
+                link.href === "/dashboard/notifications" &&
+                typeof unreadCount === "number" &&
+                unreadCount > 0;
 
               return (
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
-                  className={`rounded-2xl px-5 py-4 text-sm font-bold transition ${
+                  className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${
                     active
                       ? "bg-red-500/20 text-white"
-                      : "bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white"
+                      : "bg-white/[0.04] text-gray-300 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  {link.label}
+                  <span>{link.label}</span>
+                  {showUnread && (
+                    <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -142,20 +186,20 @@ export default function ClientNavbar() {
             <Link
               href="/explore"
               onClick={() => setMenuOpen(false)}
-              className="rounded-2xl bg-white/5 px-5 py-4 text-sm font-bold text-gray-300 hover:bg-white/10 hover:text-white"
+              className="rounded-xl bg-white/[0.04] px-4 py-3 text-sm font-bold text-gray-300 transition hover:bg-white/10 hover:text-white"
             >
-              Public Listings
+              {t.clientNav.explorePublic}
             </Link>
 
             <button
               type="button"
-              onClick={logout}
-              className="mt-2 rounded-2xl px-5 py-4 text-center text-sm font-black text-white"
+              onClick={handleSignOut}
+              className="mt-1.5 rounded-xl px-4 py-3 text-center text-sm font-black text-white"
               style={{
                 background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
               }}
             >
-              Logout
+              {t.clientNav.signOut}
             </button>
           </div>
         </div>

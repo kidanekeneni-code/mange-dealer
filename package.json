@@ -1,0 +1,22 @@
+{
+  "name": "mange-dealer-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "frontend/*",
+    "backend/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=frontend/mange-dealer-web",
+    "build": "npm run build --workspace=frontend/mange-dealer-web",
+    "start": "npm run start --workspace=frontend/mange-dealer-web",
+    "lint": "npm run lint --workspace=frontend/mange-dealer-web"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
+  },
+  "dependencies": {
+    "@types/leaflet": "^1.9.23",
+    "leaflet": "^1.9.4"
+  }
+}

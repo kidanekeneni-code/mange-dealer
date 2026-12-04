@@ -1,22 +1,60 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
+import { ApiError } from "../utils/apiError";
 
 dotenv.config();
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
+let cachedClient: SupabaseClient | null = null;
+let missingConfigWarned = false;
 
-if (!supabaseUrl) {
-  throw new Error("Missing SUPABASE_URL environment variable");
+export function isSupabaseConfigured(): boolean {
+  return Boolean(
+    process.env.SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SECRET_KEY?.trim(),
+  );
 }
 
-if (!supabaseSecretKey) {
-  throw new Error("Missing SUPABASE_SECRET_KEY environment variable");
+function warnIfUnconfigured(): void {
+  if (!isSupabaseConfigured() && !missingConfigWarned) {
+    missingConfigWarned = true;
+    console.warn(
+      "[supabase] SUPABASE_URL and/or SUPABASE_SECRET_KEY are not configured. Database and storage endpoints will return 503 until configured, while /api/health remains available.",
+    );
+  }
 }
 
-export const supabase = createClient(supabaseUrl, supabaseSecretKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
+warnIfUnconfigured();
+
+export function getSupabaseClient(): SupabaseClient {
+  if (cachedClient) {
+    return cachedClient;
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+
+  if (!supabaseUrl || !supabaseSecretKey) {
+    warnIfUnconfigured();
+    throw new ApiError(
+      503,
+      "Database service is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.",
+    );
+  }
+
+  cachedClient = createClient(supabaseUrl, supabaseSecretKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+
+  return cachedClient;
+}
+
+export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop, receiver) {
+    const client = getSupabaseClient();
+    const value = Reflect.get(client, prop, receiver);
+    return typeof value === "function" ? value.bind(client) : value;
   },
 });

@@ -8,6 +8,14 @@ export type ListingCategory =
   | "Hall"
   | "Guest House";
 
+export type ListingMediaItem = {
+  id: string;
+  url: string;
+  alt: string;
+  type: "image" | "video";
+  isCover?: boolean;
+};
+
 export type Listing = {
   id: string;
   title: string;
@@ -22,6 +30,9 @@ export type Listing = {
   features: string[];
   imageUrl: string;
   imageAlt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  gallery?: ListingMediaItem[];
 };
 
 export const listings: Listing[] = [
@@ -42,6 +53,22 @@ export const listings: Listing[] = [
     imageUrl:
       "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1400&q=80",
     imageAlt: "Modern apartment living room",
+    gallery: [
+      {
+        id: "apt-001-cover",
+        url: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1400&q=80",
+        alt: "Modern apartment living room",
+        type: "image",
+        isCover: true,
+      },
+      {
+        id: "apt-001-tour-video",
+        url: "/videos/explore-text-motion.mp4",
+        alt: "Apartment walkthrough preview video",
+        type: "video",
+        isCover: false,
+      },
+    ],
   },
   {
     id: "house-001",

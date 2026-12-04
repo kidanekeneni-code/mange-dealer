@@ -2,6 +2,10 @@ import { RequestHandler } from "express";
 import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
 import { env } from "../config/env";
+import {
+  getSessionCookieToken,
+  verifyCookieCsrfOrigin,
+} from "../utils/authCookie";
 
 type UserRole = "client" | "admin";
 
@@ -9,9 +13,17 @@ type UserRole = "client" | "admin";
 export const authenticate: RequestHandler = async (req, res, next) => {
   try {
     const authorization = req.headers.authorization;
+    let token: string | null = null;
+    let usedCookieAuth = false;
 
-    // Check whether the Authorization header exists
-    if (!authorization || !authorization.startsWith("Bearer ")) {
+    if (authorization && authorization.startsWith("Bearer ")) {
+      token = authorization.slice("Bearer ".length).trim() || null;
+    } else {
+      token = getSessionCookieToken(req);
+      usedCookieAuth = Boolean(token);
+    }
+
+    if (!token) {
       res.status(401).json({
         success: false,
         message: "Authentication required. Please log in.",
@@ -19,22 +31,19 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    // Extract the token
-    const token = authorization.split(" ")[1];
-
-    if (!token) {
-      res.status(401).json({
+    if (usedCookieAuth && !verifyCookieCsrfOrigin(req)) {
+      res.status(403).json({
         success: false,
-        message: "Invalid authentication token.",
+        message: "Cross-origin request rejected.",
       });
       return;
     }
 
-    // Verify the JWT signature and expiration
+    // Verify the JWT signature (pinned to HS256) and expiration
     let decoded: string | jwt.JwtPayload;
 
     try {
-      decoded = jwt.verify(token, env.jwtSecret);
+      decoded = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] });
     } catch {
       res.status(401).json({
         success: false,

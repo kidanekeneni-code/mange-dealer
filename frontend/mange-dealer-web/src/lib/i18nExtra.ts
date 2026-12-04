@@ -1,0 +1,2524 @@
+"use client";
+
+import { useLanguage, type Language } from "./language";
+
+export type ExtraTranslations = {
+  guards: {
+    verifyingClientSession: string;
+    redirectingSignIn: string;
+    clientAreaRequiresAuth: string;
+    demoPreviewMode: string;
+    demoPreviewClientNote: string;
+    exitDemo: string;
+    loadingClientArea: string;
+    verifyingAdminAccess: string;
+    adminRoleNote: string;
+    verificationRequired: string;
+    couldNotVerifyAdmin: string;
+    adminVerifyFallbackError: string;
+    retryVerification: string;
+    signOut: string;
+    adminOnlyBadge: string;
+    adminPrivilegesRequired: string;
+    signedInAsPrefix: string;
+    withRoleMiddle: string;
+    restrictedToAdminsSuffix: string;
+    goToClientDashboard: string;
+    browsePublicListings: string;
+    adminDemoPreviewMode: string;
+    demoPreviewAdminNote: string;
+    loadingAdminPanel: string;
+  };
+  loginExtra: {
+    demoHeading: string;
+    demoBodySuffix: string;
+    clientDemoButton: string;
+    adminDemoButton: string;
+    apiUnconfiguredError: string;
+    serviceUnavailable503: string;
+    networkError: string;
+    loadingSignIn: string;
+  };
+  book: {
+    eyebrow: string;
+    heading: string;
+    intro: string;
+    importantHeading: string;
+    importantBody: string;
+    cards: Array<{ title: string; text: string }>;
+    formEyebrow: string;
+    formHeading: string;
+    formIntro: string;
+    lookingForLabel: string;
+    requestTypes: Record<string, string>;
+    fullNameLabel: string;
+    fullNamePlaceholder: string;
+    phoneLabel: string;
+    locationLabel: string;
+    locationPlaceholder: string;
+    budgetLabel: string;
+    budgetPlaceholder: string;
+    deadlineLabel: string;
+    messageLabel: string;
+    messagePlaceholder: string;
+    submitCta: string;
+  };
+  client: {
+    overviewEyebrow: string;
+    welcomeBackPrefix: string;
+    overviewSubtitle: string;
+    exploreListings: string;
+    newRequest: string;
+    loadErrorTitle: string;
+    kpiSaved: string;
+    kpiSavedHint: string;
+    kpiSavedCta: string;
+    kpiRequests: string;
+    kpiRequestsHint: string;
+    kpiRequestsCta: string;
+    kpiMeetings: string;
+    kpiMeetingsHint: string;
+    kpiMeetingsCta: string;
+    kpiUnread: string;
+    kpiUnreadHint: string;
+    kpiUnreadCta: string;
+    recentRequests: string;
+    viewAll: string;
+    noRequestsYet: string;
+    createFirstRequest: string;
+    typeLabel: string;
+    preferredLabel: string;
+    upcomingMeetings: string;
+    noMeetingsRightNow: string;
+    noMeetingsHint: string;
+    atTime: string;
+    latestNotifications: string;
+    openInbox: string;
+    allCaughtUp: string;
+    savedEyebrow: string;
+    savedHeading: string;
+    savedSubtitle: string;
+    backToDashboard: string;
+    exploreMoreListings: string;
+    noSavedYet: string;
+    noSavedBody: string;
+    browseListings: string;
+    detailsBtn: string;
+    requestBtn: string;
+    unsaveBtn: string;
+    requestsEyebrow: string;
+    requestsHeading: string;
+    requestsSubtitle: string;
+    sendRequestEyebrow: string;
+    sendRequestHeading: string;
+    listingFieldLabel: string;
+    selectListingPlaceholder: string;
+    viewShort: string;
+    requestTypeLabel: string;
+    vehiclesSaleOnly: string;
+    requestTypeOptions: Record<
+      "viewing" | "purchase" | "rent" | "enquiry",
+      { label: string; desc: string }
+    >;
+    contactMethods: Record<"phone" | "whatsapp" | "email" | "telegram", string>;
+    requestStatuses: Record<
+      "all" | "pending" | "approved" | "declined" | "completed",
+      string
+    >;
+    preferredDateLabel: string;
+    preferredTimeLabel: string;
+    contactMethodLabel: string;
+    phoneLabel: string;
+    areaNotesLabel: string;
+    optionalTag: string;
+    areaPlaceholder: string;
+    budgetLabel: string;
+    budgetPlaceholder: string;
+    messageLabel: string;
+    messagePlaceholder: string;
+    submittingRequest: string;
+    submitRequest: string;
+    myHistoryEyebrow: string;
+    submittedRequestsHeading: string;
+    noRequestsFilter: string;
+    contactShort: string;
+    sentLabel: string;
+    listingShort: string;
+    viewDetails: string;
+    requestDetailsHeading: string;
+    loadingDetails: string;
+    statusLabel: string;
+    flexibleLabel: string;
+    openLinkedListing: string;
+    loadingRequests: string;
+    notificationsEyebrow: string;
+    notificationsHeading: string;
+    notificationsSubtitle: string;
+    unreadLabel: string;
+    marking: string;
+    markAllRead: string;
+    allNotifications: string;
+    unreadOnly: string;
+    noUnreadNotifications: string;
+    noNotificationsYet: string;
+    notificationsEmptyHint: string;
+    markRead: string;
+    saving: string;
+    priorityLabels: Record<"low" | "medium" | "high", string>;
+    profileEyebrow: string;
+    profileSubtitle: string;
+    accountRole: string;
+    requestsSent: string;
+    verifiedDetailsEyebrow: string;
+    accountInfoHeading: string;
+    fullNameLabel: string;
+    emailLabel: string;
+    memberSinceLabel: string;
+    notProvidedReg: string;
+    profileUpdatePrefix: string;
+    contactPageLink: string;
+    directProcessEyebrow: string;
+    directProcessHeading: string;
+    directProcessBody: string;
+    submitViewingOrPurchase: string;
+    checkScheduledMeetings: string;
+  };
+  admin: {
+    overviewEyebrow: string;
+    overviewHeading: string;
+    signedInAsPrefix: string;
+    manageListingsBtn: string;
+    contactSettingsBtn: string;
+    auditLogsBtn: string;
+    kpiTotalListings: string;
+    kpiPublishedOnPage: string;
+    kpiAllStatuses: string;
+    kpiManageListings: string;
+    kpiPendingRequests: string;
+    kpiTotalClientRequests: string;
+    kpiAwaitingReview: string;
+    kpiReviewInbox: string;
+    kpiScheduledMeetings: string;
+    kpiTotalAppointments: string;
+    kpiUpcomingViewings: string;
+    kpiOpenMeetings: string;
+    kpiUnreadAlerts: string;
+    kpiAdminInbox: string;
+    kpiViewAlerts: string;
+    pendingRequestsHeading: string;
+    openInbox: string;
+    noPendingRequests: string;
+    upcomingMeetingsHeading: string;
+    scheduleLink: string;
+    noUpcomingMeetings: string;
+    recentActivityHeading: string;
+    allLogsLink: string;
+    noAuditYet: string;
+    byActor: string;
+    listingsEyebrow: string;
+    listingsHeading: string;
+    listingsSubtitle: string;
+    createListingBtn: string;
+    editListingHeading: string;
+    createDraftHeading: string;
+    closeBtn: string;
+    titleLabel: string;
+    categoryLabel: string;
+    realEstate: string;
+    vehicle: string;
+    listingTypeLabel: string;
+    sale: string;
+    rent: string;
+    vehiclePolicyTitle: string;
+    vehiclePolicyBody: string;
+    priceLabel: string;
+    currencyLabel: string;
+    cityLabel: string;
+    regionLabel: string;
+    addressLabel: string;
+    descriptionLabel: string;
+    realEstateDetails: string;
+    propertyTypeLabel: string;
+    bedroomsLabel: string;
+    bathroomsLabel: string;
+    areaLabel: string;
+    furnishedLabel: string;
+    vehicleDetails: string;
+    makeLabel: string;
+    modelLabel: string;
+    yearLabel: string;
+    mileageLabel: string;
+    markFeatured: string;
+    saveChanges: string;
+    createDraftBtn: string;
+    mediaManagerEyebrow: string;
+    closeMediaPanel: string;
+    altTextLabel: string;
+    altTextPlaceholder: string;
+    uploadMediaBtn: string;
+    workingBtn: string;
+    loadingMedia: string;
+    noMediaYet: string;
+    coverBadge: string;
+    moveLeft: string;
+    moveRight: string;
+    setCover: string;
+    deleteBtn: string;
+    totalListingsLabel: string;
+    noListingsFound: string;
+    featuredBadge: string;
+    perMonth: string;
+    mediaItemsLabel: string;
+    publicViewBtn: string;
+    editBtn: string;
+    mediaBtn: string;
+    changeStatusLabel: string;
+    listingStatuses: Record<
+      "all" | "draft" | "published" | "reserved" | "sold" | "rented" | "archived",
+      string
+    >;
+    pageOf: string;
+    requestsEyebrow: string;
+    requestsHeading: string;
+    requestsSubtitle: string;
+    showingPrefix: string;
+    ofWord: string;
+    viewListingBtn: string;
+    scheduleMeetingBtn: string;
+    internalNotesLabel: string;
+    internalNotesPlaceholder: string;
+    updatingBtn: string;
+    approveBtn: string;
+    declineBtn: string;
+    markCompletedBtn: string;
+    adminNotePrefix: string;
+    phonePrefix: string;
+    emailPrefix: string;
+    preferredPrefix: string;
+    requestedDatePrefix: string;
+    meetingsLinkedRequest: string;
+    meetingsLinkedRequestPlaceholder: string;
+    meetingsLinkedListing: string;
+    meetingsLinkedListingPlaceholder: string;
+    meetingsClientName: string;
+    meetingsClientNamePlaceholder: string;
+    meetingsClientPhone: string;
+    meetingsTypeLabel: string;
+    meetingsOptional: string;
+    meetingsMapLink: string;
+    meetingsDealDeadline: string;
+    meetingsNotePlaceholder: string;
+    loadingMeetings: string;
+    settingsEyebrow: string;
+    settingsHeading: string;
+    settingsSubtitlePrefix: string;
+    settingsSubtitleSuffix: string;
+    reloadBtn: string;
+    publishedEditorHeading: string;
+    publishedEditorHint: string;
+    publishedLabel: string;
+    hiddenLabel: string;
+    savingSettings: string;
+    saveSettingsBtn: string;
+    publicPreviewEyebrow: string;
+    publicPreviewHeading: string;
+    publicPreviewHint: string;
+    noPublishedPreview: string;
+    openPublicContactBtn: string;
+    contactFieldLabels: Record<string, string>;
+    auditEyebrow: string;
+    auditHeading: string;
+    auditSubtitle: string;
+    filterByAction: string;
+    allActions: string;
+    filterByEntity: string;
+    allEntities: string;
+    logEntriesLabel: string;
+    clearBtn: string;
+    noAuditMatch: string;
+    actorLabel: string;
+    systemLabel: string;
+    alertsEyebrow: string;
+    alertsHeading: string;
+    alertsSubtitle: string;
+    allAlerts: string;
+    noUnreadAlerts: string;
+    noAlertsYet: string;
+    backToDashboard: string;
+    clientsEyebrow: string;
+    clientsHeading: string;
+    clientsSubtitle: string;
+    clientsSearchLabel: string;
+    clientsSearchPlaceholder: string;
+    clientsStatusLabel: string;
+    clientsAllStatuses: string;
+    clientsStatusActive: string;
+    clientsStatusInactive: string;
+    clientsTotalLabel: string;
+    clientsColName: string;
+    clientsColEmail: string;
+    clientsColPhone: string;
+    clientsColStatus: string;
+    clientsColJoined: string;
+    clientsEmptyTitle: string;
+    clientsEmptyBody: string;
+    clientsNoMatchTitle: string;
+    clientDetailsHeading: string;
+    backToClients: string;
+    accountDetailsHeading: string;
+    historyHeading: string;
+    savedListingsHeading: string;
+    requestsHeadingShort: string;
+    meetingsHeadingShort: string;
+    notificationsHeadingShort: string;
+    clientRoleLabel: string;
+    clientRoleValue: string;
+    clientNotFoundTitle: string;
+    clientNotFoundBody: string;
+    noSavedListingsForClient: string;
+    noRequestsForClient: string;
+    noMeetingsForClient: string;
+    noNotificationsForClient: string;
+    unreadBadge: string;
+    readBadge: string;
+    viewClientDetailsLabel: string;
+    lastBusinessEyebrow: string;
+    lastBusinessHeading: string;
+    noBusinessYetTitle: string;
+    noBusinessYetBody: string;
+    lastBusinessDateLabel: string;
+    lastBusinessPlaceLabel: string;
+    lastBusinessTypeLabel: string;
+    lastBusinessListingLabel: string;
+    lastBusinessStatusLabel: string;
+    lastBusinessAmountLabel: string;
+    lastBusinessDetailsLabel: string;
+    lastBusinessViewDetails: string;
+    lastBusinessHideDetails: string;
+    lastBusinessOpenListing: string;
+    lastBusinessDealDeadline: string;
+    lastBusinessAdminNote: string;
+    lastBusinessPreferredTime: string;
+    lastBusinessScheduledFor: string;
+    lastBusinessSavedStatus: string;
+    lastBusinessTypes: {
+      propertySale: string;
+      propertyRent: string;
+      vehicleSale: string;
+      vehicleRent: string;
+      meeting: string;
+      request: string;
+      savedListing: string;
+    };
+  };
+  pwa: {
+    installApp: string;
+    iosModalTitle: string;
+    iosModalSubtitle: string;
+    iosStep1: string;
+    iosStep2: string;
+    iosStep3: string;
+    androidModalTitle: string;
+    androidModalSubtitle: string;
+    androidStep1: string;
+    androidStep2: string;
+    androidStep3: string;
+    desktopModalTitle: string;
+    desktopModalSubtitle: string;
+    desktopStep1: string;
+    desktopStep2: string;
+    desktopStep3: string;
+    close: string;
+  };
+  adminReply: {
+    replyButton: string;
+    modalEyebrow: string;
+    modalTitlePrefix: string;
+    stepLabel: string;
+    step1Short: string;
+    step2Short: string;
+    step3Short: string;
+    step4Short: string;
+    step5Short: string;
+    step1Question: string;
+    approveChoice: string;
+    approveChoiceHint: string;
+    rejectChoice: string;
+    rejectChoiceHint: string;
+    step2Question: string;
+    optionalNoteLabel: string;
+    optionalNotePlaceholder: string;
+    step3Question: string;
+    step3Hint: string;
+    step4Question: string;
+    autoMessageTitle: string;
+    autoMessageDesc: string;
+    customMessageTitle: string;
+    customMessageDesc: string;
+    customMessageLabel: string;
+    customMessagePlaceholder: string;
+    customMessageHint: string;
+    customMessageRequired: string;
+    step5Heading: string;
+    previewToLabel: string;
+    previewNoEmail: string;
+    previewLanguageLabel: string;
+    previewSubjectLabel: string;
+    previewBodyLabel: string;
+    backBtn: string;
+    nextBtn: string;
+    sendBtn: string;
+    sendingBtn: string;
+    doneBtn: string;
+    cancelBtn: string;
+    sentLiveTitle: string;
+    sentLiveBody: string;
+    previewModeTitle: string;
+    previewModeBody: string;
+    notifCreatedNote: string;
+    statusUpdatedNote: string;
+    repliedBadge: string;
+    previewRecordedBadge: string;
+  };
+  adminWorkday: {
+    pageEyebrow: string;
+    pageTitle: string;
+    todayWorkTitle: string;
+    todayWorkSubtitle: string;
+    rangeToday: string;
+    rangeWeek: string;
+    rangeMonth: string;
+    emptyToday: string;
+    emptyWeek: string;
+    emptyMonth: string;
+    jobTypeMeeting: string;
+    jobTypeViewing: string;
+    jobTypeInspection: string;
+    jobTypeDeadline: string;
+    allDayLabel: string;
+    openSchedule: string;
+    wantedTitle: string;
+    wantedSubtitle: string;
+    peopleWaitingSingle: string;
+    peopleWaitingPlural: string;
+    noNewRequests: string;
+    badgeNew: string;
+    badgeUrgent: string;
+    urgentWaitingOverDay: string;
+    urgentMeetingToday: string;
+    urgentDeadlineSoon: string;
+    openRequests: string;
+    notesTitle: string;
+    notesSubtitle: string;
+    notePlaceholder: string;
+    saveNoteBtn: string;
+    savingNoteBtn: string;
+    deleteNoteBtn: string;
+    noNotesYet: string;
+    noteSavedLocalHint: string;
+    noteSavedDbHint: string;
+    noteErrorSave: string;
+    noteErrorDelete: string;
+    placeLabel: string;
+    listingLabel: string;
+  };
+  adminStats: {
+    pageEyebrow: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    demoNote: string;
+    kpiTotalListings: string;
+    kpiPublishedSuffix: string;
+    kpiActiveClients: string;
+    kpiTotalClientsSuffix: string;
+    kpiRequestsWeek: string;
+    kpiPendingSuffix: string;
+    kpiMeetingsWeek: string;
+    kpiScheduledSuffix: string;
+    chartRequestsTitle: string;
+    chartRequestsSubtitle: string;
+    chartListingsTitle: string;
+    chartListingsSubtitle: string;
+    chartTrendTitle: string;
+    chartTrendSubtitle: string;
+    seriesRequests: string;
+    seriesMeetings: string;
+    categoryRealEstate: string;
+    categoryVehicles: string;
+    statusApproved: string;
+    statusPending: string;
+    statusCompleted: string;
+    statusDeclined: string;
+    statusPublished: string;
+    statusDraft: string;
+    statusReserved: string;
+    statusClosed: string;
+    totalLabel: string;
+    noDataYet: string;
+    backToWorkday: string;
+  };
+};
+
+export const extraTranslations: Record<Language, ExtraTranslations> = {
+  English: {
+    guards: {
+      verifyingClientSession: "Verifying Client Session...",
+      redirectingSignIn: "Redirecting to Sign In...",
+      clientAreaRequiresAuth: "Your client area requires an authenticated session.",
+      demoPreviewMode: "Demo Preview Mode",
+      demoPreviewClientNote:
+        "Backend API is not configured. Showing clearly marked local preview data.",
+      exitDemo: "Exit Demo",
+      loadingClientArea: "Loading client area...",
+      verifyingAdminAccess: "Verifying Administrator Access...",
+      adminRoleNote:
+        "Administrator role is verified directly with the backend before loading control panel data.",
+      verificationRequired: "Verification Required",
+      couldNotVerifyAdmin: "Could not verify administrator role.",
+      adminVerifyFallbackError:
+        "The backend /api/auth/me endpoint could not be reached to confirm your administrator privileges. Admin data is hidden until verification succeeds.",
+      retryVerification: "Retry Verification",
+      signOut: "Sign Out",
+      adminOnlyBadge: "403 — Admin Access Only",
+      adminPrivilegesRequired: "Administrator privileges required.",
+      signedInAsPrefix: "You are signed in as",
+      withRoleMiddle: "with role",
+      restrictedToAdminsSuffix:
+        "This area is restricted to Mengistu administrators.",
+      goToClientDashboard: "Go to Client Dashboard",
+      browsePublicListings: "Browse Public Listings",
+      adminDemoPreviewMode: "Admin Demo Preview Mode",
+      demoPreviewAdminNote:
+        "Backend API is not configured. Showing local demo data — changes stay in your browser only.",
+      loadingAdminPanel: "Loading administrator panel...",
+    },
+    loginExtra: {
+      demoHeading: "Demo Preview Mode (API Unconfigured)",
+      demoBodySuffix:
+        "is not set in this preview. You can inspect the client or admin dashboard layout with clearly marked sample data, or connect the backend API to sign in with real accounts.",
+      clientDemoButton: "Client Demo Preview",
+      adminDemoButton: "Admin Demo Preview",
+      apiUnconfiguredError:
+        "The backend API URL (NEXT_PUBLIC_API_URL) is not configured in this preview environment. Configure the API to authenticate with real accounts, or use the Demo Preview Mode button below.",
+      serviceUnavailable503:
+        "Authentication service is temporarily unavailable because the database is not connected yet (503).",
+      networkError:
+        "Could not reach the authentication server. Check that the backend API is running and try again.",
+      loadingSignIn: "Loading sign-in page...",
+    },
+    book: {
+      eyebrow: "Book / Request",
+      heading: "Tell Mengistu what you need.",
+      intro:
+        "Use this page to request viewings, ask for specific deals, set deadlines, and book meetings directly with Mengistu.",
+      importantHeading: "Important",
+      importantBody:
+        "No online negotiation happens here. This page only collects your request. Final discussion happens directly with Mengistu.",
+      cards: [
+        { title: "Request Viewing", text: "For a listing already shown." },
+        { title: "Book Meeting", text: "Choose a convenient meeting time." },
+        { title: "Custom Request", text: "Ask for something not listed yet." },
+        { title: "Deadline Request", text: "Share when you need the deal." },
+      ],
+      formEyebrow: "Request Form",
+      formHeading: "Send your deal request",
+      formIntro:
+        "Sign in or create your client account to submit requests, receive status notifications, and schedule meetings with Mengistu.",
+      lookingForLabel: "What are you looking for?",
+      requestTypes: {
+        House: "House",
+        Apartment: "Apartment",
+        Car: "Car",
+        Land: "Land",
+        Hall: "Hall",
+        "Guest House": "Guest House",
+        Other: "Other",
+      },
+      fullNameLabel: "Full Name",
+      fullNamePlaceholder: "Client full name",
+      phoneLabel: "Phone / WhatsApp",
+      locationLabel: "Preferred Location",
+      locationPlaceholder: "Example: Bole, CMC, Adama...",
+      budgetLabel: "Budget",
+      budgetPlaceholder: "Example: $700/month",
+      deadlineLabel: "Deadline / Needed Date",
+      messageLabel: "Message",
+      messagePlaceholder: "Describe what you need...",
+      submitCta: "Create Account to Send Request",
+    },
+    client: {
+      overviewEyebrow: "Client Dashboard",
+      welcomeBackPrefix: "Welcome back,",
+      overviewSubtitle:
+        "Track your saved listings, active viewing requests, scheduled meetings, and updates from Mengistu in one place.",
+      exploreListings: "Explore Listings",
+      newRequest: "New Request",
+      loadErrorTitle: "Unable to load live dashboard data",
+      kpiSaved: "Saved Listings",
+      kpiSavedHint: "Properties & vehicles saved to your shortlist",
+      kpiSavedCta: "View Saved",
+      kpiRequests: "My Requests",
+      kpiRequestsHint: "Viewing, purchase, rent & general enquiries",
+      kpiRequestsCta: "Manage Requests",
+      kpiMeetings: "Meetings",
+      kpiMeetingsHint: "Scheduled viewings and dealer appointments",
+      kpiMeetingsCta: "View Meetings",
+      kpiUnread: "Unread Alerts",
+      kpiUnreadHint: "Status updates and schedule confirmations",
+      kpiUnreadCta: "Open Inbox",
+      recentRequests: "Recent Requests",
+      viewAll: "View all",
+      noRequestsYet: "You have not submitted any requests yet.",
+      createFirstRequest: "Create your first request",
+      typeLabel: "Type",
+      preferredLabel: "Preferred",
+      upcomingMeetings: "Upcoming Meetings",
+      noMeetingsRightNow: "No scheduled meetings right now.",
+      noMeetingsHint:
+        "Submit a viewing request and Mengistu will schedule an appointment with you.",
+      atTime: "at",
+      latestNotifications: "Latest Notifications",
+      openInbox: "Open inbox",
+      allCaughtUp: "You're all caught up — no notifications yet.",
+      savedEyebrow: "Saved Listings",
+      savedHeading: "Your saved shortlist.",
+      savedSubtitle:
+        "Review properties and vehicles you saved, open full details, or submit a viewing request directly to Mengistu.",
+      backToDashboard: "Back to Dashboard",
+      exploreMoreListings: "Explore More Listings",
+      noSavedYet: "No saved listings yet.",
+      noSavedBody:
+        "Browse Explore and save any property or vehicle you want to keep in your client shortlist.",
+      browseListings: "Browse Listings",
+      detailsBtn: "Details",
+      requestBtn: "Request",
+      unsaveBtn: "Unsave",
+      requestsEyebrow: "Client Requests",
+      requestsHeading: "Viewing, purchase & rent requests.",
+      requestsSubtitle:
+        "Submit a request for a specific listing and follow its status. Final price discussion happens directly with Mengistu—never via online bidding.",
+      sendRequestEyebrow: "New Request",
+      sendRequestHeading: "Send a request to Mengistu",
+      listingFieldLabel: "Listing",
+      selectListingPlaceholder: "— Select a published listing —",
+      viewShort: "View",
+      requestTypeLabel: "Request Type",
+      vehiclesSaleOnly: "Vehicles are sale-only",
+      requestTypeOptions: {
+        viewing: {
+          label: "Viewing",
+          desc: "Schedule a property or vehicle inspection",
+        },
+        purchase: {
+          label: "Purchase",
+          desc: "Express direct buying interest",
+        },
+        rent: {
+          label: "Rent",
+          desc: "Enquire about renting a real-estate listing",
+        },
+        enquiry: {
+          label: "General Enquiry",
+          desc: "Ask a question about this listing",
+        },
+      },
+      contactMethods: {
+        phone: "Phone Call",
+        whatsapp: "WhatsApp",
+        email: "Email",
+        telegram: "Telegram",
+      },
+      requestStatuses: {
+        all: "All",
+        pending: "Pending",
+        approved: "Approved",
+        declined: "Declined",
+        completed: "Completed",
+      },
+      preferredDateLabel: "Preferred Date",
+      preferredTimeLabel: "Preferred Time",
+      contactMethodLabel: "Preferred Contact Method",
+      phoneLabel: "Phone / WhatsApp",
+      areaNotesLabel: "Area / Notes",
+      optionalTag: "(optional)",
+      areaPlaceholder: "e.g. Bole, CMC",
+      budgetLabel: "Budget",
+      budgetPlaceholder: "e.g. Ready cash / monthly",
+      messageLabel: "Message",
+      messagePlaceholder:
+        "Share your availability, questions, or timeline for this listing...",
+      submittingRequest: "Submitting Request...",
+      submitRequest: "Submit Request",
+      myHistoryEyebrow: "My History",
+      submittedRequestsHeading: "Your submitted requests",
+      noRequestsFilter: "No requests found.",
+      contactShort: "Contact",
+      sentLabel: "Sent",
+      listingShort: "Listing",
+      viewDetails: "View Details",
+      requestDetailsHeading: "Request Details",
+      loadingDetails: "Loading request details...",
+      statusLabel: "Status",
+      flexibleLabel: "Flexible",
+      openLinkedListing: "Open Linked Listing",
+      loadingRequests: "Loading requests...",
+      notificationsEyebrow: "Notifications",
+      notificationsHeading: "Updates & alerts.",
+      notificationsSubtitle:
+        "Stay informed when Mengistu updates your requests or schedules a viewing meeting.",
+      unreadLabel: "Unread",
+      marking: "Marking...",
+      markAllRead: "Mark All Read",
+      allNotifications: "All Notifications",
+      unreadOnly: "Unread Only",
+      noUnreadNotifications: "No unread notifications.",
+      noNotificationsYet: "No notifications yet.",
+      notificationsEmptyHint:
+        "Updates about your viewing requests and scheduled meetings will appear here automatically.",
+      markRead: "Mark Read",
+      saving: "Saving...",
+      priorityLabels: { low: "Low", medium: "Medium", high: "High" },
+      profileEyebrow: "Account Profile",
+      profileSubtitle:
+        "Your verified client identity used for viewing requests, meetings, and direct follow-up with Mengistu.",
+      accountRole: "Account Role",
+      requestsSent: "Requests Sent",
+      verifiedDetailsEyebrow: "Verified Details",
+      accountInfoHeading: "Account information",
+      fullNameLabel: "Full Name",
+      emailLabel: "Email Address",
+      memberSinceLabel: "Member Since",
+      notProvidedReg: "Not provided during registration",
+      profileUpdatePrefix:
+        "Need to update your registered phone or email? Include your preferred contact number when submitting a request, or contact Mengistu directly on the",
+      contactPageLink: "Contact page",
+      directProcessEyebrow: "Direct Dealer Process",
+      directProcessHeading: "Clear communication, no online bidding.",
+      directProcessBody:
+        "Your contact information is shared privately with Mengistu so he can follow up on your saved listings, viewing requests, and appointments.",
+      submitViewingOrPurchase: "Submit a Viewing or Purchase Request",
+      checkScheduledMeetings: "Check Scheduled Meetings",
+    },
+    admin: {
+      overviewEyebrow: "Administrator Control Center",
+      overviewHeading: "Mengistu Dealer Operations.",
+      signedInAsPrefix: "Signed in as",
+      manageListingsBtn: "+ Manage Listings",
+      contactSettingsBtn: "Contact Settings",
+      auditLogsBtn: "Audit Logs",
+      kpiTotalListings: "Total Listings",
+      kpiPublishedOnPage: "published",
+      kpiAllStatuses: "All statuses",
+      kpiManageListings: "Manage Listings",
+      kpiPendingRequests: "Pending Requests",
+      kpiTotalClientRequests: "total client requests",
+      kpiAwaitingReview: "Awaiting review",
+      kpiReviewInbox: "Review Inbox",
+      kpiScheduledMeetings: "Scheduled Meetings",
+      kpiTotalAppointments: "total appointments",
+      kpiUpcomingViewings: "Upcoming viewings",
+      kpiOpenMeetings: "Open Meetings",
+      kpiUnreadAlerts: "Unread Alerts",
+      kpiAdminInbox: "Admin notifications inbox",
+      kpiViewAlerts: "View Alerts",
+      pendingRequestsHeading: "Pending Requests",
+      openInbox: "Open inbox",
+      noPendingRequests: "No pending client requests right now.",
+      upcomingMeetingsHeading: "Upcoming Meetings",
+      scheduleLink: "Schedule",
+      noUpcomingMeetings: "No scheduled meetings upcoming.",
+      recentActivityHeading: "Recent Activity",
+      allLogsLink: "All logs",
+      noAuditYet: "No recorded admin audit activity yet.",
+      byActor: "by",
+      listingsEyebrow: "Admin Listings Manager",
+      listingsHeading: "Listings & media control.",
+      listingsSubtitle:
+        "Create, edit, publish, reserve, archive, and manage photos & videos. Vehicles are sale-only; rentals apply to real estate only.",
+      createListingBtn: "+ Create Listing",
+      editListingHeading: "Edit Listing",
+      createDraftHeading: "Create New Draft Listing",
+      closeBtn: "Close",
+      titleLabel: "Title",
+      categoryLabel: "Category",
+      realEstate: "Real Estate",
+      vehicle: "Vehicle",
+      listingTypeLabel: "Listing Type",
+      sale: "Sale",
+      rent: "Rent",
+      vehiclePolicyTitle: "Vehicle Sale-Only Policy:",
+      vehiclePolicyBody:
+        "Vehicles can only be listed for Sale. Rental mode is disabled for vehicle listings.",
+      priceLabel: "Price",
+      currencyLabel: "Currency",
+      cityLabel: "City",
+      regionLabel: "Sub-city / Region",
+      addressLabel: "Street / Landmark Address (optional)",
+      descriptionLabel: "Description (min 10 chars)",
+      realEstateDetails: "Real Estate Details",
+      propertyTypeLabel: "Property Type",
+      bedroomsLabel: "Bedrooms",
+      bathroomsLabel: "Bathrooms",
+      areaLabel: "Area (sqm)",
+      furnishedLabel: "Furnished",
+      vehicleDetails: "Vehicle Details (Sale Only)",
+      makeLabel: "Make",
+      modelLabel: "Model",
+      yearLabel: "Year",
+      mileageLabel: "Mileage (km)",
+      markFeatured: "Mark as Featured Listing",
+      saveChanges: "Save Changes",
+      createDraftBtn: "Create Draft Listing",
+      mediaManagerEyebrow: "Media Manager",
+      closeMediaPanel: "Close Media Panel",
+      altTextLabel: "Optional Alt Text / Caption",
+      altTextPlaceholder: "e.g. Front exterior view",
+      uploadMediaBtn: "+ Upload Photo / Video",
+      workingBtn: "Working...",
+      loadingMedia: "Loading media...",
+      noMediaYet: "No media uploaded for this listing yet.",
+      coverBadge: "Cover",
+      moveLeft: "← Left",
+      moveRight: "Right →",
+      setCover: "Set Cover",
+      deleteBtn: "Delete",
+      totalListingsLabel: "Total",
+      noListingsFound: "No listings found.",
+      featuredBadge: "Featured",
+      perMonth: "/ month",
+      mediaItemsLabel: "media",
+      publicViewBtn: "Public View",
+      editBtn: "Edit",
+      mediaBtn: "Media",
+      changeStatusLabel: "Change Status:",
+      listingStatuses: {
+        all: "All",
+        draft: "Draft",
+        published: "Published",
+        reserved: "Reserved",
+        sold: "Sold",
+        rented: "Rented",
+        archived: "Archived",
+      },
+      pageOf: "Page",
+      requestsEyebrow: "Admin Request Inbox",
+      requestsHeading: "Client viewing & purchase requests.",
+      requestsSubtitle:
+        "Approve, decline, or complete requests following allowed status transitions. Status updates automatically notify the client and write an audit log entry.",
+      showingPrefix: "Showing",
+      ofWord: "of",
+      viewListingBtn: "View Listing",
+      scheduleMeetingBtn: "Schedule Meeting",
+      internalNotesLabel: "Internal Admin Notes (optional)",
+      internalNotesPlaceholder: "Add follow-up note before changing status...",
+      updatingBtn: "Updating...",
+      approveBtn: "Approve",
+      declineBtn: "Decline",
+      markCompletedBtn: "Mark Completed",
+      adminNotePrefix: "Admin note:",
+      phonePrefix: "Phone:",
+      emailPrefix: "Email:",
+      preferredPrefix: "Preferred:",
+      requestedDatePrefix: "Requested Date:",
+      meetingsLinkedRequest: "Linked Request (recommended)",
+      meetingsLinkedRequestPlaceholder: "— Optional: link to a client request —",
+      meetingsLinkedListing: "Linked Listing",
+      meetingsLinkedListingPlaceholder:
+        "— Select listing (required if no request selected) —",
+      meetingsClientName: "Client Name",
+      meetingsClientNamePlaceholder: "Auto-filled from request",
+      meetingsClientPhone: "Client Phone",
+      meetingsTypeLabel: "Meeting Type",
+      meetingsOptional: "(optional)",
+      meetingsMapLink: "Map Link (https://)",
+      meetingsDealDeadline: "Deal Deadline (optional)",
+      meetingsNotePlaceholder: "Preparation details or instructions...",
+      loadingMeetings: "Loading meetings...",
+      settingsEyebrow: "Admin Contact Settings",
+      settingsHeading: "Public dealer contact details.",
+      settingsSubtitlePrefix:
+        "Control exactly which contact fields are published to visitors on",
+      settingsSubtitleSuffix:
+        "Unchecked fields are hidden from the public API response.",
+      reloadBtn: "Reload",
+      publishedEditorHeading: "Published Fields Editor",
+      publishedEditorHint:
+        'Toggle "Published" on any field to include it in the public contact page. Only enabled fields are editable and submitted.',
+      publishedLabel: "Published",
+      hiddenLabel: "Hidden",
+      savingSettings: "Saving Settings...",
+      saveSettingsBtn: "Save Published Contact Settings",
+      publicPreviewEyebrow: "Public Preview",
+      publicPreviewHeading: "What visitors see on /about/contact",
+      publicPreviewHint:
+        "Only fields checked as Published with a value will appear publicly.",
+      noPublishedPreview: "No published contact details configured yet.",
+      openPublicContactBtn: "Open Public Contact Page",
+      contactFieldLabels: {
+        phone: "Phone Number",
+        whatsapp: "WhatsApp",
+        email: "Public Email",
+        telegram: "Telegram",
+        office_location: "Office Location",
+        working_hours: "Working Hours",
+        facebook: "Facebook URL",
+        instagram: "Instagram URL",
+        tiktok: "TikTok URL",
+        youtube: "YouTube URL",
+        short_note: "Public Contact Note",
+      },
+      auditEyebrow: "Security & Compliance",
+      auditHeading: "Administrator audit logs.",
+      auditSubtitle:
+        "Newest-first trail of privileged actions across listings, requests, meetings, and contact settings. Secret fields and tokens are never stored or displayed.",
+      filterByAction: "Filter by Action",
+      allActions: "All actions",
+      filterByEntity: "Filter by Entity",
+      allEntities: "All entities",
+      logEntriesLabel: "log entries",
+      clearBtn: "Clear",
+      noAuditMatch: "No audit log entries match your filter.",
+      actorLabel: "Actor:",
+      systemLabel: "System",
+      alertsEyebrow: "Admin Alerts",
+      alertsHeading: "Administrator notifications.",
+      alertsSubtitle:
+        "New client requests and meeting changes triggered across the platform appear here.",
+      allAlerts: "All Alerts",
+      noUnreadAlerts: "No unread administrator alerts.",
+      noAlertsYet: "No administrator alerts yet.",
+      backToDashboard: "Back to Dashboard",
+      clientsEyebrow: "Client Directory",
+      clientsHeading: "Registered clients.",
+      clientsSubtitle:
+        "View client contact details, account status, and join dates across the Mengistu platform.",
+      clientsSearchLabel: "Search clients",
+      clientsSearchPlaceholder: "Search by name, email, or phone...",
+      clientsStatusLabel: "Status",
+      clientsAllStatuses: "All Statuses",
+      clientsStatusActive: "Active",
+      clientsStatusInactive: "Inactive",
+      clientsTotalLabel: "clients",
+      clientsColName: "Name",
+      clientsColEmail: "Email",
+      clientsColPhone: "Phone",
+      clientsColStatus: "Status",
+      clientsColJoined: "Date Joined",
+      clientsEmptyTitle: "No clients yet",
+      clientsEmptyBody:
+        "Registered clients and clients who submit viewing or purchase requests will appear here.",
+      clientsNoMatchTitle: "No clients match your search.",
+      clientDetailsHeading: "Client Details",
+      backToClients: "Back to Clients",
+      accountDetailsHeading: "Account Details",
+      historyHeading: "History",
+      savedListingsHeading: "Saved Listings",
+      requestsHeadingShort: "Requests",
+      meetingsHeadingShort: "Meetings",
+      notificationsHeadingShort: "Notifications",
+      clientRoleLabel: "Role",
+      clientRoleValue: "Client",
+      clientNotFoundTitle: "Client not found",
+      clientNotFoundBody:
+        "This client record could not be found in the directory.",
+      noSavedListingsForClient: "No saved listings for this client yet.",
+      noRequestsForClient: "No requests sent by this client yet.",
+      noMeetingsForClient: "No meetings scheduled for this client yet.",
+      noNotificationsForClient: "No notifications for this client yet.",
+      unreadBadge: "Unread",
+      readBadge: "Read",
+      viewClientDetailsLabel: "View client details",
+      lastBusinessEyebrow: "Last Business",
+      lastBusinessHeading: "Last business with this client",
+      noBusinessYetTitle: "No business yet",
+      noBusinessYetBody:
+        "No requests, meetings, or saved listings have been recorded for this client yet.",
+      lastBusinessDateLabel: "Date",
+      lastBusinessPlaceLabel: "Place",
+      lastBusinessTypeLabel: "Type",
+      lastBusinessListingLabel: "Listing",
+      lastBusinessStatusLabel: "Status",
+      lastBusinessAmountLabel: "Amount",
+      lastBusinessDetailsLabel: "Details",
+      lastBusinessViewDetails: "View details",
+      lastBusinessHideDetails: "Hide details",
+      lastBusinessOpenListing: "Open listing",
+      lastBusinessDealDeadline: "Deal deadline",
+      lastBusinessAdminNote: "Admin note",
+      lastBusinessPreferredTime: "Preferred schedule",
+      lastBusinessScheduledFor: "Scheduled for",
+      lastBusinessSavedStatus: "Saved",
+      lastBusinessTypes: {
+        propertySale: "Property Sale",
+        propertyRent: "Property Rent",
+        vehicleSale: "Vehicle Sale",
+        vehicleRent: "Vehicle Rent",
+        meeting: "Meeting / Inspection",
+        request: "Client Request",
+        savedListing: "Saved Listing",
+      },
+    },
+    pwa: {
+      installApp: "Install app",
+      iosModalTitle: "Install Mengistu on iPhone / iPad",
+      iosModalSubtitle:
+        "Add Mengistu Dealer to your home screen for quick, full-screen access:",
+      iosStep1: "Open this site in Safari.",
+      iosStep2: "Tap the Share button in Safari's toolbar.",
+      iosStep3: 'Scroll down and tap "Add to Home Screen".',
+      androidModalTitle: "Install Mengistu on Android",
+      androidModalSubtitle:
+        "Add Mengistu Dealer to your home screen from your browser menu:",
+      androidStep1: "Open this site in Chrome on your Android device.",
+      androidStep2: "Tap the browser menu button (three dots ⋮) at the top right.",
+      androidStep3: 'Tap "Install app" or "Add to Home screen", then confirm.',
+      desktopModalTitle: "Install Mengistu Dealer",
+      desktopModalSubtitle:
+        "Install Mengistu Dealer as a standalone app from your browser:",
+      desktopStep1: "Open the browser menu (three dots ⋮) at the top right in Chrome or Edge.",
+      desktopStep2:
+        'Choose "Install Mengistu Dealer", "Apps > Install this site as an app", or "Add to Home screen".',
+      desktopStep3: "Click Install to launch Mengistu Dealer in its own window.",
+      close: "Close",
+    },
+    adminReply: {
+      replyButton: "Reply to client",
+      modalEyebrow: "Guided Client Reply",
+      modalTitlePrefix: "Reply to",
+      stepLabel: "Step",
+      step1Short: "Decision",
+      step2Short: "Reason",
+      step3Short: "Language",
+      step4Short: "Message",
+      step5Short: "Preview",
+      step1Question: "What is your decision for this client?",
+      approveChoice: "Approve",
+      approveChoiceHint: "Confirm availability or proceed with the client.",
+      rejectChoice: "Reject",
+      rejectChoiceHint: "Decline or ask for a different date/option.",
+      step2Question: "Choose a reason (one tap — no typing needed):",
+      optionalNoteLabel: "Optional short note",
+      optionalNotePlaceholder: "Add a brief note if you want (optional)...",
+      step3Question: "Which language should the email be sent in?",
+      step3Hint: "Both the email and the client's in-app notification will use this language.",
+      step4Question: "How would you like to build the message?",
+      autoMessageTitle: "Use the automatic message",
+      autoMessageDesc: "Recommended — automatically written in the chosen language from your picks.",
+      customMessageTitle: "Write my own message",
+      customMessageDesc: "Type your own reply in your own words. Client name, listing, and decision stay included.",
+      customMessageLabel: "Your message",
+      customMessagePlaceholder: "Write your message to the client...",
+      customMessageHint: "The greeting with the client name, listing name, and decision line will be added automatically around your text.",
+      customMessageRequired: "Please type a short message or switch to the automatic message.",
+      step5Heading: "Preview before sending",
+      previewToLabel: "To",
+      previewNoEmail: "No email on file (notification only)",
+      previewLanguageLabel: "Email language",
+      previewSubjectLabel: "Subject",
+      previewBodyLabel: "Message",
+      backBtn: "Back",
+      nextBtn: "Next",
+      sendBtn: "Send",
+      sendingBtn: "Sending...",
+      doneBtn: "Done",
+      cancelBtn: "Cancel",
+      sentLiveTitle: "Email sent to client",
+      sentLiveBody: "The reply email was delivered to the client's registered email address.",
+      previewModeTitle: "Email preview — not sent live yet, no email key configured",
+      previewModeBody: "Simulated send complete and recorded as a preview. Add RESEND_API_KEY on the server to send live emails.",
+      notifCreatedNote: "In-app notification created for the client in the same language.",
+      statusUpdatedNote: "Status updated to match your decision.",
+      repliedBadge: "Reply sent",
+      previewRecordedBadge: "Email preview saved",
+    },
+    adminWorkday: {
+      pageEyebrow: "Working Day",
+      pageTitle: "Today with Mengistu.",
+      todayWorkTitle: "Today's Work",
+      todayWorkSubtitle: "Meetings, viewings, inspections, and deadlines on your calendar.",
+      rangeToday: "Today",
+      rangeWeek: "This Week",
+      rangeMonth: "This Month",
+      emptyToday: "Nothing scheduled for today.",
+      emptyWeek: "Nothing scheduled for this week.",
+      emptyMonth: "Nothing scheduled for this month.",
+      jobTypeMeeting: "Meeting",
+      jobTypeViewing: "Viewing",
+      jobTypeInspection: "Inspection",
+      jobTypeDeadline: "Deadline",
+      allDayLabel: "Due",
+      openSchedule: "Open Meetings",
+      wantedTitle: "How Many People Wanted Me",
+      wantedSubtitle: "New client requests listed first — urgent items marked in red.",
+      peopleWaitingSingle: "person waiting for your reply",
+      peopleWaitingPlural: "people waiting for your reply",
+      noNewRequests: "No new client requests right now.",
+      badgeNew: "NEW",
+      badgeUrgent: "URGENT",
+      urgentWaitingOverDay: "Waiting over 1 day",
+      urgentMeetingToday: "Meeting today",
+      urgentDeadlineSoon: "Deadline soon",
+      openRequests: "Open Requests",
+      notesTitle: "Notes",
+      notesSubtitle: "Quick reminders to yourself for today.",
+      notePlaceholder: "Write a short note to yourself for today...",
+      saveNoteBtn: "Save Note",
+      savingNoteBtn: "Saving...",
+      deleteNoteBtn: "Delete",
+      noNotesYet: "No notes yet. Write a quick reminder above.",
+      noteSavedLocalHint: "Saved locally in Demo Preview Mode.",
+      noteSavedDbHint: "Saved securely to your account.",
+      noteErrorSave: "Could not save note right now.",
+      noteErrorDelete: "Could not delete note right now.",
+      placeLabel: "Place",
+      listingLabel: "Listing",
+    },
+    adminStats: {
+      pageEyebrow: "Analytics",
+      pageTitle: "Business Statistics.",
+      pageSubtitle: "Live overview of listings, active clients, weekly requests, and scheduled meetings.",
+      demoNote: "Showing demo data in Admin Demo Preview Mode.",
+      kpiTotalListings: "Total Listings",
+      kpiPublishedSuffix: "published",
+      kpiActiveClients: "Active Clients",
+      kpiTotalClientsSuffix: "total clients",
+      kpiRequestsWeek: "New Requests This Week",
+      kpiPendingSuffix: "pending now",
+      kpiMeetingsWeek: "Meetings This Week",
+      kpiScheduledSuffix: "scheduled",
+      chartRequestsTitle: "Requests Status Split",
+      chartRequestsSubtitle: "Approved vs pending, completed, and declined requests.",
+      chartListingsTitle: "Listings Breakdown",
+      chartListingsSubtitle: "Inventory split by category and publication status.",
+      chartTrendTitle: "Weekly Activity Trend",
+      chartTrendSubtitle: "Requests and scheduled meetings across the last 4 weeks.",
+      seriesRequests: "Requests",
+      seriesMeetings: "Meetings",
+      categoryRealEstate: "Real Estate",
+      categoryVehicles: "Vehicles",
+      statusApproved: "Approved",
+      statusPending: "Pending",
+      statusCompleted: "Completed",
+      statusDeclined: "Declined",
+      statusPublished: "Published",
+      statusDraft: "Draft",
+      statusReserved: "Reserved",
+      statusClosed: "Sold / Rented",
+      totalLabel: "Total",
+      noDataYet: "No data recorded yet.",
+      backToWorkday: "Back to Overview",
+    },
+  },
+  "Afaan Oromo": {
+    guards: {
+      verifyingClientSession: "Seensa Maamilaa Mirkaneessaa Jira...",
+      redirectingSignIn: "Gara Seensaatti Ce'aa Jira...",
+      clientAreaRequiresAuth:
+        "Iddoon maamilaa seensa mirkanaa'e barbaada.",
+      demoPreviewMode: "Haala Agarsiisa Yaalii",
+      demoPreviewClientNote:
+        "API duubaa hin qophoofne. Daataa agarsiisa naannoo qofatu mul'ata.",
+      exitDemo: "Yaalii Keessaa Ba'i",
+      loadingClientArea: "Iddoo maamilaa fe'aa jira...",
+      verifyingAdminAccess: "Hayyama Bulchaa Mirkaneessaa Jira...",
+      adminRoleNote:
+        "Gaheen bulchaa daataan too'annoo osoo hin fe'amin kallattiin sarvara irratti mirkanaa'a.",
+      verificationRequired: "Mirkaneessuun Barbaachisaadha",
+      couldNotVerifyAdmin: "Gahee bulchaa mirkaneessuun hin danda'amne.",
+      adminVerifyFallbackError:
+        "Hayyama bulchaa kee mirkaneessuuf /api/auth/me qaqqabuun hin danda'amne. Hanga mirkanaa'utti daataan bulchaa dhokfama.",
+      retryVerification: "Mirkaneessuu Irra Deebi'i",
+      signOut: "Ba'i",
+      adminOnlyBadge: "403 — Bulchaa Qofaaf",
+      adminPrivilegesRequired: "Hayyamni bulchaa barbaachisaadha.",
+      signedInAsPrefix: "Akka kanaatti seentetta:",
+      withRoleMiddle: "gahee",
+      restrictedToAdminsSuffix:
+        "Iddoon kun bulchitoota Mengistu qofaaf daangeffameera.",
+      goToClientDashboard: "Gara Daashboordii Maamilaa Deemi",
+      browsePublicListings: "Tarreeffamoota Uummataa Sakatta'i",
+      adminDemoPreviewMode: "Haala Yaalii Bulchaa",
+      demoPreviewAdminNote:
+        "API duubaa hin qophoofne. Daataa yaalii naannootu mul'ata — jijjiiramni biraawuzara kee qofa keessatti hafa.",
+      loadingAdminPanel: "Paanaalii bulchaa fe'aa jira...",
+    },
+    loginExtra: {
+      demoHeading: "Haala Agarsiisa Yaalii (API Hin Qophoofne)",
+      demoBodySuffix:
+        "naannoo agarsiisaa kana keessatti hin qophoofne. Daataa fakkeenyaa ifatti mallatteeffameen daashboordii maamilaa ykn bulchaa ilaaluu dandeessa, ykn herrega dhugaatiin seenuuf API walqunnamsiisi.",
+      clientDemoButton: "Agarsiisa Maamilaa",
+      adminDemoButton: "Agarsiisa Bulchaa",
+      apiUnconfiguredError:
+        "Teessoon API duubaa (NEXT_PUBLIC_API_URL) hin qophoofne. Herrega dhugaatiin seenuuf API qopheessi, ykn qabduu Haala Agarsiisa Yaalii gadii fayyadami.",
+      serviceUnavailable503:
+        "Tajaajilli seensaa yeroof hin argamu sababni isaas kuusaan deetaa amma hin walqunnamne (503).",
+      networkError:
+        "Sarvara mirkaneessaa qaqqabuun hin danda'amne. API duubaa hojjechaa jiraachuu mirkaneeffadhuutii irra deebi'ii yaali.",
+      loadingSignIn: "Fuula seensaa fe'aa jira...",
+    },
+    book: {
+      eyebrow: "Beellama / Gaaffii",
+      heading: "Waan barbaaddu Mengistuutti himi.",
+      intro:
+        "Fuula kana fayyadamuun daawwannaa gaafadhu, waliigaltee addaa gaafadhu, yeroo dhumaa kaa'i, akkasumas kallattiin Mengistu waliin walgahii qabadhu.",
+      importantHeading: "Barbaachisaa",
+      importantBody:
+        "Gatii waliin haasa'uun toora interneetii irra hin jiru. Fuulli kun gaaffii kee qofa walitti qaba. Mariin xumuraa kallattiin Mengistu waliin raawwatama.",
+      cards: [
+        { title: "Daawwannaa Gaafadhu", text: "Tarreeffama duraan mul'ateef." },
+        { title: "Walgahii Qabadhu", text: "Yeroo walgahii siif mijatu filadhu." },
+        { title: "Gaaffii Addaa", text: "Waan amma hin tarreeffamne gaafadhu." },
+        { title: "Gaaffii Yeroo Dhumaa", text: "Yoom akka si barbaachisu ibsi." },
+      ],
+      formEyebrow: "Unka Gaaffii",
+      formHeading: "Gaaffii waliigaltee kee ergi",
+      formIntro:
+        "Gaaffii erguuf, beeksisa haala isaa argachuuf, fi Mengistu waliin walgahii qabachuuf seeni ykn herrega maamilaa uumi.",
+      lookingForLabel: "Maal barbaadaa jirta?",
+      requestTypes: {
+        House: "Mana",
+        Apartment: "Appaartaamaa",
+        Car: "Konkolaataa",
+        Land: "Lafa",
+        Hall: "Galma",
+        "Guest House": "Mana Keessummootaa",
+        Other: "Kan Biraa",
+      },
+      fullNameLabel: "Maqaa Guutuu",
+      fullNamePlaceholder: "Maqaa guutuu maamilaa",
+      phoneLabel: "Bilbila / WhatsApp",
+      locationLabel: "Iddoo Filatamu",
+      locationPlaceholder: "Fakkeenya: Boolee, CMC, Adaamaa...",
+      budgetLabel: "Baajata",
+      budgetPlaceholder: "Fakkeenya: $700/ji'aatti",
+      deadlineLabel: "Guyyaa Dhumaa / Barbaachisu",
+      messageLabel: "Ergaa",
+      messagePlaceholder: "Waan barbaaddu ibsi...",
+      submitCta: "Gaaffii Erguuf Herrega Uumi",
+    },
+    client: {
+      overviewEyebrow: "Daashboordii Maamilaa",
+      welcomeBackPrefix: "Baga nagaan deebite,",
+      overviewSubtitle:
+        "Tarreeffamoota olkaawwatte, gaaffilee daawwannaa, walgahiiwwan beellamaman, fi odeeffannoo haaraa Mengistu irraa iddoo tokkotti hordofi.",
+      exploreListings: "Tarreeffamoota Sakatta'i",
+      newRequest: "Gaaffii Haaraa",
+      loadErrorTitle: "Daataa daashboordii kallattii fe'uun hin danda'amne",
+      kpiSaved: "Kan Olkaa'aman",
+      kpiSavedHint: "Qabeenyaafi konkolaattota filannoo keetti olkaawwatte",
+      kpiSavedCta: "Kan Olkaa'aman Ilaali",
+      kpiRequests: "Gaaffilee Koo",
+      kpiRequestsHint: "Daawwannaa, bittaa, kiraa fi gaaffilee waliigalaa",
+      kpiRequestsCta: "Gaaffilee Bulchi",
+      kpiMeetings: "Walgahiiwwan",
+      kpiMeetingsHint: "Daawwannaa beellamameefi walgahiiwwan daldalaa",
+      kpiMeetingsCta: "Walgahiiwwan Ilaali",
+      kpiUnread: "Beeksisoota Hin Dubbifamne",
+      kpiUnreadHint: "Jijjiirama haalaa fi mirkaneessa beellamaa",
+      kpiUnreadCta: "Sanduuqa Bani",
+      recentRequests: "Gaaffilee Dhiyoo",
+      viewAll: "Hunda ilaali",
+      noRequestsYet: "Ammatti gaaffii tokkollee hin ergine.",
+      createFirstRequest: "Gaaffii kee jalqabaa uumi",
+      typeLabel: "Gosa",
+      preferredLabel: "Filatamaa",
+      upcomingMeetings: "Walgahiiwwan Dhufan",
+      noMeetingsRightNow: "Yeroo ammaa walgahiin beellamame hin jiru.",
+      noMeetingsHint:
+        "Gaaffii daawwannaa ergi, Mengistu siif beellama ni qopheessa.",
+      atTime: "sa'aatii",
+      latestNotifications: "Beeksisoota Haaraa",
+      openInbox: "Sanduuqa bani",
+      allCaughtUp: "Hunda dubbisteetta — beeksisni haaraan hin jiru.",
+      savedEyebrow: "Kan Olkaa'aman",
+      savedHeading: "Tarree filannoo kee.",
+      savedSubtitle:
+        "Qabeenyaafi konkolaattota olkaawwatte gamaaggami, bal'ina guutuu bani, ykn kallattiin Mengistuuf gaaffii daawwannaa ergi.",
+      backToDashboard: "Gara Dashboard Deebi'i",
+      exploreMoreListings: "Tarreeffamoota Dabalataa Sakatta'i",
+      noSavedYet: "Ammatti tarreeffamni olkaa'ame hin jiru.",
+      noSavedBody:
+        "Sakatta'i keessa seenii qabeenya ykn konkolaataa barbaaddu filannoo keetti olkaawwadhu.",
+      browseListings: "Tarreeffamoota Sakatta'i",
+      detailsBtn: "Bal'ina",
+      requestBtn: "Gaafadhu",
+      unsaveBtn: "Haqi",
+      requestsEyebrow: "Gaaffilee Maamilaa",
+      requestsHeading: "Gaaffilee daawwannaa, bittaa fi kiraa.",
+      requestsSubtitle:
+        "Tarreeffama murtaa'eef gaaffii ergii haala isaa hordofi. Mariin gatii xumuraa kallattiin Mengistu waliin ta'a — caalbaasii toora interneetii hin qabu.",
+      sendRequestEyebrow: "Gaaffii Haaraa",
+      sendRequestHeading: "Mengistuuf gaaffii ergi",
+      listingFieldLabel: "Tarreeffama",
+      selectListingPlaceholder: "— Tarreeffama maxxanfame filadhu —",
+      viewShort: "Ilaali",
+      requestTypeLabel: "Gosa Gaaffii",
+      vehiclesSaleOnly: "Konkolaattonni gurgurtaaf qofa",
+      requestTypeOptions: {
+        viewing: {
+          label: "Daawwannaa",
+          desc: "Sakatta'iinsa mana ykn konkolaataa beellami",
+        },
+        purchase: {
+          label: "Bittaa",
+          desc: "Fedhii bittaa kallattii ibsi",
+        },
+        rent: {
+          label: "Kiraa",
+          desc: "Kiraa qabeenyaa gaafadhu",
+        },
+        enquiry: {
+          label: "Gaaffii Waliigalaa",
+          desc: "Waa'ee tarreeffama kanaa gaafadhu",
+        },
+      },
+      contactMethods: {
+        phone: "Bilbila",
+        whatsapp: "WhatsApp",
+        email: "Imeelii",
+        telegram: "Telegram",
+      },
+      requestStatuses: {
+        all: "Hunda",
+        pending: "Eeggataa",
+        approved: "Mirkanaa'e",
+        declined: "Didame",
+        completed: "Xumurame",
+      },
+      preferredDateLabel: "Guyyaa Filatamu",
+      preferredTimeLabel: "Sa'aatii Filatamu",
+      contactMethodLabel: "Mala Quunnamtii Filatamu",
+      phoneLabel: "Bilbila / WhatsApp",
+      areaNotesLabel: "Naannoo / Yaadannoo",
+      optionalTag: "(dirqama miti)",
+      areaPlaceholder: "fakkeenyaaf: Boolee, CMC",
+      budgetLabel: "Baajata",
+      budgetPlaceholder: "fakkeenyaaf: Kaffaltii harkaa / ji'aan",
+      messageLabel: "Ergaa",
+      messagePlaceholder:
+        "Yeroo siif mijatu, gaaffilee kee, ykn karoora kee tarreeffama kanaaf qoodi...",
+      submittingRequest: "Gaaffii Ergaa Jira...",
+      submitRequest: "Gaaffii Ergi",
+      myHistoryEyebrow: "Seenaa Koo",
+      submittedRequestsHeading: "Gaaffilee ergite",
+      noRequestsFilter: "Gaaffiin argame hin jiru.",
+      contactShort: "Quunnamtii",
+      sentLabel: "Ergame",
+      listingShort: "Tarreeffama",
+      viewDetails: "Bal'ina Ilaali",
+      requestDetailsHeading: "Bal'ina Gaaffii",
+      loadingDetails: "Bal'ina gaaffii fe'aa jira...",
+      statusLabel: "Haala",
+      flexibleLabel: "Mijataa",
+      openLinkedListing: "Tarreeffama Walqabate Bani",
+      loadingRequests: "Gaaffilee fe'aa jira...",
+      notificationsEyebrow: "Beeksisoota",
+      notificationsHeading: "Odeeffannoo fi akeekkachiisa.",
+      notificationsSubtitle:
+        "Yeroo Mengistu gaaffilee kee haaromsu ykn walgahii daawwannaa beellamu beeksisa argadhu.",
+      unreadLabel: "Hin Dubbifamne",
+      marking: "Mallatteessaa jira...",
+      markAllRead: "Hunda Dubbifame Jedhi",
+      allNotifications: "Beeksisoota Hunda",
+      unreadOnly: "Hin Dubbifamne Qofa",
+      noUnreadNotifications: "Beeksisni hin dubbifamne hin jiru.",
+      noNotificationsYet: "Ammatti beeksisni hin jiru.",
+      notificationsEmptyHint:
+        "Odeeffannoon waa'ee gaaffilee daawwannaa fi walgahiiwwan beellamamanii ofumaan asitti mul'ata.",
+      markRead: "Dubbifame Jedhi",
+      saving: "Olkaa'aa jira...",
+      priorityLabels: { low: "Gadi aanaa", medium: "Giddugaleessa", high: "Ol'aanaa" },
+      profileEyebrow: "Piroofaayilii Herregaa",
+      profileSubtitle:
+        "Eenyummaa maamilaa kee mirkanaa'e kan gaaffilee daawwannaa, walgahiiwwanii fi hordoffii kallattii Mengistu waliiniif tajaajilu.",
+      accountRole: "Gahee Herregaa",
+      requestsSent: "Gaaffilee Ergaman",
+      verifiedDetailsEyebrow: "Odeeffannoo Mirkanaa'e",
+      accountInfoHeading: "Odeeffannoo herregaa",
+      fullNameLabel: "Maqaa Guutuu",
+      emailLabel: "Teessoo Imeelii",
+      memberSinceLabel: "Miseensa Erga Ta'ee",
+      notProvidedReg: "Yeroo galmee hin kennamne",
+      profileUpdatePrefix:
+        "Lakkoofsa bilbilaa ykn imeelii galmaa'e jijjiiruu barbaaddaa? Yeroo gaaffii ergitu lakkoofsa filattu dabali, ykn kallattiin Mengistu qunnami fuula",
+      contactPageLink: "Nu Quunnamaa irratti",
+      directProcessEyebrow: "Adeemsa Daldalaa Kallattii",
+      directProcessHeading: "Quunnamtii ifa ta'e, caalbaasii toora interneetii hin qabu.",
+      directProcessBody:
+        "Odeeffannoon quunnamtii kee icciitiin Mengistuuf qoodama akka inni tarreeffamoota olkaawwatte, gaaffilee daawwannaa fi beellamoota kee hordofuuf.",
+      submitViewingOrPurchase: "Gaaffii Daawwannaa ykn Bittaa Ergi",
+      checkScheduledMeetings: "Walgahiiwwan Beellamaman Ilaali",
+    },
+    admin: {
+      overviewEyebrow: "Giddugala Too'annoo Bulchaa",
+      overviewHeading: "Hojii Daldalaa Mengistu.",
+      signedInAsPrefix: "Akka kanaatti seentetta:",
+      manageListingsBtn: "+ Tarreeffamoota Bulchi",
+      contactSettingsBtn: "Qindaa'ina Quunnamtii",
+      auditLogsBtn: "Galmee Hordoffii",
+      kpiTotalListings: "Tarreeffamoota Waliigalaa",
+      kpiPublishedOnPage: "maxxanfaman",
+      kpiAllStatuses: "Haala hunda",
+      kpiManageListings: "Tarreeffamoota Bulchi",
+      kpiPendingRequests: "Gaaffilee Eeggatan",
+      kpiTotalClientRequests: "gaaffilee maamilaa waliigalaa",
+      kpiAwaitingReview: "Gamaaggama eegaa jiru",
+      kpiReviewInbox: "Sanduuqa Gamaaggami",
+      kpiScheduledMeetings: "Walgahiiwwan Beellamaman",
+      kpiTotalAppointments: "beellamoota waliigalaa",
+      kpiUpcomingViewings: "Daawwannaa dhufan",
+      kpiOpenMeetings: "Walgahiiwwan Bani",
+      kpiUnreadAlerts: "Beeksisoota Hin Dubbifamne",
+      kpiAdminInbox: "Sanduuqa beeksisa bulchaa",
+      kpiViewAlerts: "Beeksisoota Ilaali",
+      pendingRequestsHeading: "Gaaffilee Eeggatan",
+      openInbox: "Sanduuqa bani",
+      noPendingRequests: "Yeroo ammaa gaaffiin maamilaa eeggatu hin jiru.",
+      upcomingMeetingsHeading: "Walgahiiwwan Dhufan",
+      scheduleLink: "Beellami",
+      noUpcomingMeetings: "Walgahiin beellamame dhufu hin jiru.",
+      recentActivityHeading: "Sochii Dhiyoo",
+      allLogsLink: "Galmee hunda",
+      noAuditYet: "Ammatti sochiin galmee hordoffii bulchaa hin jiru.",
+      byActor: "kan raawwate",
+      listingsEyebrow: "Bulchiinsa Tarreeffamoota Bulchaa",
+      listingsHeading: "Too'annoo tarreeffamootaa fi miidiyaa.",
+      listingsSubtitle:
+        "Tarreeffamoota uumi, gulaali, maxxansi, qabadhu, kuusi, akkasumas suuraawwanii fi viidiyoowwan bulchi. Konkolaattonni gurgurtaaf qofa; kiraan qabeenya qofaaf.",
+      createListingBtn: "+ Tarreeffama Uumi",
+      editListingHeading: "Tarreeffama Gulaali",
+      createDraftHeading: "Wixinee Tarreeffama Haaraa Uumi",
+      closeBtn: "Cufi",
+      titleLabel: "Mata Duree",
+      categoryLabel: "Ramaddii",
+      realEstate: "Qabeenya (Mana/Lafa)",
+      vehicle: "Konkolaataa",
+      listingTypeLabel: "Gosa Tarreeffamaa",
+      sale: "Gurgurtaa",
+      rent: "Kiraa",
+      vehiclePolicyTitle: "Imaammata Gurgurtaa Konkolaataa Qofa:",
+      vehiclePolicyBody:
+        "Konkolaattonni Gurgurtaaf qofa tarreeffamu. Haalli kiraa tarreeffama konkolaataatiif cufameera.",
+      priceLabel: "Gatii",
+      currencyLabel: "Maallaqa",
+      cityLabel: "Magaalaa",
+      regionLabel: "Kutaa Magaalaa / Naannoo",
+      addressLabel: "Teessoo Daandii / Mallattoo (dirqama miti)",
+      descriptionLabel: "Ibsa (yoo xiqqaate qubee 10)",
+      realEstateDetails: "Bal'ina Qabeenyaa",
+      propertyTypeLabel: "Gosa Qabeenyaa",
+      bedroomsLabel: "Kutaa Ciisichaa",
+      bathroomsLabel: "Mana Fincaanii",
+      areaLabel: "Bal'ina (sqm)",
+      furnishedLabel: "Meeshaa Guutuu Qaba",
+      vehicleDetails: "Bal'ina Konkolaataa (Gurgurtaa Qofa)",
+      makeLabel: "Oomishtuu",
+      modelLabel: "Moodeela",
+      yearLabel: "Bara",
+      mileageLabel: "Fageenya Deeme (km)",
+      markFeatured: "Akka Tarreeffama Filatamaatti Mallatteessi",
+      saveChanges: "Jijjiirama Olkaa'i",
+      createDraftBtn: "Wixinee Tarreeffamaa Uumi",
+      mediaManagerEyebrow: "Bulchaa Miidiyaa",
+      closeMediaPanel: "Paanaalii Miidiyaa Cufi",
+      altTextLabel: "Barreeffama Ibsaa (dirqama miti)",
+      altTextPlaceholder: "fakkeenyaaf: Mul'ata fuulduraa",
+      uploadMediaBtn: "+ Suuraa / Viidiyoo Olkaa'i",
+      workingBtn: "Hojjechaa jira...",
+      loadingMedia: "Miidiyaa fe'aa jira...",
+      noMediaYet: "Tarreeffama kanaaf ammatti miidiyaan hin fe'amne.",
+      coverBadge: "Fuuldura",
+      moveLeft: "← Bitaa",
+      moveRight: "Mirga →",
+      setCover: "Suuraa Fuulduraa Godhi",
+      deleteBtn: "Haqi",
+      totalListingsLabel: "Waliigala",
+      noListingsFound: "Tarreeffamni argame hin jiru.",
+      featuredBadge: "Filatamaa",
+      perMonth: "/ ji'aatti",
+      mediaItemsLabel: "miidiyaa",
+      publicViewBtn: "Mul'ata Uummataa",
+      editBtn: "Gulaali",
+      mediaBtn: "Miidiyaa",
+      changeStatusLabel: "Haala Jijjiiri:",
+      listingStatuses: {
+        all: "Hunda",
+        draft: "Wixinee",
+        published: "Maxxanfame",
+        reserved: "Qabame",
+        sold: "Gurgurame",
+        rented: "Kireeffame",
+        archived: "Kuufame",
+      },
+      pageOf: "Fuula",
+      requestsEyebrow: "Sanduuqa Gaaffilee Bulchaa",
+      requestsHeading: "Gaaffilee daawwannaa fi bittaa maamilootaa.",
+      requestsSubtitle:
+        "Gaaffilee mirkaneessi, didi, ykn xumuri. Jijjiiramni haalaa ofumaan maamila beeksisa akkasumas galmee hordoffii keessatti galmaa'a.",
+      showingPrefix: "Mul'achaa kan jiru",
+      ofWord: "keessaa",
+      viewListingBtn: "Tarreeffama Ilaali",
+      scheduleMeetingBtn: "Walgahii Beellami",
+      internalNotesLabel: "Yaadannoo Keessaa Bulchaa (dirqama miti)",
+      internalNotesPlaceholder: "Haala osoo hin jijjiirin yaadannoo dabali...",
+      updatingBtn: "Haaromsuu irratti...",
+      approveBtn: "Mirkaneessi",
+      declineBtn: "Didi",
+      markCompletedBtn: "Xumurame Jedhi",
+      adminNotePrefix: "Yaadannoo bulchaa:",
+      phonePrefix: "Bilbila:",
+      emailPrefix: "Imeelii:",
+      preferredPrefix: "Filatamaa:",
+      requestedDatePrefix: "Guyyaa Gaafatame:",
+      meetingsLinkedRequest: "Gaaffii Walqabate (gorfamaa)",
+      meetingsLinkedRequestPlaceholder: "— Dirqama miti: gaaffii maamilaa waliin walqabsiisi —",
+      meetingsLinkedListing: "Tarreeffama Walqabate",
+      meetingsLinkedListingPlaceholder:
+        "— Tarreeffama filadhu (yoo gaaffiin hin filatamne dirqama) —",
+      meetingsClientName: "Maqaa Maamilaa",
+      meetingsClientNamePlaceholder: "Gaaffii irraa ofumaan guutama",
+      meetingsClientPhone: "Bilbila Maamilaa",
+      meetingsTypeLabel: "Gosa Walgahii",
+      meetingsOptional: "(dirqama miti)",
+      meetingsMapLink: "Geessituu Kaartaa (https://)",
+      meetingsDealDeadline: "Guyyaa Dhumaa Waliigaltee (dirqama miti)",
+      meetingsNotePlaceholder: "Qophii ykn qajeelfama dabalataa...",
+      loadingMeetings: "Walgahiiwwan fe'aa jira...",
+      settingsEyebrow: "Qindaa'ina Quunnamtii Bulchaa",
+      settingsHeading: "Odeeffannoo quunnamtii daldalaa uummataa.",
+      settingsSubtitlePrefix:
+        "Dirreewwan quunnamtii daawwattootaaf fuula kana irratti mul'atan too'adhu:",
+      settingsSubtitleSuffix:
+        "Dirreewwan hin filatamne deebii API uummataa irraa dhokfamu.",
+      reloadBtn: "Irra Deebi'ii Fe'i",
+      publishedEditorHeading: "Gulaalaa Dirreewwan Maxxanfamanii",
+      publishedEditorHint:
+        'Dirree kam iyyuu fuula quunnamtii uummataa irratti dabaluuf "Maxxanfame" bani. Dirreewwan banaman qofatu gulaalama.',
+      publishedLabel: "Maxxanfame",
+      hiddenLabel: "Dhokfame",
+      savingSettings: "Qindaa'ina Olkaa'aa jira...",
+      saveSettingsBtn: "Qindaa'ina Quunnamtii Maxxanfame Olkaa'i",
+      publicPreviewEyebrow: "Agarsiisa Uummataa",
+      publicPreviewHeading: "Waan daawwattoonni /about/contact irratti argan",
+      publicPreviewHint:
+        "Dirreewwan akka Maxxanfamaatti filatamanii gatii qaban qofatu uummataaf mul'ata.",
+      noPublishedPreview: "Ammatti odeeffannoon quunnamtii maxxanfame hin jiru.",
+      openPublicContactBtn: "Fuula Quunnamtii Uummataa Bani",
+      contactFieldLabels: {
+        phone: "Lakkoofsa Bilbilaa",
+        whatsapp: "WhatsApp",
+        email: "Imeelii Uummataa",
+        telegram: "Telegram",
+        office_location: "Teessoo Biiroo",
+        working_hours: "Sa'aatii Hojii",
+        facebook: "Geessituu Facebook",
+        instagram: "Geessituu Instagram",
+        tiktok: "Geessituu TikTok",
+        youtube: "Geessituu YouTube",
+        short_note: "Yaadannoo Quunnamtii Uummataa",
+      },
+      auditEyebrow: "Nageenyaa fi Hordoffii",
+      auditHeading: "Galmee hordoffii bulchaa.",
+      auditSubtitle:
+        "Tarreeffama gochaawwan bulchaa kan tarreeffamoota, gaaffilee, walgahiiwwanii fi qindaa'ina quunnamtii irratti raawwatamanii. Odeeffannoon icciitii hin kuufamu hin mul'atus.",
+      filterByAction: "Gochaan Calali",
+      allActions: "Gochaawwan hunda",
+      filterByEntity: "Qaamaan Calali",
+      allEntities: "Qaamolee hunda",
+      logEntriesLabel: "galmeewwan",
+      clearBtn: "Haqi",
+      noAuditMatch: "Galmeen hordoffii calallii kee wajjin wal simu hin jiru.",
+      actorLabel: "Raawwataa:",
+      systemLabel: "Sirna",
+      alertsEyebrow: "Beeksisoota Bulchaa",
+      alertsHeading: "Beeksisoota bulchiinsaa.",
+      alertsSubtitle:
+        "Gaaffileen maamilaa haaraan fi jijjiiramni walgahiiwwanii waltajjii irraa asitti mul'atu.",
+      allAlerts: "Beeksisoota Hunda",
+      noUnreadAlerts: "Beeksisni bulchaa hin dubbifamne hin jiru.",
+      noAlertsYet: "Ammatti beeksisni bulchaa hin jiru.",
+      backToDashboard: "Gara Daashboordiitti Deebi'i",
+      clientsEyebrow: "Galmee Maamilootaa",
+      clientsHeading: "Maamiloota galmaa'an.",
+      clientsSubtitle:
+        "Odeeffannoo quunnamtii maamilootaa, haala herregaa fi guyyaa itti makaman waltajjii Mengistu irratti ilaali.",
+      clientsSearchLabel: "Maamiloota barbaadi",
+      clientsSearchPlaceholder: "Maqaa, imeelii, ykn bilbilaan barbaadi...",
+      clientsStatusLabel: "Haala",
+      clientsAllStatuses: "Haala Hunda",
+      clientsStatusActive: "Hojii Irra",
+      clientsStatusInactive: "Dhaabbataa",
+      clientsTotalLabel: "maamiloota",
+      clientsColName: "Maqaa",
+      clientsColEmail: "Imeelii",
+      clientsColPhone: "Bilbila",
+      clientsColStatus: "Haala",
+      clientsColJoined: "Guyyaa Itti Makame",
+      clientsEmptyTitle: "Ammatti maamilli hin jiru",
+      clientsEmptyBody:
+        "Maamiloonni galmaa'anii fi gaaffii daawwannaa ykn bittaa ergan asitti mul'atu.",
+      clientsNoMatchTitle: "Maamilli barbaacha keetiin walsimu hin jiru.",
+      clientDetailsHeading: "Bal'ina Maamilaa",
+      backToClients: "Gara Maamilootaatti Deebi'i",
+      accountDetailsHeading: "Odeeffannoo Herregaa",
+      historyHeading: "Seenaa",
+      savedListingsHeading: "Tarreeffamoota Olkaa'aman",
+      requestsHeadingShort: "Gaaffilee",
+      meetingsHeadingShort: "Walgahiiwwan",
+      notificationsHeadingShort: "Beeksisoota",
+      clientRoleLabel: "Gahee",
+      clientRoleValue: "Maamila",
+      clientNotFoundTitle: "Maamilli hin argamne",
+      clientNotFoundBody:
+        "Galmeen maamilaa kun tarree keessatti hin argamne.",
+      noSavedListingsForClient: "Maamila kanaaf tarreeffamni olkaa'ame hin jiru.",
+      noRequestsForClient: "Maamilli kun ammaatti gaaffii hin ergine.",
+      noMeetingsForClient: "Maamila kanaaf walgahiin qabame hin jiru.",
+      noNotificationsForClient: "Maamila kanaaf beeksisni hin jiru.",
+      unreadBadge: "Hin Dubbifamne",
+      readBadge: "Dubbifameera",
+      viewClientDetailsLabel: "Bal'ina maamilaa ilaali",
+      lastBusinessEyebrow: "Hojii Dhumaa",
+      lastBusinessHeading: "Hojii dhumaa maamila kana waliin",
+      noBusinessYetTitle: "Ammatti hojiin hin jiru",
+      noBusinessYetBody:
+        "Maamila kanaaf ammaatti gaaffiin, walgahiin ykn tarreeffamni olkaa'ame hin galmoofne.",
+      lastBusinessDateLabel: "Guyyaa",
+      lastBusinessPlaceLabel: "Iddoo",
+      lastBusinessTypeLabel: "Gosa",
+      lastBusinessListingLabel: "Tarreeffama",
+      lastBusinessStatusLabel: "Haala",
+      lastBusinessAmountLabel: "Gatii",
+      lastBusinessDetailsLabel: "Bal'ina",
+      lastBusinessViewDetails: "Bal'ina ilaali",
+      lastBusinessHideDetails: "Bal'ina dhoksi",
+      lastBusinessOpenListing: "Tarreeffama bani",
+      lastBusinessDealDeadline: "Guyyaa xumuraa walii galtee",
+      lastBusinessAdminNote: "Yaada bulchaa",
+      lastBusinessPreferredTime: "Yeroo filatame",
+      lastBusinessScheduledFor: "Kan qabame",
+      lastBusinessSavedStatus: "Olkaa'ameera",
+      lastBusinessTypes: {
+        propertySale: "Gurgurtaa Qabeenyaa",
+        propertyRent: "Kiraa Qabeenyaa",
+        vehicleSale: "Gurgurtaa Konkolaataa",
+        vehicleRent: "Kiraa Konkolaataa",
+        meeting: "Walgahii / Sakatta'iinsa",
+        request: "Gaaffii Maamilaa",
+        savedListing: "Tarreeffama Olkaa'ame",
+      },
+    },
+    pwa: {
+      installApp: "Appicha fe'i",
+      iosModalTitle: "Mengistu iPhone / iPad irratti fe'i",
+      iosModalSubtitle:
+        "Mengistu Dealer saffisaan banuuf gara iskiriinii jalqabaatti dabali:",
+      iosStep1: "Marsariitii kana Safari keessatti bani.",
+      iosStep2: "Qabduu Share (Qoodi) tarree meeshaa Safari irraa cuqaasi.",
+      iosStep3: 'Gadi bu\'iitii "Add to Home Screen" kan jedhu cuqaasi.',
+      androidModalTitle: "Mengistu Android irratti fe'i",
+      androidModalSubtitle:
+        "Mengistu Dealer gara iskiriinii jalqabaatti dabaluuf baafata biraawuzarii fayyadami:",
+      androidStep1: "Marsariitii kana Chrome bilbila Android kee irratti bani.",
+      androidStep2: "Baafata biraawuzarii (tuqaalee sadii ⋮) gara mirgaa gubbaa cuqaasi.",
+      androidStep3:
+        '"Install app" ykn "Add to Home screen" kan jedhu cuqaasiitii mirkaneessi.',
+      desktopModalTitle: "Mengistu Dealer fe'i",
+      desktopModalSubtitle:
+        "Mengistu Dealer akka appii of danda'etti biraawuzarii kee irraa fe'i:",
+      desktopStep1:
+        "Chrome ykn Edge keessatti baafata biraawuzarii (tuqaalee sadii ⋮) gara mirgaa gubbaa bani.",
+      desktopStep2:
+        '"Install Mengistu Dealer", "Apps > Install", ykn "Add to Home screen" filadhu.',
+      desktopStep3:
+        "Install cuqaasuun Mengistu Dealer foddaa ofii keessatti bani.",
+      close: "Cufi",
+    },
+    adminReply: {
+      replyButton: "Maamilaaf deebisi",
+      modalEyebrow: "Deebii Maamilaa Qajeelfamaa",
+      modalTitlePrefix: "Deebii gara",
+      stepLabel: "Tarkaanfii",
+      step1Short: "Murtii",
+      step2Short: "Sababa",
+      step3Short: "Afaan",
+      step4Short: "Ergaa",
+      step5Short: "Agarsiisa",
+      step1Question: "Maamila kanaaf murtiin kee maali?",
+      approveChoice: "Mirkaneessi",
+      approveChoiceHint: "Jiraachuu mirkaneessi ykn maamila waliin itti fufi.",
+      rejectChoice: "Kuffisi",
+      rejectChoiceHint: "Haqi ykn guyyaa/filannoo biraa gaafadhu.",
+      step2Question: "Sababa filadhu (tuqaatii tokko — barreessuun hin barbaachisu):",
+      optionalNoteLabel: "Yaadannoo gabaabaa (dirqama miti)",
+      optionalNotePlaceholder: "Yoo barbaadde yaadannoo gabaabaa dabali...",
+      step3Question: "Imeeliin kun afaan kamiin ergamuu qaba?",
+      step3Hint: "Imeeliin fi beeksisni appii keessaa maamilaa lachuu afaan kana fayyadamu.",
+      step4Question: "Ergaa akkamiin qopheessuu barbaadda?",
+      autoMessageTitle: "Ergaa ofumaan qophaa'e fayyadami",
+      autoMessageDesc: "Gorfamaa — filannoo kee irraa afaan filatameen ofumaan qophaa'a.",
+      customMessageTitle: "Ergaa koo ofiin barreessa",
+      customMessageDesc: "Jecha keetiin deebii barreessi. Maqaan maamilaa, tarreeffamni fi murtiin ofumaan itti dabalamu.",
+      customMessageLabel: "Ergaa kee",
+      customMessagePlaceholder: "Ergaa maamilaaf ergitu asitti barreessi...",
+      customMessageHint: "Nagaa maqaa maamilaa, maqaa tarreeffamaa fi sararri murtii ofumaan barreeffama kee naannootti dabalamu.",
+      customMessageRequired: "Maaloo ergaa gabaabaa barreessi ykn ergaa ofumaan qophaa'e filadhu.",
+      step5Heading: "Osoo hin ergin dura ilaali",
+      previewToLabel: "Gara",
+      previewNoEmail: "Imeeliin hin galmoofne (beeksisa qofa)",
+      previewLanguageLabel: "Afaan imeelii",
+      previewSubjectLabel: "Mata-duree",
+      previewBodyLabel: "Ergaa",
+      backBtn: "Duuba",
+      nextBtn: "Itti aanu",
+      sendBtn: "Ergi",
+      sendingBtn: "Ergaa jira...",
+      doneBtn: "Xumurame",
+      cancelBtn: "Haqi",
+      sentLiveTitle: "Imeeliin maamilaaf ergameera",
+      sentLiveBody: "Imeeliin deebii teessoo imeelii maamilaa galmaa'etti ergameera.",
+      previewModeTitle: "Agarsiisa imeelii — ammaatti kallattiin hin ergamne, furtuun imeelii hin qophoofne",
+      previewModeBody: "Yaaliin erguu xumuramee akka agarsiisaatti galmaa'eera. Kallattiin erguuf RESEND_API_KEY sarvara irratti dabali.",
+      notifCreatedNote: "Beeksisni appii keessaa afaanuma sanaan maamilaaf uumameera.",
+      statusUpdatedNote: "Haalli murtii keetiin walsimuun haaromfameera.",
+      repliedBadge: "Deebiin ergameera",
+      previewRecordedBadge: "Agarsiisni imeelii olkaa'ameera",
+    },
+    adminWorkday: {
+      pageEyebrow: "Guyyaa Hojii",
+      pageTitle: "Hojii Har'aa — Mengistu.",
+      todayWorkTitle: "Hojii Har'aa",
+      todayWorkSubtitle: "Wal-argii, daawwannaa, sakatta'iinsa fi yeroo xumuraa kalandarii kee irratti.",
+      rangeToday: "Har'a",
+      rangeWeek: "Torban Kana",
+      rangeMonth: "Ji'a Kana",
+      emptyToday: "Har'aaf hojiin qabame hin jiru.",
+      emptyWeek: "Torban kanaaf hojiin qabame hin jiru.",
+      emptyMonth: "Ji'a kanaaf hojiin qabame hin jiru.",
+      jobTypeMeeting: "Wal-argii",
+      jobTypeViewing: "Daawwannaa",
+      jobTypeInspection: "Sakatta'iinsa",
+      jobTypeDeadline: "Yeroo Xumuraa",
+      allDayLabel: "Guyyaa Xumuraa",
+      openSchedule: "Wal-argii Bani",
+      wantedTitle: "Namoota Meeqatu Na Barbaade",
+      wantedSubtitle: "Gaaffilee haaraan jalqaba irratti — ariifachiisoon diimaan mul'atu.",
+      peopleWaitingSingle: "nama tokko deebii kee eegaa jira",
+      peopleWaitingPlural: "namoonni deebii kee eegaa jiru",
+      noNewRequests: "Yeroo ammaatti gaaffiin haaraan hin jiru.",
+      badgeNew: "HAARAA",
+      badgeUrgent: "ARIIFACHIISAA",
+      urgentWaitingOverDay: "Guyyaa 1 ol eegaa jira",
+      urgentMeetingToday: "Wal-argii har'aa",
+      urgentDeadlineSoon: "Yeroon xumuraa dhiyaateera",
+      openRequests: "Gaaffilee Bani",
+      notesTitle: "Yaadannoo",
+      notesSubtitle: "Yaadannoo gabaabaa har'aaf ofiif barreessitu.",
+      notePlaceholder: "Yaadannoo gabaabaa har'aaf ofiif barreessi...",
+      saveNoteBtn: "Yaadannoo Olkaa'i",
+      savingNoteBtn: "Olkaa'amaa jira...",
+      deleteNoteBtn: "Haqi",
+      noNotesYet: "Yaadannoon ammaaf hin jiru. Olitti barreessi.",
+      noteSavedLocalHint: "Demo Preview keessatti kuufameera.",
+      noteSavedDbHint: "Akkaawuntii kee irratti olkaa'ameera.",
+      noteErrorSave: "Yaadannoo olkaa'uu hin dandeenye.",
+      noteErrorDelete: "Yaadannoo haquu hin dandeenye.",
+      placeLabel: "Iddoo",
+      listingLabel: "Tarreeffama",
+    },
+    adminStats: {
+      pageEyebrow: "Xiinxala",
+      pageTitle: "Istaatistiksii Hojii.",
+      pageSubtitle: "Cuunfaa tarreeffamootaa, maamiloota socho'oo, gaaffilee torbanii fi wal-argiiwwanii.",
+      demoNote: "Admin Demo Preview keessatti daataa fakkeenyaa agarsiisaa jira.",
+      kpiTotalListings: "Tarreeffama Waliigalaa",
+      kpiPublishedSuffix: "maxxanfaman",
+      kpiActiveClients: "Maamiloota Socho'oo",
+      kpiTotalClientsSuffix: "maamiloota waliigalaa",
+      kpiRequestsWeek: "Gaaffilee Haaraa Torban Kanaa",
+      kpiPendingSuffix: "eegaa jiran",
+      kpiMeetingsWeek: "Wal-argii Torban Kanaa",
+      kpiScheduledSuffix: "qabaman",
+      chartRequestsTitle: "Qoodinsa Haala Gaaffilee",
+      chartRequestsSubtitle: "Mirkanaa'an, eegaa jiran, xumuraman fi kan kufan.",
+      chartListingsTitle: "Qoodinsa Tarreeffamootaa",
+      chartListingsSubtitle: "Gosa qabeenyaa fi haala maxxansaa.",
+      chartTrendTitle: "Adeemsa Hojii Torbanii",
+      chartTrendSubtitle: "Gaaffilee fi wal-argiiwwan torban 4 darban keessatti.",
+      seriesRequests: "Gaaffilee",
+      seriesMeetings: "Wal-argii",
+      categoryRealEstate: "Manaa fi Lafa",
+      categoryVehicles: "Konkolaataa",
+      statusApproved: "Mirkanaa'e",
+      statusPending: "Eegaa jira",
+      statusCompleted: "Xumurame",
+      statusDeclined: "Kufe",
+      statusPublished: "Maxxanfame",
+      statusDraft: "Wixinee",
+      statusReserved: "Qabame",
+      statusClosed: "Gurgurame / Kireeffame",
+      totalLabel: "Waliigala",
+      noDataYet: "Daataan galmaa'e ammaaf hin jiru.",
+      backToWorkday: "Gara Cuunfaatti Deebi'i",
+    },
+  },
+  አማርኛ: {
+    guards: {
+      verifyingClientSession: "የደንበኛ መግቢያ በማረጋገጥ ላይ...",
+      redirectingSignIn: "ወደ መግቢያ ገጽ በመውሰድ ላይ...",
+      clientAreaRequiresAuth: "የደንበኛ ቦታ የተረጋገጠ መለያ ይፈልጋል።",
+      demoPreviewMode: "የሙከራ ቅድመ-እይታ ሁነታ",
+      demoPreviewClientNote:
+        "የኋላ API አልተዋቀረም። በግልጽ ምልክት የተደረገበት የአካባቢ የሙከራ ዳታ እየታየ ነው።",
+      exitDemo: "ከሙከራ ውጣ",
+      loadingClientArea: "የደንበኛ ቦታ በመጫን ላይ...",
+      verifyingAdminAccess: "የአስተዳዳሪ ፈቃድ በማረጋገጥ ላይ...",
+      adminRoleNote:
+        "የመቆጣጠሪያ ዳታ ከመጫኑ በፊት የአስተዳዳሪ ሚና በቀጥታ ከሰርቨር ይረጋገጣል።",
+      verificationRequired: "ማረጋገጫ ያስፈልጋል",
+      couldNotVerifyAdmin: "የአስተዳዳሪ ሚናን ማረጋገጥ አልተቻለም።",
+      adminVerifyFallbackError:
+        "የአስተዳዳሪ ፈቃድዎን ለማረጋገጥ /api/auth/me ላይ መድረስ አልተቻለም። ማረጋገጫ እስኪሳካ ድረስ የአስተዳዳሪ ዳታ ተደብቋል።",
+      retryVerification: "ማረጋገጫ ዳግም ሞክር",
+      signOut: "ውጣ",
+      adminOnlyBadge: "403 — ለአስተዳዳሪዎች ብቻ",
+      adminPrivilegesRequired: "የአስተዳዳሪ ፈቃድ ያስፈልጋል።",
+      signedInAsPrefix: "የገቡት በ",
+      withRoleMiddle: "ሚና",
+      restrictedToAdminsSuffix:
+        "ይህ ቦታ ለMengistu አስተዳዳሪዎች ብቻ የተገደበ ነው።",
+      goToClientDashboard: "ወደ ደንበኛ ዳሽቦርድ ሂድ",
+      browsePublicListings: "የሕዝብ ዝርዝሮችን አስስ",
+      adminDemoPreviewMode: "የአስተዳዳሪ ሙከራ ቅድመ-እይታ",
+      demoPreviewAdminNote:
+        "የኋላ API አልተዋቀረም። የአካባቢ የሙከራ ዳታ እየታየ ነው — ለውጦች በብራውዘርዎ ውስጥ ብቻ ይቀመጣሉ።",
+      loadingAdminPanel: "የአስተዳዳሪ ፓነል በመጫን ላይ...",
+    },
+    loginExtra: {
+      demoHeading: "የሙከራ ቅድመ-እይታ ሁነታ (API አልተዋቀረም)",
+      demoBodySuffix:
+        "በዚህ ቅድመ-እይታ ውስጥ አልተዋቀረም። በግልጽ በተሰየመ የናሙና ዳታ የደንበኛውን ወይም የአስተዳዳሪውን ዳሽቦርድ መመልከት ይችላሉ፣ ወይም በእውነተኛ መለያዎች ለመግባት የኋላ API ያገናኙ።",
+      clientDemoButton: "የደንበኛ ሙከራ እይታ",
+      adminDemoButton: "የአስተዳዳሪ ሙከራ እይታ",
+      apiUnconfiguredError:
+        "የኋላ API አድራሻ (NEXT_PUBLIC_API_URL) በዚህ ቅድመ-እይታ ውስጥ አልተዋቀረም። በእውነተኛ መለያ ለመግባት API ያዋቅሩ ወይም ከታች ያለውን የሙከራ ቅድመ-እይታ ይጠቀሙ።",
+      serviceUnavailable503:
+        "የዳታቤዝ ግንኙነት ስላልተዘጋጀ የመግቢያ አገልግሎት ለጊዜው አይገኝም (503)።",
+      networkError:
+        "ወደ ማረጋገጫ ሰርቨሩ መድረስ አልተቻለም። የኋላ API እየሰራ መሆኑን ያረጋግጡና እንደገና ይሞክሩ።",
+      loadingSignIn: "የመግቢያ ገጽ በመጫን ላይ...",
+    },
+    book: {
+      eyebrow: "ቀጠሮ / ጥያቄ",
+      heading: "የሚፈልጉትን ለMengistu ይንገሩ።",
+      intro:
+        "ጉብኝት ለመጠየቅ፣ የተለየ ስምምነት ለመጠየቅ፣ የመጨረሻ ቀን ለማስቀመጥ እና ከMengistu ጋር ቀጠሮ ለመያዝ ይህን ገጽ ይጠቀሙ።",
+      importantHeading: "አስፈላጊ",
+      importantBody:
+        "እዚህ ምንም ዓይነት የመስመር ላይ የዋጋ ድርድር አይካሄድም። ይህ ገጽ ጥያቄዎን ብቻ ይሰበስባል። የመጨረሻ ውይይት በቀጥታ ከMengistu ጋር ይካሄዳል።",
+      cards: [
+        { title: "ጉብኝት ጠይቅ", text: "አስቀድሞ ለታየ ዝርዝር።" },
+        { title: "ቀጠሮ ያዝ", text: "የሚመችዎትን የቀጠሮ ጊዜ ይምረጡ።" },
+        { title: "ልዩ ጥያቄ", text: "ገና ያልተዘረዘረ ነገር ይጠይቁ።" },
+        { title: "የጊዜ ገደብ ጥያቄ", text: "መቼ እንደሚፈልጉት ይግለጹ።" },
+      ],
+      formEyebrow: "የጥያቄ ቅጽ",
+      formHeading: "የስምምነት ጥያቄዎን ይላኩ",
+      formIntro:
+        "ጥያቄዎችን ለመላክ፣ የሁኔታ ማሳወቂያዎችን ለመቀበል እና ከMengistu ጋር ቀጠሮ ለመያዝ ይግቡ ወይም የደንበኛ መለያ ይፍጠሩ።",
+      lookingForLabel: "ምን እየፈለጉ ነው?",
+      requestTypes: {
+        House: "ቤት",
+        Apartment: "አፓርታማ",
+        Car: "መኪና",
+        Land: "መሬት",
+        Hall: "አዳራሽ",
+        "Guest House": "የእንግዳ ማረፊያ",
+        Other: "ሌላ",
+      },
+      fullNameLabel: "ሙሉ ስም",
+      fullNamePlaceholder: "የደንበኛ ሙሉ ስም",
+      phoneLabel: "ስልክ / WhatsApp",
+      locationLabel: "የሚመረጥ አካባቢ",
+      locationPlaceholder: "ምሳሌ: ቦሌ፣ CMC፣ አዳማ...",
+      budgetLabel: "በጀት",
+      budgetPlaceholder: "ምሳሌ: $700/በወር",
+      deadlineLabel: "የመጨረሻ ቀን / የሚፈለግበት ቀን",
+      messageLabel: "መልዕክት",
+      messagePlaceholder: "የሚፈልጉትን ይግለጹ...",
+      submitCta: "ጥያቄ ለመላክ መለያ ይፍጠሩ",
+    },
+    client: {
+      overviewEyebrow: "የደንበኛ ዳሽቦርድ",
+      welcomeBackPrefix: "እንኳን ደህና መጡ፣",
+      overviewSubtitle:
+        "የተቀመጡ ዝርዝሮችዎን፣ ንቁ የጉብኝት ጥያቄዎችን፣ የተያዙ ቀጠሮዎችን እና ከMengistu የሚመጡ ማሳወቂያዎችን በአንድ ቦታ ይከታተሉ።",
+      exploreListings: "ዝርዝሮችን አስስ",
+      newRequest: "አዲስ ጥያቄ",
+      loadErrorTitle: "የቀጥታ ዳሽቦርድ ዳታ መጫን አልተቻለም",
+      kpiSaved: "የተቀመጡ ዝርዝሮች",
+      kpiSavedHint: "በዝርዝርዎ ውስጥ ያስቀመጧቸው ንብረቶች እና ተሽከርካሪዎች",
+      kpiSavedCta: "የተቀመጡትን ይመልከቱ",
+      kpiRequests: "ጥያቄዎቼ",
+      kpiRequestsHint: "የጉብኝት፣ የግዢ፣ የኪራይ እና አጠቃላይ ጥያቄዎች",
+      kpiRequestsCta: "ጥያቄዎችን ያስተዳድሩ",
+      kpiMeetings: "ቀጠሮዎች",
+      kpiMeetingsHint: "የተያዙ ጉብኝቶች እና የአከፋፋይ ቀጠሮዎች",
+      kpiMeetingsCta: "ቀጠሮዎችን ይመልከቱ",
+      kpiUnread: "ያልተነበቡ ማሳወቂያዎች",
+      kpiUnreadHint: "የሁኔታ ለውጦች እና የቀጠሮ ማረጋገጫዎች",
+      kpiUnreadCta: "ሳጥኑን ክፈት",
+      recentRequests: "የቅርብ ጊዜ ጥያቄዎች",
+      viewAll: "ሁሉንም ይመልከቱ",
+      noRequestsYet: "እስካሁን ምንም ጥያቄ አላስገቡም።",
+      createFirstRequest: "የመጀመሪያ ጥያቄዎን ይፍጠሩ",
+      typeLabel: "ዓይነት",
+      preferredLabel: "ተመራጭ",
+      upcomingMeetings: "መጪ ቀጠሮዎች",
+      noMeetingsRightNow: "በአሁኑ ጊዜ የተያዘ ቀጠሮ የለም።",
+      noMeetingsHint:
+        "የጉብኝት ጥያቄ ይላኩ፤ Mengistu ቀጠሮ ያዘጋጅልዎታል።",
+      atTime: "በ",
+      latestNotifications: "የቅርብ ጊዜ ማሳወቂያዎች",
+      openInbox: "ሳጥኑን ክፈት",
+      allCaughtUp: "ሁሉንም አንብበዋል — አዲስ ማሳወቂያ የለም።",
+      savedEyebrow: "የተቀመጡ ዝርዝሮች",
+      savedHeading: "የተመረጡ ዝርዝሮችዎ።",
+      savedSubtitle:
+        "ያስቀመጧቸውን ንብረቶች እና ተሽከርካሪዎች ይገምግሙ፣ ሙሉ ዝርዝር ይክፈቱ ወይም በቀጥታ ለMengistu የጉብኝት ጥያቄ ይላኩ።",
+      backToDashboard: "ወደ ዳሽቦርድ ተመለስ",
+      exploreMoreListings: "ተጨማሪ ዝርዝሮችን አስስ",
+      noSavedYet: "እስካሁን የተቀመጠ ዝርዝር የለም።",
+      noSavedBody:
+        "ዝርዝሮችን ይጎብኙ እና በምርጫ ዝርዝርዎ ውስጥ ማቆየት የሚፈልጉትን ማንኛውንም ንብረት ወይም ተሽከርካሪ ያስቀምጡ።",
+      browseListings: "ዝርዝሮችን አስስ",
+      detailsBtn: "ዝርዝር",
+      requestBtn: "ጠይቅ",
+      unsaveBtn: "አስወግድ",
+      requestsEyebrow: "የደንበኛ ጥያቄዎች",
+      requestsHeading: "የጉብኝት፣ የግዢ እና የኪራይ ጥያቄዎች።",
+      requestsSubtitle:
+        "ለተወሰነ ዝርዝር ጥያቄ ያስገቡ እና ሁኔታውን ይከታተሉ። የመጨረሻ የዋጋ ውይይት በቀጥታ ከMengistu ጋር ይካሄዳል — በመስመር ላይ ጨረታ የለም።",
+      sendRequestEyebrow: "አዲስ ጥያቄ",
+      sendRequestHeading: "ለMengistu ጥያቄ ይላኩ",
+      listingFieldLabel: "ዝርዝር",
+      selectListingPlaceholder: "— የታተመ ዝርዝር ይምረጡ —",
+      viewShort: "ይመልከቱ",
+      requestTypeLabel: "የጥያቄ ዓይነት",
+      vehiclesSaleOnly: "ተሽከርካሪዎች ለሽያጭ ብቻ ናቸው",
+      requestTypeOptions: {
+        viewing: {
+          label: "ጉብኝት",
+          desc: "የንብረት ወይም የተሽከርካሪ ምርመራ ቀጠሮ ይያዙ",
+        },
+        purchase: {
+          label: "ግዢ",
+          desc: "ቀጥተኛ የመግዛት ፍላጎት ይግለጹ",
+        },
+        rent: {
+          label: "ኪራይ",
+          desc: "የሪል እስቴት ኪራይ ይጠይቁ",
+        },
+        enquiry: {
+          label: "አጠቃላይ ጥያቄ",
+          desc: "ስለዚህ ዝርዝር ጥያቄ ይጠይቁ",
+        },
+      },
+      contactMethods: {
+        phone: "የስልክ ጥሪ",
+        whatsapp: "WhatsApp",
+        email: "ኢሜይል",
+        telegram: "Telegram",
+      },
+      requestStatuses: {
+        all: "ሁሉም",
+        pending: "በመጠባበቅ ላይ",
+        approved: "ጸድቋል",
+        declined: "ተቀባይነት አላገኘም",
+        completed: "ተጠናቅቋል",
+      },
+      preferredDateLabel: "የሚመረጥ ቀን",
+      preferredTimeLabel: "የሚመረጥ ሰዓት",
+      contactMethodLabel: "የሚመረጥ የመገናኛ ዘዴ",
+      phoneLabel: "ስልክ / WhatsApp",
+      areaNotesLabel: "አካባቢ / ማስታወሻ",
+      optionalTag: "(አማራጭ)",
+      areaPlaceholder: "ምሳሌ: ቦሌ፣ CMC",
+      budgetLabel: "በጀት",
+      budgetPlaceholder: "ምሳሌ: ጥሬ ገንዘብ / በወር",
+      messageLabel: "መልዕክት",
+      messagePlaceholder:
+        "የሚመችዎትን ጊዜ፣ ጥያቄዎችዎን ወይም የጊዜ ሰሌዳዎን ለዚህ ዝርዝር ያጋሩ...",
+      submittingRequest: "ጥያቄ በመላክ ላይ...",
+      submitRequest: "ጥያቄ ላክ",
+      myHistoryEyebrow: "ታሪኬ",
+      submittedRequestsHeading: "የላኳቸው ጥያቄዎች",
+      noRequestsFilter: "ምንም ጥያቄ አልተገኘም።",
+      contactShort: "መገናኛ",
+      sentLabel: "ተልኳል",
+      listingShort: "ዝርዝር",
+      viewDetails: "ዝርዝር ይመልከቱ",
+      requestDetailsHeading: "የጥያቄ ዝርዝሮች",
+      loadingDetails: "የጥያቄ ዝርዝሮችን በመጫን ላይ...",
+      statusLabel: "ሁኔታ",
+      flexibleLabel: "ተለዋዋጭ",
+      openLinkedListing: "የተገናኘውን ዝርዝር ክፈት",
+      loadingRequests: "ጥያቄዎችን በመጫን ላይ...",
+      notificationsEyebrow: "ማሳወቂያዎች",
+      notificationsHeading: "ዝማኔዎች እና ማንቂያዎች።",
+      notificationsSubtitle:
+        "Mengistu ጥያቄዎችዎን ሲያዘምን ወይም የጉብኝት ቀጠሮ ሲያዘጋጅ መረጃ ያግኙ።",
+      unreadLabel: "ያልተነበቡ",
+      marking: "በማስቀመጥ ላይ...",
+      markAllRead: "ሁሉንም እንደተነበበ ምልክት አድርግ",
+      allNotifications: "ሁሉም ማሳወቂያዎች",
+      unreadOnly: "ያልተነበቡ ብቻ",
+      noUnreadNotifications: "ያልተነበበ ማሳወቂያ የለም።",
+      noNotificationsYet: "እስካሁን ምንም ማሳወቂያ የለም።",
+      notificationsEmptyHint:
+        "ስለ ጉብኝት ጥያቄዎችዎ እና የተያዙ ቀጠሮዎች መረጃ በራስ-ሰር እዚህ ይታያል።",
+      markRead: "ተነቧል በል",
+      saving: "በማስቀመጥ ላይ...",
+      priorityLabels: { low: "ዝቅተኛ", medium: "መካከለኛ", high: "ከፍተኛ" },
+      profileEyebrow: "የመለያ መገለጫ",
+      profileSubtitle:
+        "ለጉብኝት ጥያቄዎች፣ ቀጠሮዎች እና ከMengistu ጋር ቀጥታ ክትትል የሚያገለግል የተረጋገጠ የደንበኛ መታወቂያዎ።",
+      accountRole: "የመለያ ሚና",
+      requestsSent: "የተላኩ ጥያቄዎች",
+      verifiedDetailsEyebrow: "የተረጋገጡ ዝርዝሮች",
+      accountInfoHeading: "የመለያ መረጃ",
+      fullNameLabel: "ሙሉ ስም",
+      emailLabel: "የኢሜይል አድራሻ",
+      memberSinceLabel: "አባል የሆኑበት ቀን",
+      notProvidedReg: "በምዝገባ ወቅት አልተሰጠም",
+      profileUpdatePrefix:
+        "የተመዘገበውን ስልክዎን ወይም ኢሜይልዎን ማዘመን ይፈልጋሉ? ጥያቄ ሲያስገቡ የሚመርጡትን ቁጥር ያካትቱ ወይም Mengistuን በቀጥታ ያግኙ በ",
+      contactPageLink: "የመገናኛ ገጽ",
+      directProcessEyebrow: "ቀጥተኛ የአከፋፋይ ሂደት",
+      directProcessHeading: "ግልጽ ግንኙነት፣ የመስመር ላይ ጨረታ የለም።",
+      directProcessBody:
+        "የመገናኛ መረጃዎ በግል ከMengistu ጋር ይጋራል፤ ይህም የተቀመጡ ዝርዝሮችዎን፣ የጉብኝት ጥያቄዎችን እና ቀጠሮዎችን ለመከታተል ይረዳል።",
+      submitViewingOrPurchase: "የጉብኝት ወይም የግዢ ጥያቄ ያስገቡ",
+      checkScheduledMeetings: "የተያዙ ቀጠሮዎችን ይመልከቱ",
+    },
+    admin: {
+      overviewEyebrow: "የአስተዳዳሪ መቆጣጠሪያ ማዕከል",
+      overviewHeading: "የMengistu አከፋፋይ ስራዎች።",
+      signedInAsPrefix: "የገቡት እንደ",
+      manageListingsBtn: "+ ዝርዝሮችን ያስተዳድሩ",
+      contactSettingsBtn: "የመገናኛ ቅንብሮች",
+      auditLogsBtn: "የኦዲት መዝገቦች",
+      kpiTotalListings: "ጠቅላላ ዝርዝሮች",
+      kpiPublishedOnPage: "የታተሙ",
+      kpiAllStatuses: "ሁሉም ሁኔታዎች",
+      kpiManageListings: "ዝርዝሮችን ያስተዳድሩ",
+      kpiPendingRequests: "በመጠባበቅ ላይ ያሉ ጥያቄዎች",
+      kpiTotalClientRequests: "ጠቅላላ የደንበኛ ጥያቄዎች",
+      kpiAwaitingReview: "ግምገማ በመጠባበቅ ላይ",
+      kpiReviewInbox: "ሳጥኑን ገምግም",
+      kpiScheduledMeetings: "የተያዙ ቀጠሮዎች",
+      kpiTotalAppointments: "ጠቅላላ ቀጠሮዎች",
+      kpiUpcomingViewings: "መጪ ጉብኝቶች",
+      kpiOpenMeetings: "ቀጠሮዎችን ክፈት",
+      kpiUnreadAlerts: "ያልተነበቡ ማንቂያዎች",
+      kpiAdminInbox: "የአስተዳዳሪ ማሳወቂያ ሳጥን",
+      kpiViewAlerts: "ማንቂያዎችን ይመልከቱ",
+      pendingRequestsHeading: "በመጠባበቅ ላይ ያሉ ጥያቄዎች",
+      openInbox: "ሳጥኑን ክፈት",
+      noPendingRequests: "በአሁኑ ጊዜ በመጠባበቅ ላይ ያለ የደንበኛ ጥያቄ የለም።",
+      upcomingMeetingsHeading: "መጪ ቀጠሮዎች",
+      scheduleLink: "ቀጠሮ ያዝ",
+      noUpcomingMeetings: "መጪ የተያዘ ቀጠሮ የለም።",
+      recentActivityHeading: "የቅርብ ጊዜ እንቅስቃሴ",
+      allLogsLink: "ሁሉም መዝገቦች",
+      noAuditYet: "እስካሁን የተመዘገበ የአስተዳዳሪ ኦዲት እንቅስቃሴ የለም።",
+      byActor: "በ",
+      listingsEyebrow: "የአስተዳዳሪ ዝርዝሮች አስተዳዳሪ",
+      listingsHeading: "የዝርዝሮች እና ሚዲያ ቁጥጥር።",
+      listingsSubtitle:
+        "ዝርዝሮችን ይፍጠሩ፣ ያርትዑ፣ ያትሙ፣ ያስይዙ፣ ይሰብስቡ እና ፎቶዎችንና ቪዲዮዎችን ያስተዳድሩ። ተሽከርካሪዎች ለሽያጭ ብቻ ናቸው፤ ኪራይ ለሪል እስቴት ብቻ ነው።",
+      createListingBtn: "+ ዝርዝር ፍጠር",
+      editListingHeading: "ዝርዝር አርትዕ",
+      createDraftHeading: "አዲስ ረቂቅ ዝርዝር ፍጠር",
+      closeBtn: "ዝጋ",
+      titleLabel: "ርዕስ",
+      categoryLabel: "ምድብ",
+      realEstate: "ሪል እስቴት",
+      vehicle: "ተሽከርካሪ",
+      listingTypeLabel: "የዝርዝር ዓይነት",
+      sale: "ሽያጭ",
+      rent: "ኪራይ",
+      vehiclePolicyTitle: "የተሽከርካሪ ሽያጭ ብቻ ፖሊሲ:",
+      vehiclePolicyBody:
+        "ተሽከርካሪዎች ለሽያጭ ብቻ መዘርዘር ይችላሉ። ለተሽከርካሪ ዝርዝሮች የኪራይ ሁነታ ታግዷል።",
+      priceLabel: "ዋጋ",
+      currencyLabel: "ምንዛሬ",
+      cityLabel: "ከተማ",
+      regionLabel: "ክፍለ ከተማ / ክልል",
+      addressLabel: "የመንገድ / ምልክት አድራሻ (አማራጭ)",
+      descriptionLabel: "መግለጫ (ቢያንስ 10 ፊደላት)",
+      realEstateDetails: "የሪል እስቴት ዝርዝሮች",
+      propertyTypeLabel: "የንብረት ዓይነት",
+      bedroomsLabel: "መኝታ ቤቶች",
+      bathroomsLabel: "መታጠቢያ ቤቶች",
+      areaLabel: "ስፋት (ካ.ሜ)",
+      furnishedLabel: "የቤት ዕቃ ያለው",
+      vehicleDetails: "የተሽከርካሪ ዝርዝሮች (ለሽያጭ ብቻ)",
+      makeLabel: "አምራች",
+      modelLabel: "ሞዴል",
+      yearLabel: "ዓመት",
+      mileageLabel: "የተጓዘው ርቀት (ኪ.ሜ)",
+      markFeatured: "እንደ ተመራጭ ዝርዝር ምልክት አድርግ",
+      saveChanges: "ለውጦችን አስቀምጥ",
+      createDraftBtn: "ረቂቅ ዝርዝር ፍጠር",
+      mediaManagerEyebrow: "የሚዲያ አስተዳዳሪ",
+      closeMediaPanel: "የሚዲያ ፓነል ዝጋ",
+      altTextLabel: "አማራጭ መግለጫ ጽሑፍ",
+      altTextPlaceholder: "ምሳሌ: የፊት ውጫዊ ገጽታ",
+      uploadMediaBtn: "+ ፎቶ / ቪዲዮ ጫን",
+      workingBtn: "በመስራት ላይ...",
+      loadingMedia: "ሚዲያ በመጫን ላይ...",
+      noMediaYet: "ለዚህ ዝርዝር እስካሁን ምንም ሚዲያ አልተጫነም።",
+      coverBadge: "ሽፋን",
+      moveLeft: "← ግራ",
+      moveRight: "ቀኝ →",
+      setCover: "ሽፋን አድርግ",
+      deleteBtn: "ሰርዝ",
+      totalListingsLabel: "ጠቅላላ",
+      noListingsFound: "ምንም ዝርዝር አልተገኘም።",
+      featuredBadge: "ተመራጭ",
+      perMonth: "/ በወር",
+      mediaItemsLabel: "ሚዲያ",
+      publicViewBtn: "የሕዝብ እይታ",
+      editBtn: "አርትዕ",
+      mediaBtn: "ሚዲያ",
+      changeStatusLabel: "ሁኔታ ቀይር:",
+      listingStatuses: {
+        all: "ሁሉም",
+        draft: "ረቂቅ",
+        published: "የታተመ",
+        reserved: "የተያዘ",
+        sold: "የተሸጠ",
+        rented: "የተከራየ",
+        archived: "በማህደር የተቀመጠ",
+      },
+      pageOf: "ገጽ",
+      requestsEyebrow: "የአስተዳዳሪ ጥያቄዎች ሳጥን",
+      requestsHeading: "የደንበኛ የጉብኝት እና የግዢ ጥያቄዎች።",
+      requestsSubtitle:
+        "ጥያቄዎችን ያጽድቁ፣ ይከልክሉ ወይም ያጠናቅቁ። የሁኔታ ለውጦች በራስ-ሰር ለደንበኛው ያሳውቃሉ እና የኦዲት መዝገብ ይጽፋሉ።",
+      showingPrefix: "በማሳየት ላይ",
+      ofWord: "ከ",
+      viewListingBtn: "ዝርዝር ይመልከቱ",
+      scheduleMeetingBtn: "ቀጠሮ ያዝ",
+      internalNotesLabel: "የውስጥ አስተዳዳሪ ማስታወሻ (አማራጭ)",
+      internalNotesPlaceholder: "ሁኔታ ከመቀየርዎ በፊት የክትትል ማስታወሻ ያክሉ...",
+      updatingBtn: "በማዘመን ላይ...",
+      approveBtn: "አጽድቅ",
+      declineBtn: "ከልክል",
+      markCompletedBtn: "ተጠናቅቋል በል",
+      adminNotePrefix: "የአስተዳዳሪ ማስታወሻ:",
+      phonePrefix: "ስልክ:",
+      emailPrefix: "ኢሜይል:",
+      preferredPrefix: "ተመራጭ:",
+      requestedDatePrefix: "የተጠየቀ ቀን:",
+      meetingsLinkedRequest: "የተገናኘ ጥያቄ (የሚመከር)",
+      meetingsLinkedRequestPlaceholder: "— አማራጭ: ከደንበኛ ጥያቄ ጋር ያገናኙ —",
+      meetingsLinkedListing: "የተገናኘ ዝርዝር",
+      meetingsLinkedListingPlaceholder:
+        "— ዝርዝር ይምረጡ (ጥያቄ ካልተመረጠ የግድ ነው) —",
+      meetingsClientName: "የደንበኛ ስም",
+      meetingsClientNamePlaceholder: "ከጥያቄው በራስ-ሰር ይሞላል",
+      meetingsClientPhone: "የደንበኛ ስልክ",
+      meetingsTypeLabel: "የቀጠሮ ዓይነት",
+      meetingsOptional: "(አማራጭ)",
+      meetingsMapLink: "የካርታ አገናኝ (https://)",
+      meetingsDealDeadline: "የስምምነት የመጨረሻ ቀን (አማራጭ)",
+      meetingsNotePlaceholder: "የዝግጅት ዝርዝሮች ወይም መመሪያዎች...",
+      loadingMeetings: "ቀጠሮዎችን በመጫን ላይ...",
+      settingsEyebrow: "የአስተዳዳሪ የመገናኛ ቅንብሮች",
+      settingsHeading: "የሕዝብ አከፋፋይ የመገናኛ ዝርዝሮች።",
+      settingsSubtitlePrefix:
+        "ለጎብኚዎች የሚታተሙትን የመገናኛ መስኮች በትክክል ይቆጣጠሩ በ",
+      settingsSubtitleSuffix:
+        "ያልተመረጡ መስኮች ከሕዝብ API ምላሽ ይደበቃሉ።",
+      reloadBtn: "ዳግም ጫን",
+      publishedEditorHeading: "የታተሙ መስኮች አርታዒ",
+      publishedEditorHint:
+        'በሕዝብ የመገናኛ ገጽ ላይ ለማካተት በማንኛውም መስክ ላይ "የታተመ" ይቀያይሩ። የነቁ መስኮች ብቻ ይስተካከላሉ።',
+      publishedLabel: "የታተመ",
+      hiddenLabel: "የተደበቀ",
+      savingSettings: "ቅንብሮችን በማስቀመጥ ላይ...",
+      saveSettingsBtn: "የታተሙ የመገናኛ ቅንብሮችን አስቀምጥ",
+      publicPreviewEyebrow: "የሕዝብ ቅድመ-እይታ",
+      publicPreviewHeading: "ጎብኚዎች በ /about/contact ላይ የሚያዩት",
+      publicPreviewHint:
+        "እንደ የታተመ የተመረጡ እና ዋጋ ያላቸው መስኮች ብቻ ለሕዝብ ይታያሉ።",
+      noPublishedPreview: "እስካሁን የታተመ የመገናኛ ዝርዝር አልተዋቀረም።",
+      openPublicContactBtn: "የሕዝብ የመገናኛ ገጽ ክፈት",
+      contactFieldLabels: {
+        phone: "ስልክ ቁጥር",
+        whatsapp: "WhatsApp",
+        email: "የሕዝብ ኢሜይል",
+        telegram: "Telegram",
+        office_location: "የቢሮ አድራሻ",
+        working_hours: "የስራ ሰዓታት",
+        facebook: "የFacebook አገናኝ",
+        instagram: "የInstagram አገናኝ",
+        tiktok: "የTikTok አገናኝ",
+        youtube: "የYouTube አገናኝ",
+        short_note: "የሕዝብ የመገናኛ ማስታወሻ",
+      },
+      auditEyebrow: "ደህንነት እና ተገዢነት",
+      auditHeading: "የአስተዳዳሪ ኦዲት መዝገቦች።",
+      auditSubtitle:
+        "በዝርዝሮች፣ ጥያቄዎች፣ ቀጠሮዎች እና የመገናኛ ቅንብሮች ላይ የተከናወኑ የአስተዳዳሪ እርምጃዎች ታሪክ። ሚስጥራዊ መስኮች እና ቶከኖች በፍጹም አይቀመጡም ወይም አይታዩም።",
+      filterByAction: "በድርጊት አጣራ",
+      allActions: "ሁሉም ድርጊቶች",
+      filterByEntity: "በአካል አጣራ",
+      allEntities: "ሁሉም አካላት",
+      logEntriesLabel: "የመዝገብ ግቤቶች",
+      clearBtn: "አጽዳ",
+      noAuditMatch: "ከማጣሪያዎ ጋር የሚዛመድ የኦዲት መዝገብ የለም።",
+      actorLabel: "ፈጻሚ:",
+      systemLabel: "ሲስተም",
+      alertsEyebrow: "የአስተዳዳሪ ማንቂያዎች",
+      alertsHeading: "የአስተዳዳሪ ማሳወቂያዎች።",
+      alertsSubtitle:
+        "በመድረኩ ላይ የተቀሰቀሱ አዳዲስ የደንበኛ ጥያቄዎች እና የቀጠሮ ለውጦች እዚህ ይታያሉ።",
+      allAlerts: "ሁሉም ማንቂያዎች",
+      noUnreadAlerts: "ያልተነበበ የአስተዳዳሪ ማንቂያ የለም።",
+      noAlertsYet: "እስካሁን ምንም የአስተዳዳሪ ማንቂያ የለም።",
+      backToDashboard: "ወደ ዳሽቦርድ ተመለስ",
+      clientsEyebrow: "የደንበኞች ማውጫ",
+      clientsHeading: "የተመዘገቡ ደንበኞች።",
+      clientsSubtitle:
+        "በMengistu መድረክ ላይ የደንበኞችን የመገናኛ ዝርዝሮች፣ የመለያ ሁኔታ እና የተቀላቀሉበትን ቀን ይመልከቱ።",
+      clientsSearchLabel: "ደንበኞችን ይፈልጉ",
+      clientsSearchPlaceholder: "በስም፣ ኢሜይል ወይም ስልክ ይፈልጉ...",
+      clientsStatusLabel: "ሁኔታ",
+      clientsAllStatuses: "ሁሉም ሁኔታዎች",
+      clientsStatusActive: "ንቁ",
+      clientsStatusInactive: "ያልነቃ",
+      clientsTotalLabel: "ደንበኞች",
+      clientsColName: "ስም",
+      clientsColEmail: "ኢሜይል",
+      clientsColPhone: "ስልክ",
+      clientsColStatus: "ሁኔታ",
+      clientsColJoined: "የተቀላቀሉበት ቀን",
+      clientsEmptyTitle: "እስካሁን ምንም ደንበኞች የሉም",
+      clientsEmptyBody:
+        "የተመዘገቡ ደንበኞች እና የጉብኝት ወይም የግዢ ጥያቄ የላኩ ደንበኞች እዚህ ይታያሉ።",
+      clientsNoMatchTitle: "ከፍለጋዎ ጋር የሚዛመድ ደንበኛ የለም።",
+      clientDetailsHeading: "የደንበኛ ዝርዝሮች",
+      backToClients: "ወደ ደንበኞች ተመለስ",
+      accountDetailsHeading: "የመለያ ዝርዝሮች",
+      historyHeading: "ታሪክ",
+      savedListingsHeading: "የተቀመጡ ዝርዝሮች",
+      requestsHeadingShort: "ጥያቄዎች",
+      meetingsHeadingShort: "ቀጠሮዎች",
+      notificationsHeadingShort: "ማሳወቂያዎች",
+      clientRoleLabel: "ሚና",
+      clientRoleValue: "ደንበኛ",
+      clientNotFoundTitle: "ደንበኛ አልተገኘም",
+      clientNotFoundBody: "የተጠየቀው የደንበኛ መዝገብ በማውጫው ውስጥ አልተገኘም።",
+      noSavedListingsForClient: "ለዚህ ደንበኛ የተቀመጡ ዝርዝሮች የሉም።",
+      noRequestsForClient: "ይህ ደንበኛ እስካሁን ምንም ጥያቄ አልላከም።",
+      noMeetingsForClient: "ለዚህ ደንበኛ የተያዘ ቀጠሮ የለም።",
+      noNotificationsForClient: "ለዚህ ደንበኛ ምንም ማሳወቂያ የለም።",
+      unreadBadge: "ያልተነበበ",
+      readBadge: "ተነቧል",
+      viewClientDetailsLabel: "የደንበኛ ዝርዝር ይመልከቱ",
+      lastBusinessEyebrow: "የመጨረሻ ንግድ",
+      lastBusinessHeading: "ከዚህ ደንበኛ ጋር የነበረ የመጨረሻ ንግድ",
+      noBusinessYetTitle: "እስካሁን ምንም ንግድ የለም",
+      noBusinessYetBody:
+        "ለዚህ ደንበኛ እስካሁን ምንም ጥያቄ፣ ቀጠሮ ወይም የተቀመጠ ዝርዝር አልተመዘገበም።",
+      lastBusinessDateLabel: "ቀን",
+      lastBusinessPlaceLabel: "ቦታ",
+      lastBusinessTypeLabel: "ዓይነት",
+      lastBusinessListingLabel: "ዝርዝር",
+      lastBusinessStatusLabel: "ሁኔታ",
+      lastBusinessAmountLabel: "መጠን",
+      lastBusinessDetailsLabel: "ዝርዝር",
+      lastBusinessViewDetails: "ዝርዝር ይመልከቱ",
+      lastBusinessHideDetails: "ዝርዝር ደብቅ",
+      lastBusinessOpenListing: "ዝርዝር ክፈት",
+      lastBusinessDealDeadline: "የስምምነት የመጨረሻ ቀን",
+      lastBusinessAdminNote: "የአስተዳዳሪ ማስታወሻ",
+      lastBusinessPreferredTime: "የተመረጠ ጊዜ",
+      lastBusinessScheduledFor: "የተያዘበት ጊዜ",
+      lastBusinessSavedStatus: "ተቀምጧል",
+      lastBusinessTypes: {
+        propertySale: "የንብረት ሽያጭ",
+        propertyRent: "የንብረት ኪራይ",
+        vehicleSale: "የተሽከርካሪ ሽያጭ",
+        vehicleRent: "የተሽከርካሪ ኪራይ",
+        meeting: "ቀጠሮ / ምርመራ",
+        request: "የደንበኛ ጥያቄ",
+        savedListing: "የተቀመጠ ዝርዝር",
+      },
+    },
+    pwa: {
+      installApp: "አፕሊኬሽኑን ጫን",
+      iosModalTitle: "Mengistu በiPhone / iPad ላይ ይጫኑ",
+      iosModalSubtitle:
+        "Mengistu Dealer በፍጥነት እና በሙሉ ስክሪን ለመክፈት ወደ መነሻ ስክሪንዎ ያክሉ:",
+      iosStep1: "ይህን ድረ-ገጽ በSafari ይክፈቱ።",
+      iosStep2: "በSafari መሳሪያ አሞሌ ላይ ያለውን የShare (አጋራ) አዝራር ይንኩ።",
+      iosStep3: 'ወደ ታች ይውረዱና "Add to Home Screen" የሚለውን ይንኩ።',
+      androidModalTitle: "Mengistu በAndroid ላይ ይጫኑ",
+      androidModalSubtitle:
+        "Mengistu Dealer ወደ መነሻ ስክሪንዎ ለማከል የብራውዘር ምናሌውን ይጠቀሙ:",
+      androidStep1: "ይህን ድረ-ገጽ በAndroid ስልክዎ ላይ በChrome ይክፈቱ።",
+      androidStep2: "ከላይ በቀኝ በኩል ያለውን የብራውዘር ምናሌ (ሶስት ነጥቦች ⋮) ይንኩ።",
+      androidStep3:
+        '"Install app" ወይም "Add to Home screen" የሚለውን ይንኩና ያረጋግጡ።',
+      desktopModalTitle: "Mengistu Dealer ጫን",
+      desktopModalSubtitle:
+        "Mengistu Dealer እንደ ራሱን የቻለ አፕሊኬሽን ከብራውዘርዎ ይጫኑ:",
+      desktopStep1:
+        "በChrome ወይም Edge ላይ ከላይ በቀኝ ያለውን የብራውዘር ምናሌ (ሶስት ነጥቦች ⋮) ይክፈቱ።",
+      desktopStep2:
+        '"Install Mengistu Dealer"፣ "Apps > Install" ወይም "Add to Home screen" የሚለውን ይምረጡ።',
+      desktopStep3: "Mengistu Dealer በራሱ መስኮት ለመክፈት Install የሚለውን ይጫኑ።",
+      close: "ዝጋ",
+    },
+    adminReply: {
+      replyButton: "ለደንበኛው መልስ ስጥ",
+      modalEyebrow: "የተመራ የደንበኛ መልስ",
+      modalTitlePrefix: "መልስ ለ",
+      stepLabel: "ደረጃ",
+      step1Short: "ውሳኔ",
+      step2Short: "ምክንያት",
+      step3Short: "ቋንቋ",
+      step4Short: "መልእክት",
+      step5Short: "ቅድመ-እይታ",
+      step1Question: "ለዚህ ደንበኛ ውሳኔዎ ምንድነው?",
+      approveChoice: "አጽድቅ",
+      approveChoiceHint: "መገኘቱን ያረጋግጡ ወይም ከደንበኛው ጋር ይቀጥሉ።",
+      rejectChoice: "አትቀበል",
+      rejectChoiceHint: "ውድቅ ያድርጉ ወይም ሌላ ቀን/አማራጭ ይጠይቁ።",
+      step2Question: "ምክንያት ይምረጡ (በአንድ መንካት — መጻፍ አያስፈልግም):",
+      optionalNoteLabel: "አማራጭ አጭር ማስታወሻ",
+      optionalNotePlaceholder: "ከፈለጉ አጭር ማስታወሻ ያክሉ (አማራጭ)...",
+      step3Question: "ኢሜይሉ በየትኛው ቋንቋ ይላክ?",
+      step3Hint: "ኢሜይሉም ሆነ የደንበኛው የአፕሊኬሽን ማሳወቂያ ይህን ቋንቋ ይጠቀማሉ።",
+      step4Question: "መልእክቱ እንዴት ይዘጋጅ?",
+      autoMessageTitle: "ራስ-ሰር መልእክቱን ተጠቀም",
+      autoMessageDesc: "የሚመከር — ከምርጫዎችዎ በተመረጠው ቋንቋ በራስ-ሰር ይዘጋጃል።",
+      customMessageTitle: "የራሴን መልእክት እጽፋለሁ",
+      customMessageDesc: "በራስዎ ቃላት መልስ ይጻፉ። የደንበኛው ስም፣ ዝርዝር እና ውሳኔ በራስ-ሰር ይካተታሉ።",
+      customMessageLabel: "መልእክትዎ",
+      customMessagePlaceholder: "ለደንበኛው የሚላከውን መልእክት እዚህ ይጻፉ...",
+      customMessageHint: "የደንበኛው ስም ሰላምታ፣ የዝርዝሩ ስም እና የውሳኔው መስመር በጽሁፍዎ ዙሪያ በራስ-ሰር ይጨመራሉ።",
+      customMessageRequired: "እባክዎ አጭር መልእክት ይጻፉ ወይም ራስ-ሰር መልእክቱን ይምረጡ።",
+      step5Heading: "ከመላክዎ በፊት ቅድመ-እይታ",
+      previewToLabel: "ለ",
+      previewNoEmail: "የተመዘገበ ኢሜይል የለም (ማሳወቂያ ብቻ)",
+      previewLanguageLabel: "የኢሜይል ቋንቋ",
+      previewSubjectLabel: "ርዕስ",
+      previewBodyLabel: "መልእክት",
+      backBtn: "ተመለስ",
+      nextBtn: "ቀጣይ",
+      sendBtn: "ላክ",
+      sendingBtn: "በመላክ ላይ...",
+      doneBtn: "ተጠናቋል",
+      cancelBtn: "ሰርዝ",
+      sentLiveTitle: "ኢሜይሉ ለደንበኛው ተልኳል",
+      sentLiveBody: "የመልስ ኢሜይሉ ወደ ተመዘገበው የደንበኛው ኢሜይል አድራሻ ደርሷል።",
+      previewModeTitle: "የኢሜይል ቅድመ-እይታ — ገና በቀጥታ አልተላከም፣ የኢሜይል ቁልፍ አልተዋቀረም",
+      previewModeBody: "የሙከራ መላክ ተጠናቅቆ እንደ ቅድመ-እይታ ተመዝግቧል። በቀጥታ ለመላክ በሰርቨር ላይ RESEND_API_KEY ያክሉ።",
+      notifCreatedNote: "ለደንበኛው በተመሳሳይ ቋንቋ የአፕሊኬሽን ማሳወቂያ ተፈጥሯል።",
+      statusUpdatedNote: "ሁኔታው ከውሳኔዎ ጋር እንዲዛመድ ተዘምኗል።",
+      repliedBadge: "መልስ ተልኳል",
+      previewRecordedBadge: "የኢሜይል ቅድመ-እይታ ተቀምጧል",
+    },
+    adminWorkday: {
+      pageEyebrow: "የስራ ቀን",
+      pageTitle: "የዛሬ ስራ — Mengistu.",
+      todayWorkTitle: "የዛሬ ስራ",
+      todayWorkSubtitle: "ቀጠሮዎች፣ ጉብኝቶች፣ ፍተሻዎች እና የመጨረሻ ቀኖች በቀን መቁጠሪያዎ ላይ።",
+      rangeToday: "ዛሬ",
+      rangeWeek: "በዚህ ሳምንት",
+      rangeMonth: "በዚህ ወር",
+      emptyToday: "ለዛሬ የተያዘ ስራ የለም።",
+      emptyWeek: "ለዚህ ሳምንት የተያዘ ስራ የለም።",
+      emptyMonth: "ለዚህ ወር የተያዘ ስራ የለም።",
+      jobTypeMeeting: "ቀጠሮ",
+      jobTypeViewing: "ጉብኝት",
+      jobTypeInspection: "ፍተሻ",
+      jobTypeDeadline: "የመጨረሻ ቀን",
+      allDayLabel: "ቀነ ገደብ",
+      openSchedule: "ቀጠሮዎችን ክፈት",
+      wantedTitle: "ስንት ሰዎች ፈለጉኝ",
+      wantedSubtitle: "አዳዲስ የደንበኛ ጥያቄዎች ቀድመው ይታያሉ — አስቸኳይ ጉዳዮች በቀይ ተለይተዋል።",
+      peopleWaitingSingle: "ሰው መልስዎን እየጠበቀ ነው",
+      peopleWaitingPlural: "ሰዎች መልስዎን እየጠበቁ ነው",
+      noNewRequests: "በአሁኑ ጊዜ አዲስ የደንበኛ ጥያቄ የለም።",
+      badgeNew: "አዲስ",
+      badgeUrgent: "አስቸኳይ",
+      urgentWaitingOverDay: "ከ1 ቀን በላይ ጠብቋል",
+      urgentMeetingToday: "የዛሬ ቀጠሮ",
+      urgentDeadlineSoon: "ቀነ ገደብ ቀርቧል",
+      openRequests: "ጥያቄዎችን ክፈት",
+      notesTitle: "ማስታወሻዎች",
+      notesSubtitle: "ለዛሬ ለራስዎ የሚጽፏቸው አጫጭር ማስታወሻዎች።",
+      notePlaceholder: "ለዛሬ ለራስዎ አጭር ማስታወሻ ይጻፉ...",
+      saveNoteBtn: "ማስታወሻ አስቀምጥ",
+      savingNoteBtn: "በማስቀመጥ ላይ...",
+      deleteNoteBtn: "ሰርዝ",
+      noNotesYet: "ገና ማስታወሻ የለም። ከላይ አጭር ማስታወሻ ይጻፉ።",
+      noteSavedLocalHint: "በDemo Preview ውስጥ ተቀምጧል።",
+      noteSavedDbHint: "በመለያዎ ውስጥ በደህንነት ተቀምጧል።",
+      noteErrorSave: "ማስታወሻውን ማስቀመጥ አልተቻለም።",
+      noteErrorDelete: "ማስታወሻውን መሰረዝ አልተቻለም።",
+      placeLabel: "ቦታ",
+      listingLabel: "ዝርዝር",
+    },
+    adminStats: {
+      pageEyebrow: "ትንታኔ",
+      pageTitle: "የስራ ስታቲስቲክስ.",
+      pageSubtitle: "የዝርዝሮች፣ ንቁ ደንበኞች፣ የሳምንቱ ጥያቄዎች እና ቀጠሮዎች አጠቃላይ እይታ።",
+      demoNote: "በAdmin Demo Preview ሁነታ የናሙና መረጃ እየታየ ነው።",
+      kpiTotalListings: "ጠቅላላ ዝርዝሮች",
+      kpiPublishedSuffix: "የታተሙ",
+      kpiActiveClients: "ንቁ ደንበኞች",
+      kpiTotalClientsSuffix: "ጠቅላላ ደንበኞች",
+      kpiRequestsWeek: "የዚህ ሳምንት አዳዲስ ጥያቄዎች",
+      kpiPendingSuffix: "በመጠባበቅ ላይ",
+      kpiMeetingsWeek: "የዚህ ሳምንት ቀጠሮዎች",
+      kpiScheduledSuffix: "የተያዙ",
+      chartRequestsTitle: "የጥያቄዎች ሁኔታ ክፍፍል",
+      chartRequestsSubtitle: "የጸደቁ፣ በመጠባበቅ ላይ ያሉ፣ የተጠናቀቁ እና ያልጸደቁ ጥያቄዎች።",
+      chartListingsTitle: "የዝርዝሮች ክፍፍል",
+      chartListingsSubtitle: "በምድብ እና በህትመት ሁኔታ የተከፋፈሉ ዝርዝሮች።",
+      chartTrendTitle: "የሳምንታዊ እንቅስቃሴ አዝማሚያ",
+      chartTrendSubtitle: "ባለፉት 4 ሳምንታት የነበሩ ጥያቄዎች እና ቀጠሮዎች።",
+      seriesRequests: "ጥያቄዎች",
+      seriesMeetings: "ቀጠሮዎች",
+      categoryRealEstate: "ሪል እስቴት",
+      categoryVehicles: "ተሽከርካሪዎች",
+      statusApproved: "ጸድቋል",
+      statusPending: "በመጠባበቅ ላይ",
+      statusCompleted: "ተጠናቋል",
+      statusDeclined: "አልጸደቀም",
+      statusPublished: "የታተመ",
+      statusDraft: "ረቂቅ",
+      statusReserved: "የተያዘ",
+      statusClosed: "የተሸጠ / የተከራየ",
+      totalLabel: "ጠቅላላ",
+      noDataYet: "ገና የተመዘገበ መረጃ የለም።",
+      backToWorkday: "ወደ ዋናው ገጽ ተመለስ",
+    },
+  },
+};
+
+export function useExtraTranslations() {
+  const [language, setLanguage] = useLanguage();
+  return {
+    language,
+    setLanguage,
+    extra: extraTranslations[language],
+  };
+}

@@ -8,6 +8,12 @@ import healthRoutes from "./routes/health.routes";
 import databaseRoutes from "./routes/database.routes";
 import authRoutes from "./routes/auth.routes";
 import listingRoutes from "./routes/listing.routes";
+import savedRoutes from "./routes/saved.routes";
+import requestRoutes from "./routes/request.routes";
+import meetingRoutes from "./routes/meeting.routes";
+import notificationRoutes from "./routes/notification.routes";
+import settingsRoutes from "./routes/settings.routes";
+import auditRoutes from "./routes/audit.routes";
 
 import {
   errorMiddleware,
@@ -17,6 +23,10 @@ import {
 import { globalRateLimiter } from "./middleware/rateLimitMiddleware";
 
 export const app = express();
+
+if (env.nodeEnv === "production") {
+  app.set("trust proxy", 1);
+}
 
 app.use(
   helmet({
@@ -28,7 +38,18 @@ app.use(
 
 app.use(
   cors({
-    origin: env.frontendUrl,
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = origin.trim().replace(/\/+$/, "");
+      if (env.allowedOrigins.includes(normalized)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
   }),
 );
@@ -51,6 +72,12 @@ app.use("/api/database", databaseRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/listings", listingRoutes);
 app.use("/api/listings", mediaRoutes);
+app.use("/api/saved", savedRoutes);
+app.use("/api/requests", requestRoutes);
+app.use("/api/meetings", meetingRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/admin", auditRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

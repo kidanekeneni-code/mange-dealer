@@ -1,585 +1,513 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import ClientAuthGuard, {
+  useClientAuth,
+} from "../../components/ClientAuthGuard";
 import ClientNavbar from "../../components/ClientNavbar";
-import { listings, type Listing } from "../../data/listings";
+import {
+  DEMO_MEETINGS_STORAGE_KEY,
+  DEMO_NOTIFICATIONS_STORAGE_KEY,
+  DEMO_REQUESTS_STORAGE_KEY,
+  initialDemoMeetings,
+  initialDemoNotifications,
+  initialDemoRequests,
+  loadDemoItems,
+} from "../../data/clientDemo";
+import {
+  ApiClientError,
+  getMeetings,
+  getNotifications,
+  getRequests,
+  getSavedListings,
+  type ApiClientRequest,
+  type ApiMeeting,
+  type ApiNotification,
+} from "../../lib/api";
+import { useTranslations } from "../../lib/i18n";
+import { useExtraTranslations } from "../../lib/i18nExtra";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
   darkRed: "#6C0102",
-  deepRed: "#440101",
-  darkNavy: "#222831",
-  grayBlue: "#55606E",
 };
 
-const savedListingsStorageKey = "mengistuSavedListings";
+type OverviewData = {
+  savedCount: number;
+  requestsCount: number;
+  meetingsCount: number;
+  unreadNotifications: number;
+  recentRequests: ApiClientRequest[];
+  upcomingMeetings: ApiMeeting[];
+  recentNotifications: ApiNotification[];
+};
 
-const dashboardCards = [
-  {
-    title: "New Request",
-    text: "Tell Mengistu what you are looking for.",
-    icon: "📩",
-    href: "/dashboard/requests",
-  },
-  {
-    title: "Book Meeting",
-    text: "Request a meeting or viewing appointment.",
-    icon: "📅",
-    href: "/dashboard/requests",
-  },
-  {
-    title: "Saved Listings",
-    text: "See listings you saved for later.",
-    icon: "⭐",
-    href: "/dashboard/saved",
-  },
-  {
-    title: "Profile",
-    text: "Manage your contact information.",
-    icon: "👤",
-    href: "/dashboard/profile",
-  },
-];
+type OverviewState = {
+  key: string;
+  data: OverviewData | null;
+  error: string | null;
+};
 
-function formatMoney(value: number) {
-  return `$${value.toLocaleString()}`;
-}
-
-function getPercent(value: number, total: number) {
-  if (total === 0) {
-    return 0;
+function readDemoOverview(): OverviewData {
+  let savedCount = 0;
+  try {
+    const raw = window.localStorage.getItem("mengistuSavedListings") ?? "[]";
+    const parsed = JSON.parse(raw);
+    savedCount = Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    savedCount = 0;
   }
 
-  return Math.round((value / total) * 100);
+  const requests = loadDemoItems(DEMO_REQUESTS_STORAGE_KEY, initialDemoRequests);
+  const meetings = loadDemoItems(DEMO_MEETINGS_STORAGE_KEY, initialDemoMeetings);
+  const notifications = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  );
+
+  return {
+    savedCount,
+    requestsCount: requests.length,
+    meetingsCount: meetings.length,
+    unreadNotifications: notifications.filter((n) => !n.is_read).length,
+    recentRequests: requests.slice(0, 3),
+    upcomingMeetings: meetings
+      .filter((m) => m.status === "scheduled")
+      .slice(0, 3),
+    recentNotifications: notifications.slice(0, 3),
+  };
 }
 
-export default function DashboardPage() {
-  const [savedListingIds, setSavedListingIds] = useState<string[]>([]);
+function statusTone(status: string): string {
+  switch (status) {
+    case "approved":
+    case "completed":
+      return "border-emerald-400/30 bg-emerald-500/15 text-emerald-200";
+    case "scheduled":
+    case "pending":
+      return "border-amber-400/30 bg-amber-500/15 text-amber-200";
+    case "declined":
+    case "cancelled":
+      return "border-red-400/30 bg-red-500/15 text-red-200";
+    default:
+      return "border-white/15 bg-white/10 text-gray-200";
+  }
+}
+
+function DashboardOverviewContent() {
+  const { user, isDemoMode } = useClientAuth();
+  const { t } = useTranslations();
+  const { extra } = useExtraTranslations();
+  const copy = extra.client;
+  const [reloadTick, setReloadTick] = useState(0);
+  const requestKey = `${isDemoMode ? "demo" : user.id}:${reloadTick}`;
+
+  const [state, setState] = useState<OverviewState>({
+    key: "",
+    data: null,
+    error: null,
+  });
 
   useEffect(() => {
-    const savedValue = localStorage.getItem(savedListingsStorageKey);
+    const controller = new AbortController();
 
-    if (!savedValue) {
-      setSavedListingIds([]);
-      return;
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        setState({
+          key: requestKey,
+          data: readDemoOverview(),
+          error: null,
+        });
+      });
+      return () => controller.abort();
     }
 
-    try {
-      const parsedValue = JSON.parse(savedValue);
-
-      if (Array.isArray(parsedValue)) {
-        setSavedListingIds(parsedValue);
-      } else {
-        setSavedListingIds([]);
-      }
-    } catch {
-      setSavedListingIds([]);
-    }
-  }, []);
-
-  const summaryData = useMemo(() => {
-    const totalListings = listings.length;
-    const savedListings = listings.filter((listing) =>
-      savedListingIds.includes(listing.id)
-    );
-
-    const availableListings = listings.filter(
-      (listing) => listing.status === "Available"
-    );
-
-    const rentListings = listings.filter((listing) => listing.type === "Rent");
-    const saleListings = listings.filter((listing) => listing.type === "Sale");
-
-    const totalPrice = listings.reduce((sum, listing) => sum + listing.price, 0);
-    const averagePrice =
-      totalListings > 0 ? Math.round(totalPrice / totalListings) : 0;
-
-    const categoryCounts = listings.reduce<Record<string, number>>(
-      (accumulator, listing) => {
-        accumulator[listing.category] =
-          (accumulator[listing.category] || 0) + 1;
-
-        return accumulator;
-      },
-      {}
-    );
-
-    const categoryChart = Object.entries(categoryCounts).map(
-      ([category, count]) => ({
-        category,
-        count,
-        percent: getPercent(count, totalListings),
+    Promise.all([
+      getSavedListings(controller.signal),
+      getRequests({ page: 1, limit: 5, signal: controller.signal }),
+      getMeetings({ page: 1, limit: 5, signal: controller.signal }),
+      getNotifications({ page: 1, limit: 5, signal: controller.signal }),
+    ])
+      .then(([savedRes, requestsRes, meetingsRes, notificationsRes]) => {
+        if (controller.signal.aborted) return;
+        setState({
+          key: requestKey,
+          data: {
+            savedCount: savedRes.data.length,
+            requestsCount:
+              requestsRes.pagination?.totalRequests ?? requestsRes.data.length,
+            meetingsCount:
+              meetingsRes.pagination?.totalMeetings ?? meetingsRes.data.length,
+            unreadNotifications: notificationsRes.unreadCount ?? 0,
+            recentRequests: requestsRes.data.slice(0, 3),
+            upcomingMeetings: meetingsRes.data
+              .filter((m) => m.status === "scheduled")
+              .slice(0, 3),
+            recentNotifications: notificationsRes.data.slice(0, 3),
+          },
+          error: null,
+        });
       })
-    );
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          err instanceof ApiClientError
+            ? err.status === 503
+              ? "Database is temporarily unavailable (503). Live dashboard summaries could not be loaded."
+              : err.message
+            : "Could not load your dashboard summary. Please check your connection and try again.";
+        setState({
+          key: requestKey,
+          data: null,
+          error: message,
+        });
+      });
 
-    const statusCounts = listings.reduce<Record<string, number>>(
-      (accumulator, listing) => {
-        accumulator[listing.status] = (accumulator[listing.status] || 0) + 1;
+    return () => controller.abort();
+  }, [isDemoMode, requestKey]);
 
-        return accumulator;
-      },
-      {}
-    );
+  const loading = state.key !== requestKey;
+  const overview = state.data;
+  const error = state.error;
 
-    const statusChart = Object.entries(statusCounts).map(([status, count]) => ({
-      status,
-      count,
-      percent: getPercent(count, totalListings),
-    }));
-
-    return {
-      totalListings,
-      savedListings,
-      savedCount: savedListings.length,
-      availableCount: availableListings.length,
-      rentCount: rentListings.length,
-      saleCount: saleListings.length,
-      averagePrice,
-      categoryChart,
-      statusChart,
-    };
-  }, [savedListingIds]);
-
-  const highestPercent = Math.max(
-    ...summaryData.categoryChart.map((item) => item.count),
-    1
-  );
-
-  const rentPercent = getPercent(
-    summaryData.rentCount,
-    summaryData.totalListings
-  );
-
-  const salePercent = getPercent(
-    summaryData.saleCount,
-    summaryData.totalListings
-  );
+  const kpiCards = [
+    {
+      label: copy.kpiSaved,
+      value: overview?.savedCount ?? 0,
+      hint: copy.kpiSavedHint,
+      href: "/dashboard/saved",
+      cta: copy.kpiSavedCta,
+    },
+    {
+      label: copy.kpiRequests,
+      value: overview?.requestsCount ?? 0,
+      hint: copy.kpiRequestsHint,
+      href: "/dashboard/requests",
+      cta: copy.kpiRequestsCta,
+    },
+    {
+      label: copy.kpiMeetings,
+      value: overview?.meetingsCount ?? 0,
+      hint: copy.kpiMeetingsHint,
+      href: "/dashboard/meetings",
+      cta: copy.kpiMeetingsCta,
+    },
+    {
+      label: copy.kpiUnread,
+      value: overview?.unreadNotifications ?? 0,
+      hint: copy.kpiUnreadHint,
+      href: "/dashboard/notifications",
+      cta: copy.kpiUnreadCta,
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
-      <ClientNavbar />
+      <ClientNavbar unreadCount={overview?.unreadNotifications} />
 
-      <section className="relative overflow-hidden px-5 py-12 sm:px-8 md:px-10 md:py-20">
+      <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
-          className="absolute inset-0 motion-bg"
+          className="absolute inset-0"
           style={{
             background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.22), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.18), transparent 28%),
-              radial-gradient(circle at 72% 82%, rgba(85,96,110,0.16), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 54%, #440101 100%)
+              radial-gradient(circle at 14% 18%, rgba(226,34,39,0.2), transparent 32%),
+              radial-gradient(circle at 88% 12%, rgba(199,8,12,0.16), transparent 28%),
+              linear-gradient(135deg, #08080a 0%, #171b22 58%, #350203 100%)
             `,
           }}
         />
 
         <div className="relative z-10 mx-auto max-w-7xl">
-          <div className="animate-page-in">
-            <p
-              className="text-sm font-black uppercase tracking-[0.35em]"
-              style={{ color: colors.brightRed }}
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p
+                className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
+                style={{ color: colors.brightRed }}
+              >
+                {copy.overviewEyebrow}
+              </p>
+              <h1 className="font-heading mt-3 text-3xl font-black leading-tight sm:text-5xl">
+                {copy.welcomeBackPrefix} {user.full_name}.
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-300 sm:text-base">
+                {copy.overviewSubtitle}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/explore"
+                className="rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+              >
+                {copy.exploreListings}
+              </Link>
+              <Link
+                href="/dashboard/requests"
+                className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_0_26px_rgba(226,34,39,0.3)] transition hover:brightness-110"
+                style={{
+                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+                }}
+              >
+                {copy.newRequest}
+              </Link>
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              Client Dashboard
-            </p>
-
-            <h1 className="font-heading mt-5 max-w-5xl text-5xl font-black leading-tight sm:text-6xl md:text-8xl">
-              Your real-time summary space.
-            </h1>
-
-            <p className="mt-7 max-w-3xl text-lg leading-8 text-gray-300 md:text-xl md:leading-9">
-              This dashboard gives clients a visual summary of listings, saved
-              items, availability, and activity. Later, these numbers will come
-              directly from Supabase.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-            <div className="motion-card motion-card-delay-1 motion-hover-lift rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_20px_70px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                }}
-              >
-                🏘️
+              <div>
+                <p className="text-sm font-black text-red-200">
+                  {copy.loadErrorTitle}
+                </p>
+                <p className="mt-1 text-sm text-red-100/90">{error}</p>
               </div>
-
-              <p className="mt-6 text-sm font-black uppercase tracking-[0.25em] text-red-200">
-                Total Listings
-              </p>
-
-              <h2 className="mt-3 text-5xl font-black">
-                {summaryData.totalListings}
-              </h2>
-
-              <p className="mt-3 text-sm leading-6 text-gray-300">
-                Houses, cars, land, halls, guest houses, and more.
-              </p>
-            </div>
-
-            <div className="motion-card motion-card-delay-2 motion-hover-lift rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_20px_70px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                }}
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-red-500/35"
               >
-                ⭐
-              </div>
-
-              <p className="mt-6 text-sm font-black uppercase tracking-[0.25em] text-red-200">
-                Saved
-              </p>
-
-              <h2 className="mt-3 text-5xl font-black">
-                {summaryData.savedCount}
-              </h2>
-
-              <p className="mt-3 text-sm leading-6 text-gray-300">
-                Listings you saved from Explore or Details.
-              </p>
+                {t.common.retry}
+              </button>
             </div>
+          )}
 
-            <div className="motion-card motion-card-delay-3 motion-hover-lift rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_20px_70px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                }}
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {kpiCards.map((card) => (
+              <Link
+                key={card.label}
+                href={card.href}
+                className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl transition hover:-translate-y-1 hover:border-red-400/40 hover:bg-white/[0.08]"
               >
-                ✅
-              </div>
-
-              <p className="mt-6 text-sm font-black uppercase tracking-[0.25em] text-red-200">
-                Available
-              </p>
-
-              <h2 className="mt-3 text-5xl font-black">
-                {summaryData.availableCount}
-              </h2>
-
-              <p className="mt-3 text-sm leading-6 text-gray-300">
-                Listings currently marked as available.
-              </p>
-            </div>
-
-            <div className="motion-card motion-card-delay-4 motion-hover-lift rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_20px_70px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                }}
-              >
-                💵
-              </div>
-
-              <p className="mt-6 text-sm font-black uppercase tracking-[0.25em] text-red-200">
-                Average Price
-              </p>
-
-              <h2 className="mt-3 text-5xl font-black">
-                {formatMoney(summaryData.averagePrice)}
-              </h2>
-
-              <p className="mt-3 text-sm leading-6 text-gray-300">
-                Based on the current sample listing data.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-8 grid gap-8 xl:grid-cols-[1.1fr_0.9fr]">
-            <section className="motion-card motion-card-delay-1 rounded-[3rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-              <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
                 <div>
-                  <p
-                    className="text-sm font-black uppercase tracking-[0.35em]"
-                    style={{ color: colors.brightRed }}
-                  >
-                    Category Chart
+                  <p className="text-xs font-black uppercase tracking-[0.22em] text-red-200">
+                    {card.label}
                   </p>
-
-                  <h2 className="font-heading mt-4 text-3xl font-black sm:text-4xl">
-                    Listings by category.
-                  </h2>
+                  {loading ? (
+                    <div className="mt-4 h-11 w-20 animate-pulse rounded-lg bg-white/10" />
+                  ) : (
+                    <p className="mt-3 text-4xl font-black text-white tabular-nums sm:text-5xl">
+                      {card.value}
+                    </p>
+                  )}
+                  <p className="mt-3 text-xs leading-5 text-gray-300">
+                    {card.hint}
+                  </p>
                 </div>
+                <p className="mt-5 text-xs font-black uppercase tracking-wider text-red-300 group-hover:text-white">
+                  {card.cta} →
+                </p>
+              </Link>
+            ))}
+          </div>
 
+          <div className="mt-8 grid gap-6 lg:grid-cols-3">
+            <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-heading text-xl font-black">
+                  {copy.recentRequests}
+                </h2>
                 <Link
-                  href="/explore"
-                  className="motion-button rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-black text-white transition hover:bg-white/20"
+                  href="/dashboard/requests"
+                  className="text-xs font-bold text-red-300 hover:text-white"
                 >
-                  Explore More
+                  {copy.viewAll} →
                 </Link>
               </div>
 
-              <div className="mt-8 space-y-5">
-                {summaryData.categoryChart.map((item) => {
-                  const barWidth = Math.max(
-                    12,
-                    Math.round((item.count / highestPercent) * 100)
-                  );
-
-                  return (
-                    <div key={item.category}>
-                      <div className="mb-2 flex items-center justify-between gap-4">
-                        <p className="font-bold text-gray-200">
-                          {item.category}
-                        </p>
-
-                        <p className="text-sm text-gray-400">
-                          {item.count} listing(s)
-                        </p>
-                      </div>
-
-                      <div className="h-4 overflow-hidden rounded-full border border-white/10 bg-black/30">
-                        <div
-                          className="h-full rounded-full shadow-[0_0_26px_rgba(226,34,39,0.45)] transition-all duration-700"
-                          style={{
-                            width: `${barWidth}%`,
-                            background: `linear-gradient(90deg, ${colors.brightRed}, ${colors.darkRed})`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="motion-card motion-card-delay-2 rounded-[3rem] border border-red-400/20 bg-red-500/10 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-              <p
-                className="text-sm font-black uppercase tracking-[0.35em]"
-                style={{ color: colors.brightRed }}
-              >
-                Rent vs Sale
-              </p>
-
-              <h2 className="font-heading mt-4 text-3xl font-black sm:text-4xl">
-                Deal type summary.
-              </h2>
-
-              <div className="mt-8 grid gap-6 md:grid-cols-[0.8fr_1fr] md:items-center xl:grid-cols-1">
-                <div className="flex justify-center">
-                  <div
-                    className="relative h-52 w-52 rounded-full border border-white/10 shadow-[0_0_60px_rgba(226,34,39,0.22)]"
-                    style={{
-                      background: `conic-gradient(${colors.brightRed} 0deg ${
-                        rentPercent * 3.6
-                      }deg, ${colors.grayBlue} ${rentPercent * 3.6}deg 360deg)`,
-                    }}
-                  >
-                    <div className="absolute inset-6 flex flex-col items-center justify-center rounded-full bg-[#08080a] text-center">
-                      <p className="text-sm font-black uppercase tracking-[0.2em] text-gray-400">
-                        Rent
-                      </p>
-
-                      <p className="mt-2 text-4xl font-black">
-                        {rentPercent}%
-                      </p>
-                    </div>
-                  </div>
+              {loading ? (
+                <div className="mt-5 space-y-3">
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
                 </div>
-
-                <div className="grid gap-4">
-                  <div className="rounded-2xl border border-white/10 bg-black/25 p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="font-black">Rent</p>
-                      <p className="text-gray-300">
-                        {summaryData.rentCount} listing(s)
-                      </p>
-                    </div>
-
-                    <div className="mt-3 h-3 overflow-hidden rounded-full bg-black/35">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${rentPercent}%`,
-                          background: colors.brightRed,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-white/10 bg-black/25 p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="font-black">Sale</p>
-                      <p className="text-gray-300">
-                        {summaryData.saleCount} listing(s)
-                      </p>
-                    </div>
-
-                    <div className="mt-3 h-3 overflow-hidden rounded-full bg-black/35">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${salePercent}%`,
-                          background: colors.grayBlue,
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="mt-8 grid gap-8 xl:grid-cols-[0.9fr_1.1fr]">
-            <section className="motion-card motion-card-delay-3 rounded-[3rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-              <p
-                className="text-sm font-black uppercase tracking-[0.35em]"
-                style={{ color: colors.brightRed }}
-              >
-                Status Summary
-              </p>
-
-              <h2 className="font-heading mt-4 text-3xl font-black sm:text-4xl">
-                Current listing status.
-              </h2>
-
-              <div className="mt-8 grid gap-4">
-                {summaryData.statusChart.map((item) => (
-                  <div
-                    key={item.status}
-                    className="rounded-2xl border border-white/10 bg-black/25 p-5"
-                  >
-                    <div className="flex items-center justify-between gap-4">
-                      <p className="font-black">{item.status}</p>
-                      <p className="text-sm text-gray-400">{item.percent}%</p>
-                    </div>
-
-                    <div className="mt-4 h-3 overflow-hidden rounded-full bg-black/35">
-                      <div
-                        className="h-full rounded-full shadow-[0_0_24px_rgba(226,34,39,0.35)]"
-                        style={{
-                          width: `${item.percent}%`,
-                          background: `linear-gradient(90deg, ${colors.brightRed}, ${colors.darkRed})`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="motion-card motion-card-delay-4 rounded-[3rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-              <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-                <div>
-                  <p
-                    className="text-sm font-black uppercase tracking-[0.35em]"
-                    style={{ color: colors.brightRed }}
-                  >
-                    Quick Actions
-                  </p>
-
-                  <h2 className="font-heading mt-4 text-3xl font-black sm:text-4xl">
-                    What do you want to do?
-                  </h2>
-                </div>
-              </div>
-
-              <div className="mt-8 grid gap-5 md:grid-cols-2">
-                {dashboardCards.map((card, index) => (
+              ) : !overview || overview.recentRequests.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-white/10 bg-black/25 p-5 text-sm text-gray-300">
+                  <p>{copy.noRequestsYet}</p>
                   <Link
-                    key={card.title}
-                    href={card.href}
-                    className={`group motion-hover-lift relative overflow-hidden rounded-[2rem] border border-white/10 bg-black/25 p-6 backdrop-blur-xl hover:bg-white/[0.08] ${
-                      index === 0
-                        ? "motion-card-delay-1"
-                        : index === 1
-                          ? "motion-card-delay-2"
-                          : index === 2
-                            ? "motion-card-delay-3"
-                            : "motion-card-delay-4"
-                    }`}
+                    href="/dashboard/requests"
+                    className="mt-3 inline-block font-bold text-red-300 hover:text-white"
                   >
-                    <div className="absolute right-[-60px] top-[-60px] h-40 w-40 rounded-full bg-red-500/10 blur-2xl transition duration-500 group-hover:scale-150" />
-
-                    <div className="relative">
-                      <div
-                        className="motion-icon flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
-                        style={{
-                          background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                        }}
-                      >
-                        {card.icon}
-                      </div>
-
-                      <h3 className="font-heading mt-5 text-2xl font-black">
-                        {card.title}
-                      </h3>
-
-                      <p className="mt-3 leading-7 text-gray-300">
-                        {card.text}
-                      </p>
-
-                      <p className="mt-5 text-sm font-bold text-white/80">
-                        Open <span className="motion-arrow">→</span>
-                      </p>
-                    </div>
+                    {copy.createFirstRequest} →
                   </Link>
-                ))}
+                </div>
+              ) : (
+                <ul className="mt-5 space-y-3">
+                  {overview.recentRequests.map((req) => {
+                    const listing = Array.isArray(req.listings)
+                      ? req.listings[0]
+                      : req.listings;
+                    return (
+                      <li
+                        key={req.id}
+                        className="rounded-xl border border-white/10 bg-black/25 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-bold text-white">
+                            {listing?.title ||
+                              copy.requestTypeOptions[req.request_type]?.label ||
+                              req.request_type}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${statusTone(req.status)}`}
+                          >
+                            {copy.requestStatuses[req.status] ?? req.status}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-xs text-gray-300">
+                          {req.message}
+                        </p>
+                        <p className="mt-2 text-[11px] text-gray-400">
+                          {copy.typeLabel}:{" "}
+                          {copy.requestTypeOptions[req.request_type]?.label ??
+                            req.request_type}
+                          {req.preferred_date
+                            ? ` • ${copy.preferredLabel}: ${req.preferred_date}`
+                            : ""}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-heading text-xl font-black">
+                  {copy.upcomingMeetings}
+                </h2>
+                <Link
+                  href="/dashboard/meetings"
+                  className="text-xs font-bold text-red-300 hover:text-white"
+                >
+                  {copy.viewAll} →
+                </Link>
               </div>
+
+              {loading ? (
+                <div className="mt-5 space-y-3">
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
+                </div>
+              ) : !overview || overview.upcomingMeetings.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-white/10 bg-black/25 p-5 text-sm text-gray-300">
+                  <p>{copy.noMeetingsRightNow}</p>
+                  <p className="mt-2 text-xs text-gray-400">
+                    {copy.noMeetingsHint}
+                  </p>
+                </div>
+              ) : (
+                <ul className="mt-5 space-y-3">
+                  {overview.upcomingMeetings.map((mtg) => {
+                    const listing = Array.isArray(mtg.listings)
+                      ? mtg.listings[0]
+                      : mtg.listings;
+                    const meetingStatusLabels: Record<string, string> = {
+                      scheduled: t.meetings.scheduled,
+                      completed: t.meetings.completed,
+                      cancelled: t.meetings.cancelled,
+                    };
+                    const meetingModeLabels: Record<string, string> = {
+                      in_person: t.meetings.modeInPerson,
+                      phone: t.meetings.modePhone,
+                      video: t.meetings.modeVideo,
+                    };
+                    return (
+                      <li
+                        key={mtg.id}
+                        className="rounded-xl border border-white/10 bg-black/25 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-bold text-white">
+                            {listing?.title || mtg.meeting_type}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${statusTone(mtg.status)}`}
+                          >
+                            {meetingStatusLabels[mtg.status] ?? mtg.status}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs font-semibold text-red-200 tabular-nums">
+                          {mtg.scheduled_date} {copy.atTime}{" "}
+                          {mtg.scheduled_time}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-300">
+                          {mtg.location} •{" "}
+                          {meetingModeLabels[mtg.mode] ??
+                            mtg.mode.replace("_", " ")}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-heading text-xl font-black">
+                  {copy.latestNotifications}
+                </h2>
+                <Link
+                  href="/dashboard/notifications"
+                  className="text-xs font-bold text-red-300 hover:text-white"
+                >
+                  {copy.openInbox} →
+                </Link>
+              </div>
+
+              {loading ? (
+                <div className="mt-5 space-y-3">
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
+                  <div className="h-16 animate-pulse rounded-xl bg-white/10" />
+                </div>
+              ) : !overview || overview.recentNotifications.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-white/10 bg-black/25 p-5 text-sm text-gray-300">
+                  <p>{copy.allCaughtUp}</p>
+                </div>
+              ) : (
+                <ul className="mt-5 space-y-3">
+                  {overview.recentNotifications.map((item) => (
+                    <li
+                      key={item.id}
+                      className={`rounded-xl border p-4 ${
+                        item.is_read
+                          ? "border-white/10 bg-black/20"
+                          : "border-red-400/35 bg-red-500/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-white">
+                          {item.title}
+                        </p>
+                        {!item.is_read && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[#E22227]" />
+                        )}
+                      </div>
+                      <p className="mt-1.5 line-clamp-2 text-xs text-gray-300">
+                        {item.message}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
-
-          <section className="motion-card motion-card-delay-5 mt-8 rounded-[3rem] border border-red-400/20 bg-red-500/10 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-            <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-              <div>
-                <p
-                  className="text-sm font-black uppercase tracking-[0.35em]"
-                  style={{ color: colors.brightRed }}
-                >
-                  Real-life summary preview
-                </p>
-
-                <h2 className="font-heading mt-4 text-4xl font-black md:text-5xl">
-                  Visual reports like a business dashboard.
-                </h2>
-
-                <p className="mt-5 leading-8 text-gray-300">
-                  This section is inspired by premium report/dashboard visuals.
-                  Right now it uses local listing data. Later, Mengistu and
-                  clients will see live database summaries.
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-[2rem] border border-white/10 bg-black/25 p-5">
-                  <p className="text-sm text-gray-400">Saved Ratio</p>
-
-                  <p className="mt-3 text-3xl font-black">
-                    {getPercent(
-                      summaryData.savedCount,
-                      summaryData.totalListings
-                    )}
-                    %
-                  </p>
-                </div>
-
-                <div className="rounded-[2rem] border border-white/10 bg-black/25 p-5">
-                  <p className="text-sm text-gray-400">Available Ratio</p>
-
-                  <p className="mt-3 text-3xl font-black">
-                    {getPercent(
-                      summaryData.availableCount,
-                      summaryData.totalListings
-                    )}
-                    %
-                  </p>
-                </div>
-
-                <div className="rounded-[2rem] border border-white/10 bg-black/25 p-5">
-                  <p className="text-sm text-gray-400">Categories</p>
-
-                  <p className="mt-3 text-3xl font-black">
-                    {summaryData.categoryChart.length}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
         </div>
       </section>
     </main>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <ClientAuthGuard>
+      <DashboardOverviewContent />
+    </ClientAuthGuard>
   );
 }

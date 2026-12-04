@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createListing,
   getPublicListings,
+  getListingById,
   getAdminListings,
   updateListing,
   updateListingStatus,
@@ -17,6 +18,9 @@ router.get("/", getPublicListings);
 
 // Admin: retrieve all listings
 router.get("/admin", authenticate, requireAdmin, getAdminListings);
+
+// Public (or Admin for unpublished): retrieve a single listing by ID
+router.get("/:id", getListingById);
 
 // Admin: create a listing
 router.post("/", authenticate, requireAdmin, createListing);

@@ -7,6 +7,12 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
 
 const BUCKET_NAME = "listing-media";
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getParam(raw: string | string[] | undefined): string {
+  return Array.isArray(raw) ? raw[0] : (raw ?? "");
+}
 
 const allowedImageTypes: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -22,8 +28,12 @@ const allowedVideoTypes: Record<string, string> = {
 
 export const uploadListingMedia = asyncHandler(
   async (req: Request, res: Response) => {
-    const listingId = req.params.id;
+    const listingId = getParam(req.params.id);
     const file = req.file;
+
+    if (!listingId || !UUID_REGEX.test(listingId)) {
+      throw new ApiError(404, "Listing not found.");
+    }
 
     if (!file) {
       throw new ApiError(400, "Please select a file to upload.");
@@ -144,7 +154,7 @@ export const uploadListingMedia = asyncHandler(
         media_type: mediaType,
         storage_path: storagePath,
         alt_text: req.body.altText || null,
-        sort_order: 0,
+        sort_order: existingMedia.length,
         is_cover: shouldBeCover,
       })
       .select()
@@ -176,7 +186,11 @@ export const uploadListingMedia = asyncHandler(
 
 export const getListingMedia = asyncHandler(
   async (req: Request, res: Response) => {
-    const listingId = req.params.id;
+    const listingId = getParam(req.params.id);
+
+    if (!listingId || !UUID_REGEX.test(listingId)) {
+      throw new ApiError(404, "Listing not found.");
+    }
 
     const { data: listing, error: listingError } = await supabase
       .from("listings")
@@ -224,8 +238,16 @@ export const getListingMedia = asyncHandler(
 
 export const deleteListingMedia = asyncHandler(
   async (req: Request, res: Response) => {
-    const listingId = req.params.id;
-    const mediaId = req.params.mediaId;
+    const listingId = getParam(req.params.id);
+    const mediaId = getParam(req.params.mediaId);
+
+    if (!listingId || !UUID_REGEX.test(listingId)) {
+      throw new ApiError(404, "Listing not found.");
+    }
+
+    if (!mediaId || !UUID_REGEX.test(mediaId)) {
+      throw new ApiError(404, "Media not found for this listing.");
+    }
 
     const { data: media, error: mediaError } = await supabase
       .from("listing_media")
@@ -269,8 +291,16 @@ export const deleteListingMedia = asyncHandler(
 
 export const setListingCover = asyncHandler(
   async (req: Request, res: Response) => {
-    const listingId = req.params.id;
-    const mediaId = req.params.mediaId;
+    const listingId = getParam(req.params.id);
+    const mediaId = getParam(req.params.mediaId);
+
+    if (!listingId || !UUID_REGEX.test(listingId)) {
+      throw new ApiError(404, "Listing not found.");
+    }
+
+    if (!mediaId || !UUID_REGEX.test(mediaId)) {
+      throw new ApiError(404, "Media not found for this listing.");
+    }
 
     const { data: updatedMedia, error } = await supabase.rpc(
       "set_listing_cover",
@@ -303,18 +333,38 @@ export const setListingCover = asyncHandler(
 
 export const reorderListingMedia = asyncHandler(
   async (req: Request, res: Response) => {
-    const listingId = req.params.id;
+    const listingId = getParam(req.params.id);
     const { mediaIds } = req.body;
+
+    if (!listingId || !UUID_REGEX.test(listingId)) {
+      throw new ApiError(404, "Listing not found.");
+    }
 
     if (!Array.isArray(mediaIds) || mediaIds.length === 0) {
       throw new ApiError(400, "Please provide an array of media IDs.");
     }
 
     if (
-      mediaIds.some((id: unknown) => typeof id !== "string") ||
+      mediaIds.some(
+        (id: unknown) => typeof id !== "string" || !UUID_REGEX.test(id),
+      ) ||
       new Set(mediaIds).size !== mediaIds.length
     ) {
-      throw new ApiError(400, "Media IDs must be unique strings.");
+      throw new ApiError(400, "Media IDs must be unique valid UUID strings.");
+    }
+
+    const { data: listing, error: listingError } = await supabase
+      .from("listings")
+      .select("id")
+      .eq("id", listingId)
+      .maybeSingle();
+
+    if (listingError) {
+      throw new ApiError(500, "Could not verify the listing.");
+    }
+
+    if (!listing) {
+      throw new ApiError(404, "Listing not found.");
     }
 
     const { data: existingMedia, error: fetchError } = await supabase

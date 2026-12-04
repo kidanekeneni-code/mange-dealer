@@ -4,141 +4,190 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { signOutSession } from "../lib/auth";
+import { useTranslations } from "../lib/i18n";
+import LanguageSwitcher from "./LanguageSwitcher";
+import ThemeToggleButton from "./ThemeToggleButton";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
 };
 
-const navLinks = [
-  {
-    label: "Dashboard",
-    href: "/admin",
-  },
-  {
-    label: "Listings",
-    href: "/admin/listings",
-  },
-  {
-    label: "Requests",
-    href: "/admin/requests",
-  },
-  {
-    label: "Contact Info",
-    href: "/admin/contact",
-  },
-  {
-    label: "Schedule",
-    href: "/admin/schedule",
-  },
-];
+type AdminNavbarProps = {
+  unreadCount?: number;
+};
 
-export default function AdminNavbar() {
+export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useTranslations();
+
+  const navLinks = [
+    { label: t.adminNav.overview, href: "/admin" },
+    { label: t.adminNav.listings, href: "/admin/listings" },
+    { label: t.adminNav.clients, href: "/admin/clients" },
+    { label: t.adminNav.requests, href: "/admin/requests" },
+    { label: t.adminNav.meetings, href: "/admin/meetings" },
+    { label: t.adminNav.statistics, href: "/admin/statistics" },
+    { label: t.adminNav.settings, href: "/admin/settings" },
+    { label: t.adminNav.auditLogs, href: "/admin/audit-logs" },
+    { label: t.adminNav.alerts, href: "/admin/notifications" },
+  ];
 
   function isActive(href: string) {
     if (href === "/admin") {
       return pathname === "/admin";
     }
-
-    return pathname.startsWith(href);
+    if (href === "/admin/meetings" && pathname.startsWith("/admin/schedule")) {
+      return true;
+    }
+    if (href === "/admin/settings" && pathname.startsWith("/admin/contact")) {
+      return true;
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  function logoutAdminPreview() {
-    sessionStorage.removeItem("mengistuAdminLoggedIn");
-    router.push("/");
+  async function handleSignOut() {
+    await signOutSession();
+    try {
+      sessionStorage.removeItem("mengistuAdminLoggedIn");
+    } catch {
+      // Ignore storage errors
+    }
+    setMenuOpen(false);
+    router.replace("/login");
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-red-400/20 bg-black/45 px-5 py-4 text-white backdrop-blur-2xl sm:px-8 md:px-10">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-        <Link href="/admin" className="flex items-center gap-3">
-          <div className="relative flex h-14 w-20 items-center justify-center overflow-visible rounded-2xl border border-red-400/20 bg-red-500/[0.06] shadow-[0_0_35px_rgba(226,34,39,0.35)] backdrop-blur-xl sm:h-16 sm:w-24">
+    <header className="sticky top-0 z-50 border-b border-red-400/20 bg-[#08080a]/90 px-4 py-3 text-white backdrop-blur-2xl sm:px-6 lg:px-8">
+      <nav
+        aria-label="Administrator navigation"
+        className="mx-auto flex max-w-7xl items-center justify-between gap-2"
+      >
+        <Link href="/admin" className="flex shrink-0 items-center gap-2.5">
+          <div className="relative flex h-10 w-16 items-center justify-center overflow-hidden rounded-xl border border-red-400/25 bg-red-500/[0.08] shadow-[0_0_24px_rgba(226,34,39,0.28)] sm:h-11 sm:w-18">
             <Image
               src="/images/mengistu-logo-big.png"
               alt="Mengistu logo"
               fill
               priority
-              className="object-contain p-1 drop-shadow-[0_0_22px_rgba(226,34,39,0.95)]"
+              sizes="72px"
+              className="object-contain p-1 drop-shadow-[0_0_16px_rgba(226,34,39,0.85)]"
             />
           </div>
 
-          <div className="hidden sm:block">
-            <p className="font-heading text-lg font-black leading-none">
-              Admin Panel
+          <div className="hidden 2xl:block">
+            <p className="font-heading text-sm font-black leading-none text-white">
+              {t.adminNav.adminPanel}
             </p>
-            <p className="mt-1 text-xs text-red-200/80">Mengistu Control</p>
+            <p className="mt-1 text-[11px] font-semibold text-red-200/80">
+              {t.adminNav.brandSub}
+            </p>
           </div>
         </Link>
 
-        <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 p-2 xl:flex">
+        <div className="hidden items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.href);
+            const showUnread =
+              link.href === "/admin/notifications" &&
+              typeof unreadCount === "number" &&
+              unreadCount > 0;
 
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rounded-full px-5 py-3 text-sm font-bold transition ${
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-bold transition xl:px-2.5 ${
                   active
-                    ? "bg-red-500/25 text-white"
+                    ? "bg-red-500/25 text-white shadow-inner"
                     : "text-gray-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                {link.label}
+                <span>{link.label}</span>
+                {showUnread && (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
         </div>
 
-        <div className="hidden items-center gap-3 xl:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+          <ThemeToggleButton compact />
+          <LanguageSwitcher id="admin-language-select" compact />
+
           <Link
             href="/"
-            className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+            className="whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
           >
-            Public Site
+            {t.adminNav.publicSite}
           </Link>
 
           <button
             type="button"
-            onClick={logoutAdminPreview}
-            className="rounded-full px-6 py-3 text-sm font-black text-white shadow-[0_0_30px_rgba(226,34,39,0.35)] transition hover:scale-105"
+            onClick={handleSignOut}
+            className="whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:brightness-110"
             style={{
               background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
             }}
           >
-            Logout
+            {t.adminNav.signOut}
           </button>
         </div>
 
-        <button
-          onClick={() => setMenuOpen((value) => !value)}
-          className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-black text-white backdrop-blur-xl transition hover:bg-white/20 xl:hidden"
-        >
-          {menuOpen ? "Close" : "Menu"}
-        </button>
+        <div className="flex items-center gap-1.5 lg:hidden">
+          <ThemeToggleButton compact />
+          <LanguageSwitcher id="admin-mobile-language-select" compact />
+
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="admin-mobile-nav"
+            onClick={() => setMenuOpen((value) => !value)}
+            className="min-h-[40px] rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/20"
+          >
+            {menuOpen ? t.nav.close : t.nav.menu}
+          </button>
+        </div>
       </nav>
 
       {menuOpen && (
-        <div className="mx-auto mt-4 max-w-7xl rounded-[2rem] border border-white/10 bg-white/[0.06] p-4 shadow-[0_20px_70px_rgba(0,0,0,0.45)] backdrop-blur-2xl xl:hidden">
-          <div className="grid gap-2">
+        <div
+          id="admin-mobile-nav"
+          className="mx-auto mt-3 max-w-7xl rounded-2xl border border-white/10 bg-[#121318]/95 p-3 shadow-[0_20px_70px_rgba(0,0,0,0.55)] backdrop-blur-2xl lg:hidden"
+        >
+          <div className="grid gap-1.5">
             {navLinks.map((link) => {
               const active = isActive(link.href);
+              const showUnread =
+                link.href === "/admin/notifications" &&
+                typeof unreadCount === "number" &&
+                unreadCount > 0;
 
               return (
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
-                  className={`rounded-2xl px-5 py-4 text-sm font-bold transition ${
+                  className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${
                     active
                       ? "bg-red-500/25 text-white"
-                      : "bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white"
+                      : "bg-white/[0.04] text-gray-300 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  {link.label}
+                  <span>{link.label}</span>
+                  {showUnread && (
+                    <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -146,20 +195,20 @@ export default function AdminNavbar() {
             <Link
               href="/"
               onClick={() => setMenuOpen(false)}
-              className="rounded-2xl bg-white/5 px-5 py-4 text-sm font-bold text-gray-300 hover:bg-white/10 hover:text-white"
+              className="rounded-xl bg-white/[0.04] px-4 py-3 text-sm font-bold text-gray-300 transition hover:bg-white/10 hover:text-white"
             >
-              Public Site
+              {t.adminNav.publicSite}
             </Link>
 
             <button
               type="button"
-              onClick={logoutAdminPreview}
-              className="mt-2 rounded-2xl px-5 py-4 text-center text-sm font-black text-white"
+              onClick={handleSignOut}
+              className="mt-1.5 rounded-xl px-4 py-3 text-center text-sm font-black text-white"
               style={{
                 background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
               }}
             >
-              Logout
+              {t.adminNav.signOut}
             </button>
           </div>
         </div>

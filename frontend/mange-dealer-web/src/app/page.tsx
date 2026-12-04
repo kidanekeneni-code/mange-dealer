@@ -2,7 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import InstallAppButton from "../components/InstallAppButton";
+import LanguageSwitcher from "../components/LanguageSwitcher";
+import ThemeToggleButton from "../components/ThemeToggleButton";
+import { useTranslations } from "../lib/i18n";
 
 const colors = {
   brightRed: "#E22227",
@@ -10,110 +14,87 @@ const colors = {
   darkRed: "#6C0102",
 };
 
-const languages = ["English", "Afaan Oromo", "አማርኛ"] as const;
+function subscribeNoop() {
+  return () => {};
+}
 
-type Language = (typeof languages)[number];
+function getIntroPlayedSnapshot() {
+  try {
+    return sessionStorage.getItem("mengistuIntroPlayed") === "true";
+  } catch {
+    return true;
+  }
+}
 
-
-
-
-
-const text = {
-  English: {
-    name: "Mengistu.",
-    subtitle: "Personal Dealer Platform",
-    headline: "Find the right deal through a trusted dealer.",
-    paragraph:
-      "Learn how the platform works, explore available listings, know Mengistu, or sign in when you are ready to contact, book, or request.",
-    howItWorks: "How It Works",
-    explore: "Explore",
-    aboutMe: "About Mengistu",
-    signInUp: "Sign In / Up",
-    note: "Booking and requests are available after creating an account.",
-  },
-  "Afaan Oromo": {
-    name: "Mengistu.",
-    subtitle: "Waltajjii Daldalaa Dhuunfaa",
-    headline: "Daldalaa amanamaa waliin waan barbaaddu argadhu.",
-    paragraph:
-      "Akka platformichi hojjetu beeki, listings ilaali, waa’ee Mengistu baradhu, ykn yeroo qophoofte seeni.",
-    howItWorks: "Akkaataa itti hojjetu",
-    explore: "Ilaali",
-    aboutMe: "Waa’ee Mengistu",
-    signInUp: "Seeni / Galmaa’i",
-    note: "Book/request gochuuf account uumuu qabda.",
-  },
-  "አማርኛ": {
-    name: "Mengistu.",
-    subtitle: "የግል ዴለር ፕላትፎርም",
-    headline: "በታማኝ ዴለር ትክክለኛውን ዕድል ያግኙ።",
-    paragraph:
-      "ፕላትፎርሙ እንዴት እንደሚሰራ ይወቁ፣ listings ይመልከቱ፣ ስለ Mengistu ይወቁ፣ ወይም ለመጠየቅ/book ለማድረግ ይግቡ።",
-    howItWorks: "እንዴት ይሰራል",
-    explore: "ይመልከቱ",
-    aboutMe: "ስለ Mengistu",
-    signInUp: "ይግቡ / ይመዝገቡ",
-    note: "Booking/request ለመጠቀም account መፍጠር ያስፈልጋል።",
-  },
-};
+function getIntroPlayedServerSnapshot() {
+  return true;
+}
 
 export default function Home() {
-  const [showIntro, setShowIntro] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] =
-    useState<Language>("English");
+  const introAlreadyPlayed = useSyncExternalStore(
+    subscribeNoop,
+    getIntroPlayedSnapshot,
+    getIntroPlayedServerSnapshot,
+  );
+  const [introDismissed, setIntroDismissed] = useState(false);
+  const { t } = useTranslations();
 
-  const t = text[selectedLanguage];
-
-  useEffect(() => {
-    const introPlayed = sessionStorage.getItem("mengistuIntroPlayed");
-
-    if (!introPlayed) {
-      setShowIntro(true);
-    }
-  }, []);
+  const showIntro = !introAlreadyPlayed && !introDismissed;
+  const copy = t.home;
 
   function closeIntro() {
-    sessionStorage.setItem("mengistuIntroPlayed", "true");
-    setShowIntro(false);
+    try {
+      sessionStorage.setItem("mengistuIntroPlayed", "true");
+    } catch {
+      // Ignore storage errors in restricted iframe or private browsing modes
+    }
+    setIntroDismissed(true);
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-black text-white">
+    <main
+      data-explicit-theme="true"
+      className="relative min-h-dvh overflow-x-clip bg-black text-white"
+    >
       {showIntro && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black">
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Intro video"
+        >
           <video
             src="/videos/mange-intro.mp4"
             autoPlay
             muted
             playsInline
+            preload="metadata"
             onEnded={closeIntro}
             onError={closeIntro}
             className="h-full w-full object-contain lg:object-cover"
           />
 
           <button
+            type="button"
             onClick={closeIntro}
-            className="absolute bottom-6 right-6 rounded-full border border-white/20 bg-white/10 px-5 py-3 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20 sm:bottom-8 sm:right-8 sm:px-6 sm:text-sm"
+            className="absolute bottom-6 right-6 min-h-[44px] rounded-full border border-white/25 bg-black/70 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20 sm:bottom-8 sm:right-8 sm:px-6 sm:text-sm"
           >
-            Skip Intro
+            {copy.skipIntro}
           </button>
         </div>
       )}
 
-      <section className="relative min-h-screen overflow-hidden">
+      <section className="relative flex min-h-dvh flex-col overflow-hidden">
         <div
+          aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 22% 48%, rgba(226,34,39,0.28), transparent 34%),
-              radial-gradient(circle at 75% 80%, rgba(199,8,12,0.24), transparent 35%),
-              radial-gradient(circle at 90% 18%, rgba(85,96,110,0.16), transparent 28%),
-              linear-gradient(135deg, #222831 0%, #440101 50%, #050505 100%)
-            `,
+            background:
+              "radial-gradient(circle at 16% 14%, rgba(226,34,39,0.28) 0%, transparent 46%), radial-gradient(circle at 86% 82%, rgba(199,8,12,0.24) 0%, transparent 52%), radial-gradient(circle at 82% 22%, rgba(85,96,110,0.16) 0%, transparent 48%), linear-gradient(135deg, #222831 0%, #440101 50%, #050505 100%)",
           }}
         />
 
-        <div className="absolute inset-0 opacity-[0.18]">
+        <div aria-hidden="true" className="absolute inset-0 opacity-[0.18]">
           <div
             className="absolute inset-0"
             style={{
@@ -125,16 +106,16 @@ export default function Home() {
           />
         </div>
 
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute left-[-12%] top-[15%] h-[520px] w-[520px] rounded-full bg-red-600/20 blur-3xl home-orb-one" />
-          <div className="absolute right-[-10%] top-[8%] h-[540px] w-[540px] rounded-full bg-red-900/30 blur-3xl home-orb-two" />
-          <div className="absolute bottom-[-20%] left-[35%] h-[520px] w-[520px] rounded-full bg-[#55606E]/15 blur-3xl home-orb-three" />
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+          <div className="home-orb-one absolute left-[-12%] top-[15%] h-[360px] w-[360px] rounded-full bg-red-600/20 blur-3xl sm:h-[460px] sm:w-[460px]" />
+          <div className="home-orb-two absolute right-[-10%] top-[8%] h-[380px] w-[380px] rounded-full bg-red-900/30 blur-3xl sm:h-[480px] sm:w-[480px]" />
+          <div className="home-orb-three absolute bottom-[-20%] left-[35%] h-[360px] w-[360px] rounded-full bg-[#55606E]/15 blur-3xl sm:h-[460px] sm:w-[460px]" />
         </div>
 
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute inset-y-0 right-0 w-[72%] sm:w-[68%] md:w-[62%]">
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+          <div className="absolute bottom-0 right-0 h-[42%] w-[56%] sm:inset-y-0 sm:h-auto sm:w-[66%] md:w-[58%]">
             <div
-              className="absolute inset-0 home-image-drift"
+              className="home-image-drift absolute inset-0"
               style={{
                 maskImage:
                   "linear-gradient(to left, rgba(0,0,0,1), rgba(0,0,0,0.82), rgba(0,0,0,0.45), transparent)",
@@ -144,111 +125,125 @@ export default function Home() {
             >
               <Image
                 src="/images/mengistu.png"
-                alt="Mengistu background"
+                alt=""
                 fill
                 priority
-                className="scale-105 object-cover object-center opacity-25 blur-[1px] sm:opacity-30 md:opacity-35"
+                sizes="(max-width: 640px) 56vw, (max-width: 768px) 66vw, 58vw"
+                className="scale-90 object-contain object-right-bottom opacity-[0.16] blur-[1px] sm:scale-105 sm:object-cover sm:object-center sm:opacity-30 lg:opacity-35"
               />
             </div>
           </div>
         </div>
 
-        <div className="absolute inset-0 bg-black/45 sm:bg-black/42 md:bg-black/40" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-black/45 sm:bg-black/42 md:bg-black/40"
+        />
 
-        
-
-        <div className="absolute left-0 top-0 hidden h-full w-16 items-center justify-center lg:flex">
-          <p className="rotate-[-90deg] whitespace-nowrap text-xs font-black uppercase tracking-[0.6em] text-white/20">
-            Trusted Dealer Platform
-          </p>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+        >
+          <div className="home-scan-line absolute left-0 top-0 h-[2px] w-full bg-gradient-to-r from-transparent via-red-500/35 to-transparent" />
         </div>
 
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="home-scan-line absolute left-0 top-0 h-[2px] w-full bg-gradient-to-r from-transparent via-red-400/40 to-transparent" />
-        </div>
+        <header className="relative z-30 mx-auto flex w-full max-w-7xl items-center justify-end gap-2 px-4 pt-3 sm:px-8 sm:pt-5 lg:px-12">
+          <ThemeToggleButton />
+          <LanguageSwitcher id="home-language-select" pill />
+        </header>
 
-        <div className="absolute right-4 top-4 z-20 sm:right-8 sm:top-8">
-          <select
-            value={selectedLanguage}
-            onChange={(e) => setSelectedLanguage(e.target.value as Language)}
-            className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md outline-none sm:px-5 sm:py-3 sm:text-sm"
+        <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center justify-center px-4 py-3 sm:px-8 sm:py-6 md:justify-start lg:px-12 lg:py-8">
+          <div
+            className="animate-page-in relative w-full max-w-[min(92vw,760px)] overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.075] p-4 shadow-[0_30px_100px_rgba(0,0,0,0.60)] backdrop-blur-2xl sm:rounded-[2.5rem] sm:p-6 md:rounded-[3rem] lg:p-8"
+            style={{ padding: "clamp(1rem, 3vw, 2rem)" }}
           >
-            {languages.map((language) => (
-              <option key={language} className="bg-[#222831] text-white">
-                {language}
-              </option>
-            ))}
-          </select>
-        </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute right-[-90px] top-[-90px] h-56 w-56 rounded-full bg-white/[0.04]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-[-80px] left-[-80px] h-48 w-48 rounded-full bg-red-500/[0.08]"
+            />
 
-        <div className="relative z-10 flex min-h-screen items-center px-4 py-20 sm:px-8 md:px-12 lg:px-16 xl:px-20">
-          <div className="relative ml-0 w-full max-w-[920px] overflow-visible rounded-[2rem] border border-white/10 bg-white/[0.075] p-5 shadow-[0_30px_100px_rgba(0,0,0,0.60)] backdrop-blur-2xl sm:rounded-[2.5rem] sm:p-8 md:rounded-[3rem] md:p-12 lg:p-14 animate-page-in">
-            <div className="absolute right-[-120px] top-[-120px] h-72 w-72 rounded-full bg-white/[0.05]" />
-            <div className="absolute left-[-100px] bottom-[-100px] h-64 w-64 rounded-full bg-red-500/[0.08]" />
-
-            <div className="relative">
-              <div className="relative mb-6 h-[170px] w-[390px] max-w-none sm:mb-8 sm:h-[230px] sm:w-[560px] md:mb-10 md:h-[300px] md:w-[700px] lg:h-[330px] lg:w-[760px] home-logo-pulse">
+            <div className="relative text-center md:text-left">
+              <div className="home-logo-pulse relative mx-auto mb-2.5 h-[74px] w-[190px] max-w-full sm:mb-4 sm:h-[84px] sm:w-[210px] md:mx-0 lg:h-[96px] lg:w-[244px]">
                 <Image
                   src="/images/mengistu-logo-big.png"
-                  alt="Mengistu logo"
+                  alt="Mengistu Dealer Platform logo"
                   fill
                   priority
-                  className="object-contain object-left drop-shadow-[0_0_75px_rgba(226,34,39,1)]"
+                  sizes="(max-width: 640px) 190px, (max-width: 1024px) 210px, 244px"
+                  className="object-contain object-center drop-shadow-[0_0_40px_rgba(226,34,39,0.85)] md:object-left"
                 />
               </div>
 
-              <h1 className="font-heading text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl">
-                {t.name}
+              <div className="flex flex-col items-center gap-1 md:items-start">
+                <p className="font-heading text-[clamp(1.45rem,2.8vw,2.35rem)] font-extrabold leading-none tracking-tight text-white">
+                  {copy.name}
+                </p>
+                <p className="text-xs font-semibold text-gray-200 sm:text-sm">
+                  {copy.subtitle}
+                </p>
+              </div>
+
+              <h1 className="font-heading mx-auto mt-2.5 max-w-3xl text-balance text-[clamp(1.5rem,3.6vw,2.85rem)] font-black leading-[1.12] tracking-tight text-white sm:mt-4 md:mx-0">
+                {copy.headline}
               </h1>
 
-              <p className="mt-2 text-lg font-light text-gray-100 sm:mt-3 sm:text-xl md:text-2xl">
-                {t.subtitle}
+              <p className="mx-auto mt-2.5 max-w-2xl text-xs leading-5 text-gray-200 sm:mt-4 sm:text-base sm:leading-7 md:mx-0">
+                {copy.paragraph}
               </p>
 
-              <h2 className="font-heading mt-7 max-w-4xl text-3xl font-black leading-[1.05] tracking-tight sm:mt-9 sm:text-5xl md:mt-10 md:text-6xl lg:text-7xl">
-                {t.headline}
-              </h2>
-
-              <p className="mt-5 max-w-3xl text-base font-light leading-8 text-gray-200 sm:mt-7 sm:text-lg md:text-xl md:leading-9">
-                {t.paragraph}
-              </p>
-
-              <div className="mt-8 grid gap-3 sm:mt-10 sm:grid-cols-2 lg:grid-cols-4">
+              <nav
+                aria-label="Primary actions"
+                className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-6 sm:gap-3 lg:grid-cols-4"
+              >
                 <Link
                   href="/how-it-works"
-                  className="motion-button font-heading flex items-center justify-center rounded-full border border-red-400/40 bg-red-500/10 px-6 py-4 text-xs font-bold uppercase tracking-wide text-white backdrop-blur-md transition hover:scale-105 hover:bg-red-500/20 sm:text-sm"
+                  className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full border border-red-400/50 bg-red-600/20 px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white backdrop-blur-md transition hover:bg-red-600/30 sm:px-4 sm:py-3 sm:text-sm"
                 >
-                  {t.howItWorks}
+                  {copy.howItWorks}
                 </Link>
 
                 <Link
                   href="/explore"
-                  className="motion-button font-heading flex items-center justify-center rounded-full px-6 py-4 text-xs font-bold uppercase tracking-wide text-white shadow-[0_0_38px_rgba(226,34,39,0.48)] transition hover:scale-105 sm:text-sm"
+                  className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white shadow-[0_8px_28px_rgba(226,34,39,0.38)] transition hover:brightness-110 sm:px-4 sm:py-3 sm:text-sm"
                   style={{
                     background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
                   }}
                 >
-                  {t.explore}
+                  {copy.explore}
                 </Link>
 
                 <Link
                   href="/about"
-                  className="motion-button font-heading flex items-center justify-center rounded-full border border-white/25 bg-white/5 px-6 py-4 text-xs font-bold uppercase tracking-wide text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/15 sm:text-sm"
+                  className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white backdrop-blur-md transition hover:bg-white/20 sm:px-4 sm:py-3 sm:text-sm"
                 >
-                  {t.aboutMe}
+                  {copy.aboutMe}
                 </Link>
 
                 <Link
                   href="/login"
-                  className="motion-button font-heading flex items-center justify-center rounded-full border border-white/25 bg-white/5 px-6 py-4 text-xs font-bold uppercase tracking-wide text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/15 sm:text-sm"
+                  className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full border border-white/25 bg-white/10 px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white backdrop-blur-md transition hover:bg-white/20 sm:px-4 sm:py-3 sm:text-sm"
                 >
-                  {t.signInUp}
+                  {copy.signInUp}
                 </Link>
+              </nav>
+
+              <div className="mt-3 flex justify-center md:justify-start empty:hidden">
+                <InstallAppButton variant="hero" />
               </div>
 
-              <p className="mt-6 text-xs font-light text-gray-300 sm:mt-7 sm:text-sm">
-                {t.note}
-              </p>
+              <div className="mt-3.5 flex flex-col items-center justify-between gap-1.5 border-t border-white/10 pt-3 text-center text-xs text-gray-200 sm:mt-5 sm:gap-2 sm:pt-3.5 sm:text-sm md:flex-row md:text-left">
+                <p>{copy.note}</p>
+                <Link
+                  href="/about/contact"
+                  className="font-semibold text-red-300 underline decoration-red-400/70 underline-offset-4 transition hover:text-white"
+                >
+                  {copy.contactLink} →
+                </Link>
+              </div>
             </div>
           </div>
         </div>
@@ -269,7 +264,7 @@ export default function Home() {
               transform: translate(0, 0) scale(1);
             }
             50% {
-              transform: translate(60px, -30px) scale(1.1);
+              transform: translate(40px, -20px) scale(1.06);
             }
           }
 
@@ -279,7 +274,7 @@ export default function Home() {
               transform: translate(0, 0) scale(1);
             }
             50% {
-              transform: translate(-50px, 40px) scale(1.08);
+              transform: translate(-35px, 25px) scale(1.05);
             }
           }
 
@@ -289,27 +284,7 @@ export default function Home() {
               transform: translate(0, 0) scale(1);
             }
             50% {
-              transform: translate(30px, -50px) scale(1.12);
-            }
-          }
-
-          @keyframes homeFloatCard {
-            0%,
-            100% {
-              transform: translateY(0) rotate(0deg);
-            }
-            50% {
-              transform: translateY(-18px) rotate(1.5deg);
-            }
-          }
-
-          @keyframes homeFloatPill {
-            0%,
-            100% {
-              transform: translateY(0) scale(1);
-            }
-            50% {
-              transform: translateY(-14px) scale(1.04);
+              transform: translate(20px, -35px) scale(1.08);
             }
           }
 
@@ -319,7 +294,7 @@ export default function Home() {
               transform: scale(1.05) translateX(0);
             }
             50% {
-              transform: scale(1.09) translateX(-14px);
+              transform: scale(1.08) translateX(-10px);
             }
           }
 
@@ -344,11 +319,9 @@ export default function Home() {
             0%,
             100% {
               transform: scale(1);
-              filter: drop-shadow(0 0 30px rgba(226, 34, 39, 0.65));
             }
             50% {
-              transform: scale(1.025);
-              filter: drop-shadow(0 0 55px rgba(226, 34, 39, 1));
+              transform: scale(1.02);
             }
           }
 
@@ -362,14 +335,6 @@ export default function Home() {
 
           .home-orb-three {
             animation: homeOrbThree 14s ease-in-out infinite;
-          }
-
-          .home-float-card {
-            animation: homeFloatCard 5.5s ease-in-out infinite;
-          }
-
-          .home-float-pill {
-            animation: homeFloatPill 4.8s ease-in-out infinite;
           }
 
           .home-image-drift {

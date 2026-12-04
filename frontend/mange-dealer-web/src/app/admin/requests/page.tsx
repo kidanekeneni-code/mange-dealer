@@ -1,521 +1,631 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import AdminAuthGuard, {
+  useAdminAuth,
+} from "../../../components/AdminAuthGuard";
 import AdminNavbar from "../../../components/AdminNavbar";
-import { listings } from "../../../data/listings";
+import AdminClientReplyModal, {
+  type ReplySendResult,
+} from "../../../components/AdminClientReplyModal";
+import {
+  DEMO_ADMIN_REQUESTS_KEY,
+  initialDemoAdminRequests,
+  loadAdminDemoData,
+  saveAdminDemoData,
+  type DemoEmailReplyRecord,
+} from "../../../data/adminDemo";
+import {
+  ApiClientError,
+  getRequests,
+  updateRequestStatusApi,
+  type ApiClientRequest,
+  type ApiRequestStatus,
+} from "../../../lib/api";
+import type {
+  BuiltClientReply,
+  ReplyDecision,
+  ReplyMessageMode,
+  ReplyReasonId,
+  ReplyTargetContext,
+} from "../../../lib/clientReplyEmail";
+import { useTranslations } from "../../../lib/i18n";
+import { useExtraTranslations } from "../../../lib/i18nExtra";
+import type { Language } from "../../../lib/language";
+import {
+  deliverClientReplyEmail,
+  loadRecordedEmailReplies,
+} from "../../../lib/sendClientReply";
 
 const colors = {
   brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-  deepRed: "#440101",
-  navy: "#222831",
-  grayBlue: "#55606E",
 };
 
-type RequestStatus = "New" | "Contacted" | "Scheduled" | "Closed";
-
-type ClientRequest = {
-  id: string;
-  clientName: string;
-  phone: string;
-  contactMethod: "Phone" | "WhatsApp" | "Email" | "Telegram";
-  listingId: string;
-  requestType: "Rent" | "Buy" | "Book" | "Ask";
-  budget: string;
-  preferredDate: string;
-  message: string;
-  status: RequestStatus;
-  createdAt: string;
-};
-
-const statuses: RequestStatus[] = ["New", "Contacted", "Scheduled", "Closed"];
-
-const starterRequests: ClientRequest[] = [
-  {
-    id: "REQ-1001",
-    clientName: "Abel Tesfaye",
-    phone: "+251 911 000 111",
-    contactMethod: "WhatsApp",
-    listingId: "apt-001",
-    requestType: "Rent",
-    budget: "$600 - $750 / month",
-    preferredDate: "This week",
-    message:
-      "I want to see the apartment. I prefer Bole area and parking is important.",
-    status: "New",
-    createdAt: "Today, 9:20 AM",
-  },
-  {
-    id: "REQ-1002",
-    clientName: "Sara Alemu",
-    phone: "+251 922 000 222",
-    contactMethod: "Phone",
-    listingId: "car-001",
-    requestType: "Book",
-    budget: "$80 / day",
-    preferredDate: "Tomorrow morning",
-    message:
-      "I need the SUV for airport pickup and city movement for one day.",
-    status: "Contacted",
-    createdAt: "Today, 11:45 AM",
-  },
-  {
-    id: "REQ-1003",
-    clientName: "Dawit Bekele",
-    phone: "+251 933 000 333",
-    contactMethod: "Email",
-    listingId: "land-001",
-    requestType: "Buy",
-    budget: "$40,000 - $45,000",
-    preferredDate: "Next week",
-    message:
-      "I am interested in the land. Please arrange a time to discuss details.",
-    status: "Scheduled",
-    createdAt: "Yesterday, 4:10 PM",
-  },
-  {
-    id: "REQ-1004",
-    clientName: "Hana Mohammed",
-    phone: "+251 944 000 444",
-    contactMethod: "Telegram",
-    listingId: "hall-001",
-    requestType: "Book",
-    budget: "$300 - $350 / event",
-    preferredDate: "Saturday",
-    message:
-      "I want to book the hall for a family program. Please confirm availability.",
-    status: "New",
-    createdAt: "Yesterday, 7:30 PM",
-  },
+const STATUS_FILTERS: { value: "all" | ApiRequestStatus; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "declined", label: "Declined" },
+  { value: "completed", label: "Completed" },
 ];
 
-function statusStyle(status: RequestStatus) {
-  if (status === "New") {
-    return "border-red-400/30 bg-red-500/10 text-red-100";
-  }
+const ALLOWED_TRANSITIONS: Record<ApiRequestStatus, ApiRequestStatus[]> = {
+  pending: ["approved", "declined"],
+  approved: ["completed", "declined"],
+  declined: [],
+  completed: [],
+};
 
-  if (status === "Contacted") {
-    return "border-blue-400/30 bg-blue-500/10 text-blue-100";
+function statusTone(status: ApiRequestStatus): string {
+  switch (status) {
+    case "approved":
+      return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
+    case "completed":
+      return "border-sky-400/35 bg-sky-500/15 text-sky-200";
+    case "declined":
+      return "border-red-400/35 bg-red-500/15 text-red-200";
+    default:
+      return "border-amber-400/35 bg-amber-500/15 text-amber-200";
   }
-
-  if (status === "Scheduled") {
-    return "border-emerald-400/30 bg-emerald-500/10 text-emerald-100";
-  }
-
-  return "border-white/10 bg-white/10 text-gray-200";
 }
 
-export default function AdminRequestsPage() {
-  const [requests, setRequests] = useState<ClientRequest[]>(starterRequests);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"All" | RequestStatus>("All");
-  const [selectedRequest, setSelectedRequest] = useState<ClientRequest | null>(
-    starterRequests[0]
-  );
+function AdminRequestsContent() {
+  const { user, isDemoMode } = useAdminAuth();
+  const { t } = useTranslations();
+  const { extra } = useExtraTranslations();
+  const copy = extra.admin;
+  const replyCopy = extra.adminReply;
+  const reqStatuses = extra.client.requestStatuses;
+  const [statusFilter, setStatusFilter] = useState<"all" | ApiRequestStatus>("all");
+  const [page, setPage] = useState(1);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const filteredRequests = useMemo(() => {
-    return requests.filter((request) => {
-      const listing = listings.find((item) => item.id === request.listingId);
+  const [notesById, setNotesById] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [replyTarget, setReplyTarget] = useState<{
+    req: ApiClientRequest;
+    ctx: ReplyTargetContext;
+  } | null>(null);
+  const [recordedReplies, setRecordedReplies] = useState<
+    DemoEmailReplyRecord[]
+  >([]);
+  const [feedback, setFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
 
-      const matchesSearch =
-        request.clientName.toLowerCase().includes(search.toLowerCase()) ||
-        request.phone.toLowerCase().includes(search.toLowerCase()) ||
-        request.id.toLowerCase().includes(search.toLowerCase()) ||
-        request.message.toLowerCase().includes(search.toLowerCase()) ||
-        listing?.title.toLowerCase().includes(search.toLowerCase());
+  const requestKey = `${isDemoMode ? "demo" : user.id}:${statusFilter}:${page}:${reloadTick}`;
+  const [state, setState] = useState<{
+    key: string;
+    items: ApiClientRequest[];
+    totalPages: number;
+    totalRequests: number;
+    error: string | null;
+  }>({ key: "", items: [], totalPages: 1, totalRequests: 0, error: null });
 
-      const matchesStatus =
-        statusFilter === "All" || request.status === statusFilter;
+  useEffect(() => {
+    const controller = new AbortController();
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [requests, search, statusFilter]);
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        const allDemo = loadAdminDemoData(
+          DEMO_ADMIN_REQUESTS_KEY,
+          initialDemoAdminRequests,
+        );
+        const filtered =
+          statusFilter === "all"
+            ? allDemo
+            : allDemo.filter((r) => r.status === statusFilter);
+        setRecordedReplies(loadRecordedEmailReplies());
+        setState({
+          key: requestKey,
+          items: filtered,
+          totalPages: 1,
+          totalRequests: filtered.length,
+          error: null,
+        });
+      });
+      return () => controller.abort();
+    }
 
-  const newCount = requests.filter((request) => request.status === "New").length;
-  const contactedCount = requests.filter(
-    (request) => request.status === "Contacted"
-  ).length;
-  const scheduledCount = requests.filter(
-    (request) => request.status === "Scheduled"
-  ).length;
+    getRequests({
+      page,
+      limit: 20,
+      status: statusFilter === "all" ? undefined : statusFilter,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setState({
+          key: requestKey,
+          items: res.data,
+          totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
+          totalRequests: res.pagination?.totalRequests ?? res.data.length,
+          error: null,
+        });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({
+          key: requestKey,
+          items: [],
+          totalPages: 1,
+          totalRequests: 0,
+          error:
+            err instanceof ApiClientError
+              ? err.status === 503
+                ? "Database is temporarily unavailable (503). Could not load client requests."
+                : err.message
+              : "Could not load client requests.",
+        });
+      });
 
-  function changeStatus(id: string, status: RequestStatus) {
-    setRequests((previous) =>
-      previous.map((request) =>
-        request.id === id ? { ...request, status } : request
-      )
-    );
+    return () => controller.abort();
+  }, [isDemoMode, statusFilter, page, requestKey]);
 
-    setSelectedRequest((previous) =>
-      previous && previous.id === id ? { ...previous, status } : previous
-    );
+  const loading = state.key !== requestKey;
+
+  async function handleStatusUpdate(
+    reqItem: ApiClientRequest,
+    nextStatus: ApiRequestStatus,
+  ) {
+    setFeedback(null);
+    setBusyId(reqItem.id);
+    const noteText =
+      notesById[reqItem.id] !== undefined
+        ? notesById[reqItem.id].trim()
+        : (reqItem.admin_notes ?? "");
+
+    if (isDemoMode) {
+      const allDemo = loadAdminDemoData(
+        DEMO_ADMIN_REQUESTS_KEY,
+        initialDemoAdminRequests,
+      );
+      const updated = allDemo.map((item) =>
+        item.id === reqItem.id
+          ? { ...item, status: nextStatus, admin_notes: noteText || null }
+          : item,
+      );
+      saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
+      setFeedback({
+        kind: "success",
+        text: `Request marked "${nextStatus}" in Demo Preview Mode.`,
+      });
+      setReloadTick((n) => n + 1);
+      setBusyId(null);
+      return;
+    }
+
+    try {
+      await updateRequestStatusApi(reqItem.id, {
+        status: nextStatus,
+        adminNotes: noteText || null,
+      });
+      setFeedback({
+        kind: "success",
+        text: `Request updated to "${nextStatus}". The client has been automatically notified.`,
+      });
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      setFeedback({
+        kind: "error",
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not update request status.",
+      });
+    } finally {
+      setBusyId(null);
+    }
   }
 
-  function deleteRequest(id: string) {
-    const confirmed = window.confirm(
-      "Are you sure you want to remove this request from the preview?"
+  async function handleSendReply(payload: {
+    target: ReplyTargetContext;
+    decision: ReplyDecision;
+    reasonId: ReplyReasonId;
+    optionalNote: string;
+    language: Language;
+    messageMode: ReplyMessageMode;
+    customMessage: string;
+    built: BuiltClientReply;
+  }): Promise<ReplySendResult> {
+    const reqItem = replyTarget?.req;
+    const nextStatus: ApiRequestStatus =
+      payload.decision === "approve" ? "approved" : "declined";
+    const canUpdateStatus = Boolean(
+      reqItem &&
+        (isDemoMode ||
+          (ALLOWED_TRANSITIONS[reqItem.status] ?? []).includes(nextStatus)),
     );
 
-    if (!confirmed) return;
+    const delivery = await deliverClientReplyEmail({
+      target: payload.target,
+      decision: payload.decision,
+      language: payload.language,
+      built: payload.built,
+      isDemoMode,
+      statusUpdated: canUpdateStatus,
+    });
 
-    setRequests((previous) => previous.filter((request) => request.id !== id));
+    let statusUpdated = false;
+    if (reqItem && canUpdateStatus) {
+      const noteText =
+        notesById[reqItem.id] !== undefined
+          ? notesById[reqItem.id].trim()
+          : (reqItem.admin_notes ?? "");
+      const summaryNote =
+        noteText || `[${payload.language}] ${payload.built.notificationTitle}`;
 
-    if (selectedRequest?.id === id) {
-      setSelectedRequest(null);
+      if (isDemoMode) {
+        const allDemo = loadAdminDemoData(
+          DEMO_ADMIN_REQUESTS_KEY,
+          initialDemoAdminRequests,
+        );
+        const updated = allDemo.map((item) =>
+          item.id === reqItem.id
+            ? { ...item, status: nextStatus, admin_notes: summaryNote }
+            : item,
+        );
+        saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
+        statusUpdated = true;
+      } else {
+        await updateRequestStatusApi(reqItem.id, {
+          status: nextStatus,
+          adminNotes: summaryNote,
+        });
+        statusUpdated = true;
+      }
     }
+
+    setReloadTick((n) => n + 1);
+    return { ...delivery, statusUpdated };
   }
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
       <AdminNavbar />
 
-      <section className="relative overflow-hidden px-6 pb-16 pt-32 md:px-10">
+      <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
-          className="absolute inset-0 motion-bg"
+          className="absolute inset-0"
           style={{
             background: `
-              radial-gradient(circle at 12% 12%, rgba(226,34,39,0.24), transparent 32%),
-              radial-gradient(circle at 88% 8%, rgba(199,8,12,0.18), transparent 30%),
-              radial-gradient(circle at 80% 90%, rgba(85,96,110,0.16), transparent 34%),
-              linear-gradient(135deg, #08080a 0%, #222831 50%, #440101 100%)
+              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
+              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
+              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
             `,
           }}
         />
 
-        <div className="absolute left-[10%] top-[16%] h-72 w-72 rounded-full bg-red-600/20 blur-3xl motion-bg" />
-        <div className="absolute bottom-[10%] right-[8%] h-80 w-80 rounded-full bg-red-900/30 blur-3xl motion-bg" />
-
-        <div className="relative mx-auto max-w-7xl">
-          <div className="animate-page-in flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="relative z-10 mx-auto max-w-7xl">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p
-                className="mb-4 text-sm font-black uppercase tracking-[0.35em]"
+                className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
                 style={{ color: colors.brightRed }}
               >
-                Admin Requests
+                {copy.requestsEyebrow}
               </p>
-              <h1 className="font-heading max-w-4xl text-4xl font-black leading-tight sm:text-5xl md:text-7xl">
-                Track client requests.
+              <h1 className="font-heading mt-3 text-3xl font-black leading-tight sm:text-5xl">
+                {copy.requestsHeading}
               </h1>
-              <p className="mt-6 max-w-3xl text-lg leading-8 text-gray-300">
-                View who contacted Mengistu, which listing they want, their
-                budget, preferred contact method, and request status.
+              <p className="mt-2 max-w-2xl text-sm text-gray-300 sm:text-base">
+                {copy.requestsSubtitle}
               </p>
             </div>
 
-            <Link
-              href="/dashboard/requests"
-              className="motion-button rounded-full px-6 py-3 text-sm font-black text-white shadow-2xl"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-              }}
+            <button
+              type="button"
+              onClick={() => setReloadTick((n) => n + 1)}
+              className="rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20"
             >
-              View Client Request Page
-            </Link>
+              {t.common.refresh}
+            </button>
           </div>
 
-          <div className="mt-10 grid gap-5 md:grid-cols-4">
-            {[
-              ["Total Requests", requests.length],
-              ["New", newCount],
-              ["Contacted", contactedCount],
-              ["Scheduled", scheduledCount],
-            ].map(([label, value], index) => (
-              <div
-                key={label}
-                className={`motion-card motion-card-delay-${
-                  index + 1
-                } rounded-[2rem] border border-white/10 bg-white/[0.07] p-6 backdrop-blur-2xl motion-hover-lift`}
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(f.value);
+                    setPage(1);
+                  }}
+                  className={`rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                    statusFilter === f.value
+                      ? "border-red-400 bg-red-500/20 text-white"
+                      : "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
+                  }`}
+                >
+                  {reqStatuses[f.value] ?? f.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs font-bold text-gray-400 tabular-nums">
+              {copy.showingPrefix} {state.items.length} {copy.ofWord}{" "}
+              {state.totalRequests}
+            </span>
+          </div>
+
+          {feedback && (
+            <div
+              role={feedback.kind === "error" ? "alert" : "status"}
+              className={`mt-6 rounded-2xl border px-5 py-3.5 text-sm ${
+                feedback.kind === "error"
+                  ? "border-red-400/40 bg-red-500/15 text-red-100"
+                  : "border-emerald-400/35 bg-emerald-500/15 text-emerald-100"
+              }`}
+            >
+              {feedback.text}
+            </div>
+          )}
+
+          {state.error && (
+            <div
+              role="alert"
+              className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
+            >
+              <p className="text-sm text-red-100">{state.error}</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase text-white"
               >
-                <p className="text-sm font-bold uppercase tracking-[0.2em] text-gray-400">
-                  {label}
-                </p>
-                <p className="mt-3 text-4xl font-black">{value}</p>
-              </div>
-            ))}
-          </div>
+                {t.common.retry}
+              </button>
+            </div>
+          )}
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-[1.25fr_0.85fr]">
-            <section className="motion-card rounded-[2rem] border border-white/10 bg-white/[0.06] p-5 backdrop-blur-2xl">
-              <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <p className="text-sm font-black uppercase tracking-[0.22em] text-gray-400">
-                    Request Inbox
-                  </p>
-                  <h2 className="mt-2 text-2xl font-black">
-                    Client Messages
-                  </h2>
-                </div>
+          {loading ? (
+            <div className="mt-7 space-y-4">
+              <div className="h-36 animate-pulse rounded-2xl bg-white/[0.05]" />
+              <div className="h-36 animate-pulse rounded-2xl bg-white/[0.05]" />
+            </div>
+          ) : state.items.length === 0 ? (
+            <div className="mt-7 rounded-2xl border border-white/10 bg-white/[0.05] p-10 text-center">
+              <p className="font-heading text-xl font-black">
+                {extra.client.noRequestsFilter}
+              </p>
+            </div>
+          ) : (
+            <div className="mt-7 space-y-4">
+              {state.items.map((reqItem) => {
+                const listing = Array.isArray(reqItem.listings)
+                  ? reqItem.listings[0]
+                  : reqItem.listings;
+                const allowedNext = ALLOWED_TRANSITIONS[reqItem.status] ?? [];
+                const noteValue =
+                  notesById[reqItem.id] !== undefined
+                    ? notesById[reqItem.id]
+                    : (reqItem.admin_notes ?? "");
 
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search request..."
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
-                  />
+                const latestReply = recordedReplies.find(
+                  (r) => r.targetKind === "request" && r.targetId === reqItem.id,
+                );
 
-                  <select
-                    value={statusFilter}
-                    onChange={(event) =>
-                      setStatusFilter(event.target.value as "All" | RequestStatus)
-                    }
-                    className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                return (
+                  <article
+                    key={reqItem.id}
+                    className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl"
                   >
-                    <option>All</option>
-                    {statuses.map((status) => (
-                      <option key={status}>{status}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-4">
-                {filteredRequests.length === 0 ? (
-                  <div className="rounded-[2rem] border border-white/10 bg-black/25 p-8 text-center text-gray-300">
-                    No request found.
-                  </div>
-                ) : (
-                  filteredRequests.map((request, index) => {
-                    const listing = listings.find(
-                      (item) => item.id === request.listingId
-                    );
-
-                    return (
-                      <article
-                        key={request.id}
-                        className={`motion-card motion-card-delay-${
-                          (index % 6) + 1
-                        } rounded-[2rem] border border-white/10 bg-black/25 p-5 motion-hover-lift`}
-                      >
-                        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded-full border px-3 py-1 text-xs font-black ${statusStyle(
-                                  request.status
-                                )}`}
-                              >
-                                {request.status}
-                              </span>
-
-                              <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-black text-gray-200">
-                                {request.id}
-                              </span>
-
-                              <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-black text-gray-200">
-                                {request.requestType}
-                              </span>
-                            </div>
-
-                            <h3 className="mt-4 text-2xl font-black">
-                              {request.clientName}
-                            </h3>
-
-                            <p className="mt-2 text-sm text-gray-400">
-                              {request.createdAt} • {request.phone} •{" "}
-                              {request.contactMethod}
-                            </p>
-
-                            <p
-                              className="mt-3 text-lg font-black"
-                              style={{ color: colors.brightRed }}
-                            >
-                              {listing?.title ?? "Unknown Listing"}
-                            </p>
-
-                            <p className="mt-1 text-sm text-gray-400">
-                              Budget: {request.budget}
-                            </p>
-
-                            <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-300">
-                              {request.message}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2 xl:justify-end">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedRequest(request)}
-                              className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-black text-white hover:bg-white/15"
-                            >
-                              Open
-                            </button>
-
-                            <Link
-                              href={`/listings/${request.listingId}`}
-                              className="rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-black text-white hover:bg-white/15"
-                            >
-                              Listing
-                            </Link>
-
-                            <button
-                              type="button"
-                              onClick={() => deleteRequest(request.id)}
-                              className="rounded-full border border-red-400/30 bg-red-500/10 px-4 py-2 text-xs font-black text-red-100 hover:bg-red-500/20"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                          {statuses.map((status) => (
-                            <button
-                              key={status}
-                              type="button"
-                              onClick={() => changeStatus(request.id, status)}
-                              className={`rounded-full border px-3 py-2 text-xs font-black transition ${
-                                request.status === status
-                                  ? "border-red-400 bg-red-500/20 text-red-100"
-                                  : "border-white/10 bg-white/5 text-gray-300 hover:bg-white/10"
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${statusTone(reqItem.status)}`}
+                          >
+                            {reqStatuses[reqItem.status] ?? reqItem.status}
+                          </span>
+                          <span className="rounded-md border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-200">
+                            {extra.client.requestTypeOptions[
+                              reqItem.request_type
+                            ]?.label ?? reqItem.request_type}
+                          </span>
+                          {latestReply && (
+                            <span
+                              className={`rounded-md border px-2.5 py-0.5 text-[11px] font-bold ${
+                                latestReply.mode === "live"
+                                  ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                                  : "border-amber-400/35 bg-amber-500/15 text-amber-200"
                               }`}
                             >
-                              {status}
+                              {latestReply.mode === "live"
+                                ? replyCopy.repliedBadge
+                                : replyCopy.previewRecordedBadge}
+                            </span>
+                          )}
+                          <span className="text-xs text-gray-400">
+                            {new Date(reqItem.created_at).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <h2 className="font-heading mt-2 text-xl font-black text-white">
+                          {reqItem.client_name} —{" "}
+                          <span className="text-red-300">
+                            {listing?.title || copy.requestsEyebrow}
+                          </span>
+                        </h2>
+
+                        <p className="mt-1 text-xs text-gray-300">
+                          {copy.phonePrefix}{" "}
+                          <strong className="text-white">{reqItem.phone}</strong>
+                          {reqItem.email
+                            ? ` • ${copy.emailPrefix} ${reqItem.email}`
+                            : ""}{" "}
+                          • {copy.preferredPrefix}{" "}
+                          {extra.client.contactMethods[
+                            reqItem.preferred_contact_method
+                          ] ?? reqItem.preferred_contact_method}
+                          {reqItem.preferred_date
+                            ? ` • ${copy.requestedDatePrefix} ${reqItem.preferred_date}${
+                                reqItem.preferred_time
+                                  ? ` ${reqItem.preferred_time}`
+                                  : ""
+                              }`
+                            : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReplyTarget({
+                              req: reqItem,
+                              ctx: {
+                                kind: "request",
+                                id: reqItem.id,
+                                userId: reqItem.user_id ?? null,
+                                clientName: reqItem.client_name,
+                                clientEmail: reqItem.email ?? null,
+                                listingTitle:
+                                  listing?.title || copy.requestsEyebrow,
+                                preferredDate: reqItem.preferred_date ?? null,
+                                preferredTime: reqItem.preferred_time ?? null,
+                              },
+                            })
+                          }
+                          className="cursor-pointer rounded-xl bg-[#E22227] px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:bg-[#C7080C]"
+                        >
+                          {replyCopy.replyButton}
+                        </button>
+                        {reqItem.listing_id && (
+                          <Link
+                            href={`/listings/${reqItem.listing_id}`}
+                            className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-gray-200 hover:bg-white/15"
+                          >
+                            {copy.viewListingBtn}
+                          </Link>
+                        )}
+                        {reqItem.status === "approved" && (
+                          <Link
+                            href={`/admin/meetings?requestId=${encodeURIComponent(reqItem.id)}`}
+                            className="rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-black text-red-100 hover:bg-red-500/35"
+                          >
+                            {copy.scheduleMeetingBtn} →
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4 text-sm leading-6 text-gray-200">
+                      {reqItem.message}
+                    </div>
+
+                    {allowedNext.length > 0 ? (
+                      <div className="mt-4 flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-end">
+                        <div className="flex-1">
+                          <label
+                            htmlFor={`notes-${reqItem.id}`}
+                            className="block text-xs font-bold text-gray-300"
+                          >
+                            {copy.internalNotesLabel}
+                          </label>
+                          <input
+                            id={`notes-${reqItem.id}`}
+                            type="text"
+                            value={noteValue}
+                            onChange={(e) =>
+                              setNotesById((prev) => ({
+                                ...prev,
+                                [reqItem.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={copy.internalNotesPlaceholder}
+                            className="mt-1.5 w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-xs text-white outline-none focus:border-red-400"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {allowedNext.map((nextStatus) => (
+                            <button
+                              key={nextStatus}
+                              type="button"
+                              disabled={busyId === reqItem.id}
+                              onClick={() =>
+                                handleStatusUpdate(reqItem, nextStatus)
+                              }
+                              className={`rounded-xl px-4 py-2.5 text-xs font-black transition disabled:opacity-40 ${
+                                nextStatus === "approved"
+                                  ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                                  : nextStatus === "completed"
+                                    ? "bg-sky-600 text-white hover:bg-sky-500"
+                                    : "border border-red-400/40 bg-red-500/20 text-red-100 hover:bg-red-500/35"
+                              }`}
+                            >
+                              {busyId === reqItem.id
+                                ? copy.updatingBtn
+                                : nextStatus === "approved"
+                                  ? copy.approveBtn
+                                  : nextStatus === "declined"
+                                    ? copy.declineBtn
+                                    : copy.markCompletedBtn}
                             </button>
                           ))}
                         </div>
-                      </article>
-                    );
-                  })
-                )}
-              </div>
-            </section>
+                      </div>
+                    ) : (
+                      reqItem.admin_notes && (
+                        <p className="mt-3 text-xs text-gray-400">
+                          <strong className="text-gray-300">
+                            {copy.adminNotePrefix}
+                          </strong>{" "}
+                          {reqItem.admin_notes}
+                        </p>
+                      )
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
-            <aside className="motion-card motion-card-delay-2 rounded-[2rem] border border-white/10 bg-white/[0.08] p-6 backdrop-blur-2xl">
-              <p className="text-sm font-black uppercase tracking-[0.22em] text-gray-400">
-                Selected Request
-              </p>
-
-              {selectedRequest ? (
-                <div className="mt-5">
-                  {(() => {
-                    const listing = listings.find(
-                      (item) => item.id === selectedRequest.listingId
-                    );
-
-                    return (
-                      <>
-                        <div className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/25">
-                          {listing && (
-                            <img
-                              src={listing.imageUrl}
-                              alt={listing.imageAlt}
-                              className="h-48 w-full object-cover"
-                            />
-                          )}
-
-                          <div className="p-5">
-                            <span
-                              className={`rounded-full border px-3 py-1 text-xs font-black ${statusStyle(
-                                selectedRequest.status
-                              )}`}
-                            >
-                              {selectedRequest.status}
-                            </span>
-
-                            <h2 className="mt-4 text-3xl font-black">
-                              {selectedRequest.clientName}
-                            </h2>
-
-                            <p className="mt-2 text-sm text-gray-400">
-                              {selectedRequest.id}
-                            </p>
-
-                            <div className="mt-5 grid gap-3 text-sm">
-                              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-                                <p className="font-black text-gray-200">
-                                  Listing
-                                </p>
-                                <p className="mt-1 text-gray-400">
-                                  {listing?.title ?? "Unknown Listing"}
-                                </p>
-                              </div>
-
-                              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-                                <p className="font-black text-gray-200">
-                                  Contact
-                                </p>
-                                <p className="mt-1 text-gray-400">
-                                  {selectedRequest.phone} via{" "}
-                                  {selectedRequest.contactMethod}
-                                </p>
-                              </div>
-
-                              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-                                <p className="font-black text-gray-200">
-                                  Budget
-                                </p>
-                                <p className="mt-1 text-gray-400">
-                                  {selectedRequest.budget}
-                                </p>
-                              </div>
-
-                              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-                                <p className="font-black text-gray-200">
-                                  Preferred Time
-                                </p>
-                                <p className="mt-1 text-gray-400">
-                                  {selectedRequest.preferredDate}
-                                </p>
-                              </div>
-
-                              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-                                <p className="font-black text-gray-200">
-                                  Message
-                                </p>
-                                <p className="mt-2 leading-6 text-gray-400">
-                                  {selectedRequest.message}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="mt-5 grid gap-3">
-                              <a
-                                href={`tel:${selectedRequest.phone}`}
-                                className="motion-button rounded-full px-5 py-3 text-center text-sm font-black text-white"
-                                style={{
-                                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                                }}
-                              >
-                                Call Client
-                              </a>
-
-                              <a
-                                href={`https://wa.me/${selectedRequest.phone.replace(
-                                  /[^0-9]/g,
-                                  ""
-                                )}`}
-                                target="_blank"
-                                className="rounded-full border border-white/10 bg-white/10 px-5 py-3 text-center text-sm font-black text-white hover:bg-white/15"
-                              >
-                                Open WhatsApp
-                              </a>
-
-                              <Link
-                                href="/admin/schedule"
-                                className="rounded-full border border-white/10 bg-white/10 px-5 py-3 text-center text-sm font-black text-white hover:bg-white/15"
-                              >
-                                Schedule Meeting
-                              </Link>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-              ) : (
-                <div className="mt-5 rounded-[2rem] border border-white/10 bg-black/25 p-8 text-center text-gray-300">
-                  Select a request to view details.
-                </div>
-              )}
-            </aside>
-          </div>
+          {state.totalPages > 1 && (
+            <div className="mt-7 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                ← {t.common.previous}
+              </button>
+              <span className="text-xs font-bold text-gray-300 tabular-nums">
+                {copy.pageOf} {page} {copy.ofWord} {state.totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= state.totalPages}
+                onClick={() => setPage((p) => Math.min(state.totalPages, p + 1))}
+                className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                {t.common.next} →
+              </button>
+            </div>
+          )}
         </div>
       </section>
+
+      {replyTarget && (
+        <AdminClientReplyModal
+          key={`request:${replyTarget.ctx.id}`}
+          target={replyTarget.ctx}
+          onClose={() => setReplyTarget(null)}
+          onSend={handleSendReply}
+        />
+      )}
     </main>
+  );
+}
+
+export default function AdminRequestsPage() {
+  return (
+    <AdminAuthGuard>
+      <AdminRequestsContent />
+    </AdminAuthGuard>
   );
 }

@@ -1,0 +1,441 @@
+"use client";
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  ApiClientError,
+  getCurrentUser,
+  isApiConfigured,
+  logoutUser,
+  type ApiUser,
+} from "./api";
+
+export const DEMO_SESSION_KEY = "mengistuDemoSession";
+export const DEMO_ADMIN_SESSION_KEY = "mengistuDemoAdminSession";
+export const AUTH_CHANGE_EVENT = "mengistu-auth-change";
+
+const LEGACY_STORAGE_KEYS = [
+  "mengistuAuthToken",
+  "mengistuAuthUser",
+  "token",
+] as const;
+
+export const DEMO_PREVIEW_USER: ApiUser = {
+  id: "demo-preview-client",
+  full_name: "Demo Preview Client",
+  email: "demo.client@mengistu.preview",
+  phone: "+251 900 000 000",
+  role: "client",
+  created_at: "2026-01-01T00:00:00.000Z",
+};
+
+export const DEMO_PREVIEW_ADMIN: ApiUser = {
+  id: "demo-preview-admin",
+  full_name: "Mengistu (Demo Preview Admin)",
+  email: "demo.admin@mengistu.preview",
+  phone: "+251 900 000 001",
+  role: "admin",
+  created_at: "2026-01-01T00:00:00.000Z",
+};
+
+// In-memory auth session cache backed exclusively by the backend HttpOnly cookie.
+// No JWT or auth token is ever stored in localStorage or sessionStorage.
+let memoryUser: ApiUser | null = null;
+let memoryVerified = false;
+let sessionVersion = 0;
+
+function purgeLegacyAuthStorage(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    for (const key of LEGACY_STORAGE_KEYS) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors in restricted browsing contexts
+  }
+}
+
+export function sanitizeNextPath(
+  raw: string | null | undefined,
+  fallback = "/dashboard",
+): string {
+  if (!raw) {
+    return fallback;
+  }
+
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+
+  if (trimmed === "/login" || trimmed.startsWith("/login?")) {
+    return fallback;
+  }
+
+  return trimmed;
+}
+
+function dispatchAuthChange(): void {
+  sessionVersion += 1;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  }
+}
+
+export function isDemoSessionActive(): boolean {
+  if (typeof window === "undefined" || isApiConfigured()) {
+    return false;
+  }
+  try {
+    return (
+      window.localStorage.getItem(DEMO_SESSION_KEY) === "1" ||
+      window.localStorage.getItem(DEMO_ADMIN_SESSION_KEY) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isDemoAdminSessionActive(): boolean {
+  if (typeof window === "undefined" || isApiConfigured()) {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(DEMO_ADMIN_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Records the server-authenticated user in memory right after login/register.
+ * The session credential itself lives solely in the server-set HttpOnly cookie.
+ */
+export function setAuthSession(user: ApiUser): void {
+  memoryUser = user;
+  memoryVerified = true;
+  if (typeof window !== "undefined") {
+    purgeLegacyAuthStorage();
+    try {
+      window.localStorage.removeItem(DEMO_SESSION_KEY);
+      window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  dispatchAuthChange();
+}
+
+export function enableDemoSession(): boolean {
+  if (typeof window === "undefined" || isApiConfigured()) {
+    return false;
+  }
+  memoryUser = null;
+  memoryVerified = false;
+  purgeLegacyAuthStorage();
+  try {
+    window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+    window.localStorage.setItem(DEMO_SESSION_KEY, "1");
+  } catch {
+    return false;
+  }
+  dispatchAuthChange();
+  return true;
+}
+
+export function enableDemoAdminSession(): boolean {
+  if (typeof window === "undefined" || isApiConfigured()) {
+    return false;
+  }
+  memoryUser = null;
+  memoryVerified = false;
+  purgeLegacyAuthStorage();
+  try {
+    window.localStorage.removeItem(DEMO_SESSION_KEY);
+    window.localStorage.setItem(DEMO_ADMIN_SESSION_KEY, "1");
+  } catch {
+    return false;
+  }
+  dispatchAuthChange();
+  return true;
+}
+
+export function clearAuthSession(): void {
+  memoryUser = null;
+  memoryVerified = false;
+  if (typeof window !== "undefined") {
+    purgeLegacyAuthStorage();
+    try {
+      window.localStorage.removeItem(DEMO_SESSION_KEY);
+      window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  dispatchAuthChange();
+}
+
+/**
+ * Signs out by clearing the HttpOnly session cookie on the backend (when API is
+ * configured) and resetting local in-memory and demo session state.
+ */
+export async function signOutSession(): Promise<void> {
+  if (isApiConfigured()) {
+    try {
+      await logoutUser();
+    } catch {
+      // Always complete local cleanup even if network/server is unreachable
+    }
+  }
+  clearAuthSession();
+}
+
+function subscribeAuthStore(callback: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  window.addEventListener("storage", callback);
+  window.addEventListener(AUTH_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(AUTH_CHANGE_EVENT, callback);
+  };
+}
+
+function getAuthSnapshot(): string {
+  if (typeof window === "undefined") {
+    return "ssr";
+  }
+  if (isApiConfigured()) {
+    return memoryUser
+      ? `cookie:${memoryUser.id}:${memoryUser.role}:${memoryVerified ? "1" : "0"}:${sessionVersion}`
+      : `cookie:check:${sessionVersion}`;
+  }
+  if (isDemoAdminSessionActive()) {
+    return `demo:admin:${sessionVersion}`;
+  }
+  if (isDemoSessionActive()) {
+    return `demo:client:${sessionVersion}`;
+  }
+  return `anon:${sessionVersion}`;
+}
+
+function getAuthServerSnapshot(): string {
+  return "ssr";
+}
+
+type VerifiedRemoteState = {
+  forVersion: number;
+  user: ApiUser | null;
+  verifiedByServer: boolean;
+  error: string | null;
+  done: boolean;
+};
+
+export type AuthSessionResult = {
+  status: "loading" | "authenticated" | "unauthenticated";
+  user: ApiUser | null;
+  isDemoMode: boolean;
+  /** True ONLY when the backend confirmed the HttpOnly cookie session (login/register or GET /api/auth/me). */
+  roleVerifiedByServer: boolean;
+  error: string | null;
+  signOut: () => Promise<void>;
+  refreshSession: () => void;
+};
+
+export function useAuthSession(): AuthSessionResult {
+  const snapshot = useSyncExternalStore(
+    subscribeAuthStore,
+    getAuthSnapshot,
+    getAuthServerSnapshot,
+  );
+
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [remoteState, setRemoteState] = useState<VerifiedRemoteState>({
+    forVersion: -1,
+    user: null,
+    verifiedByServer: false,
+    error: null,
+    done: false,
+  });
+
+  const apiConfigured = isApiConfigured();
+  const activeDemoAdmin = !apiConfigured && snapshot.startsWith("demo:admin:");
+  const activeDemoClient = !apiConfigured && snapshot.startsWith("demo:client:");
+
+  // Purge any leftover legacy localStorage tokens on client mount
+  useEffect(() => {
+    purgeLegacyAuthStorage();
+  }, []);
+
+  useEffect(() => {
+    if (!apiConfigured || snapshot === "ssr") {
+      return;
+    }
+
+    // If login/register already verified the user in this session cycle and no manual refresh was requested, skip duplicate call
+    if (memoryUser && memoryVerified && refreshTick === 0) {
+      return;
+    }
+
+    const currentVersion = sessionVersion;
+    const controller = new AbortController();
+
+    getCurrentUser(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        memoryUser = res.user;
+        memoryVerified = true;
+        setRemoteState({
+          forVersion: currentVersion,
+          user: res.user,
+          verifiedByServer: true,
+          error: null,
+          done: true,
+        });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiClientError && err.status === 401) {
+          memoryUser = null;
+          memoryVerified = false;
+          setRemoteState({
+            forVersion: currentVersion,
+            user: null,
+            verifiedByServer: false,
+            error: null,
+            done: true,
+          });
+          return;
+        }
+        const message =
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not verify your session with the server.";
+        setRemoteState({
+          forVersion: currentVersion,
+          user: memoryUser,
+          verifiedByServer: false,
+          error: message,
+          done: true,
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [apiConfigured, snapshot, refreshTick]);
+
+  const signOut = useCallback(async () => {
+    await signOutSession();
+    setRemoteState({
+      forVersion: sessionVersion,
+      user: null,
+      verifiedByServer: false,
+      error: null,
+      done: true,
+    });
+  }, []);
+
+  const refreshSession = useCallback(() => {
+    memoryVerified = false;
+    setRefreshTick((n) => n + 1);
+  }, []);
+
+  if (snapshot === "ssr") {
+    return {
+      status: "loading",
+      user: null,
+      isDemoMode: false,
+      roleVerifiedByServer: false,
+      error: null,
+      signOut,
+      refreshSession,
+    };
+  }
+
+  if (activeDemoAdmin) {
+    return {
+      status: "authenticated",
+      user: DEMO_PREVIEW_ADMIN,
+      isDemoMode: true,
+      roleVerifiedByServer: false,
+      error: null,
+      signOut,
+      refreshSession,
+    };
+  }
+
+  if (activeDemoClient) {
+    return {
+      status: "authenticated",
+      user: DEMO_PREVIEW_USER,
+      isDemoMode: true,
+      roleVerifiedByServer: false,
+      error: null,
+      signOut,
+      refreshSession,
+    };
+  }
+
+  if (apiConfigured) {
+    if (memoryUser && memoryVerified && refreshTick === 0) {
+      return {
+        status: "authenticated",
+        user: memoryUser,
+        isDemoMode: false,
+        roleVerifiedByServer: true,
+        error: null,
+        signOut,
+        refreshSession,
+      };
+    }
+
+    const matchesCurrentVersion =
+      remoteState.forVersion === sessionVersion && remoteState.done;
+    if (!matchesCurrentVersion) {
+      return {
+        status: "loading",
+        user: null,
+        isDemoMode: false,
+        roleVerifiedByServer: false,
+        error: null,
+        signOut,
+        refreshSession,
+      };
+    }
+
+    if (remoteState.user) {
+      return {
+        status: "authenticated",
+        user: remoteState.user,
+        isDemoMode: false,
+        roleVerifiedByServer: remoteState.verifiedByServer,
+        error: remoteState.error,
+        signOut,
+        refreshSession,
+      };
+    }
+
+    return {
+      status: "unauthenticated",
+      user: null,
+      isDemoMode: false,
+      roleVerifiedByServer: false,
+      error: remoteState.error,
+      signOut,
+      refreshSession,
+    };
+  }
+
+  return {
+    status: "unauthenticated",
+    user: null,
+    isDemoMode: false,
+    roleVerifiedByServer: false,
+    error: null,
+    signOut,
+    refreshSession,
+  };
+}

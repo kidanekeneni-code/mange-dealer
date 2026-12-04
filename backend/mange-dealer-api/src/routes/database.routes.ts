@@ -1,11 +1,19 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase";
+import { isSupabaseConfigured, supabase } from "../config/supabase";
 
 const router = Router();
 
 router.get("/test", async (_req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      success: false,
+      message:
+        "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.",
+    });
+  }
+
   try {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("contact_settings")
       .select("id")
       .limit(1);

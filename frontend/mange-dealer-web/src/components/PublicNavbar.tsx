@@ -4,66 +4,70 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useTranslations } from "../lib/i18n";
+import InstallAppButton from "./InstallAppButton";
+import LanguageSwitcher from "./LanguageSwitcher";
+import ThemeToggleButton from "./ThemeToggleButton";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
 };
 
-const navLinks = [
-  {
-    label: "Home",
-    href: "/",
-  },
-  {
-    label: "How It Works",
-    href: "/how-it-works",
-  },
-  {
-    label: "Explore",
-    href: "/explore",
-  },
-  {
-    label: "About Mengistu",
-    href: "/about",
-  },
-];
-
 export default function PublicNavbar() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useTranslations();
+
+  const navLinks = [
+    { label: t.nav.home, href: "/" },
+    { label: t.nav.howItWorks, href: "/how-it-works" },
+    { label: t.nav.explore, href: "/explore" },
+    { label: t.nav.about, href: "/about" },
+    { label: t.nav.contact, href: "/about/contact" },
+  ];
 
   function isActive(href: string) {
     if (href === "/") {
       return pathname === "/";
     }
-
+    if (href === "/about") {
+      return (
+        pathname === "/about" ||
+        pathname.startsWith("/about/profile") ||
+        pathname.startsWith("/about/services")
+      );
+    }
     return pathname.startsWith(href);
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-black/35 px-5 py-4 text-white backdrop-blur-2xl sm:px-8 md:px-10">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="relative flex h-14 w-20 items-center justify-center overflow-visible rounded-2xl border border-white/10 bg-white/[0.04] shadow-[0_0_35px_rgba(226,34,39,0.35)] backdrop-blur-xl sm:h-16 sm:w-24">
+    <header className="sticky top-0 z-50 border-b border-white/15 bg-[#08080a]/90 px-4 py-3 text-white backdrop-blur-2xl sm:px-6 lg:px-10">
+      <nav
+        aria-label="Primary navigation"
+        className="mx-auto flex max-w-7xl items-center justify-between gap-3"
+      >
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl py-0.5"
+        >
+          <div className="relative flex h-10 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] sm:h-11 sm:w-20">
             <Image
               src="/images/mengistu-logo-big.png"
-              alt="Mengistu logo"
+              alt="Mengistu Dealer Platform logo"
               fill
               priority
-              className="object-contain p-1 drop-shadow-[0_0_22px_rgba(226,34,39,0.95)]"
+              sizes="80px"
+              className="object-contain p-1 drop-shadow-[0_0_14px_rgba(226,34,39,0.75)]"
             />
           </div>
 
-          <div className="hidden sm:block">
-            <p className="font-heading text-lg font-black leading-none">
-              Mengistu
-            </p>
-            <p className="mt-1 text-xs text-gray-400">Dealer Platform</p>
-          </div>
+          <span className="font-heading text-base font-black tracking-tight text-white sm:text-lg">
+            Mengistu
+          </span>
         </Link>
 
-        <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 p-2 lg:flex">
+        <div className="hidden items-center gap-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.href);
 
@@ -71,10 +75,11 @@ export default function PublicNavbar() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rounded-full px-5 py-3 text-sm font-bold transition ${
+                aria-current={active ? "page" : undefined}
+                className={`whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold transition ${
                   active
-                    ? "bg-red-500/20 text-white"
-                    : "text-gray-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-red-600/25 text-white underline decoration-red-400 underline-offset-8"
+                    : "text-gray-200 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 {link.label}
@@ -83,29 +88,44 @@ export default function PublicNavbar() {
           })}
         </div>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <ThemeToggleButton />
+          <LanguageSwitcher id="nav-language-select" pill />
+          <InstallAppButton variant="navbar" />
+
           <Link
             href="/login"
-            className="rounded-full px-6 py-3 text-sm font-black text-white shadow-[0_0_30px_rgba(226,34,39,0.35)] transition hover:scale-105"
+            className="whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110"
             style={{
               background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
             }}
           >
-            Sign In / Up
+            {t.nav.signIn}
           </Link>
         </div>
 
-        <button
-          onClick={() => setMenuOpen((value) => !value)}
-          className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-black text-white backdrop-blur-xl transition hover:bg-white/20 lg:hidden"
-        >
-          {menuOpen ? "Close" : "Menu"}
-        </button>
+        <div className="flex items-center gap-1.5 lg:hidden">
+          <ThemeToggleButton compact />
+          <LanguageSwitcher id="mobile-language-select" pill compact />
+
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="public-mobile-menu"
+            onClick={() => setMenuOpen((value) => !value)}
+            className="min-h-[40px] whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+          >
+            {menuOpen ? t.nav.close : t.nav.menu}
+          </button>
+        </div>
       </nav>
 
       {menuOpen && (
-        <div className="mx-auto mt-4 max-w-7xl rounded-[2rem] border border-white/10 bg-white/[0.06] p-4 shadow-[0_20px_70px_rgba(0,0,0,0.45)] backdrop-blur-2xl lg:hidden">
-          <div className="grid gap-2">
+        <div
+          id="public-mobile-menu"
+          className="mx-auto mt-3 max-w-7xl rounded-2xl border border-white/15 bg-[#121318] p-3 shadow-[0_20px_60px_rgba(0,0,0,0.65)] lg:hidden"
+        >
+          <div className="grid gap-1.5">
             {navLinks.map((link) => {
               const active = isActive(link.href);
 
@@ -113,11 +133,12 @@ export default function PublicNavbar() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
-                  className={`rounded-2xl px-5 py-4 text-sm font-bold transition ${
+                  className={`flex min-h-[44px] items-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                     active
-                      ? "bg-red-500/20 text-white"
-                      : "bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white"
+                      ? "bg-red-600/25 text-white"
+                      : "bg-white/5 text-gray-200 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   {link.label}
@@ -125,15 +146,22 @@ export default function PublicNavbar() {
               );
             })}
 
+            <div className="mt-1 empty:hidden">
+              <InstallAppButton
+                variant="mobileMenu"
+                onAction={() => setMenuOpen(false)}
+              />
+            </div>
+
             <Link
               href="/login"
               onClick={() => setMenuOpen(false)}
-              className="mt-2 rounded-2xl px-5 py-4 text-center text-sm font-black text-white"
+              className="mt-1.5 flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-center text-sm font-bold text-white"
               style={{
                 background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
               }}
             >
-              Sign In / Up
+              {t.nav.signIn}
             </Link>
           </div>
         </div>

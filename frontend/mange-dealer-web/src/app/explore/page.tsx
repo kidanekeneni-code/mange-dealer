@@ -4,15 +4,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import PublicNavbar from "../../components/PublicNavbar";
 import {
-  listings,
+  listings as mockFallbackListings,
+  type Listing,
   type ListingCategory,
   type ListingType,
 } from "../../data/listings";
+import {
+  ApiClientError,
+  getListings,
+  getSavedListings,
+  isApiConfigured,
+  mapApiListingToDisplayListing,
+  saveListingApi,
+  unsaveListingApi,
+} from "../../lib/api";
+import { useAuthSession } from "../../lib/auth";
+import { useTranslations } from "../../lib/i18n";
+import {
+  readBrowserSavedListingIds,
+  useBrowserSavedListingIds,
+  writeBrowserSavedListingIds,
+} from "../../lib/savedListings";
 
 const colors = {
   brightRed: "#E22227",
   mainRed: "#C7080C",
-  darkRed: "#6C0102",
 };
 
 const categories = [
@@ -27,28 +43,195 @@ const categories = [
 
 const listingTypes = ["All", "Rent", "Sale"] as const;
 
-const savedListingsStorageKey = "mengistuSavedListings";
+type SortOption = "default" | "price_asc" | "price_desc" | "title_asc";
+
+const PAGE_SIZE = 6;
+
+type ListingsLoadState =
+  | {
+      status: "loading";
+      items: Listing[];
+      error: string | null;
+      isFallback: boolean;
+      currentPage: number;
+      totalPages: number;
+    }
+  | {
+      status: "live";
+      items: Listing[];
+      error: null;
+      isFallback: false;
+      currentPage: number;
+      totalPages: number;
+    }
+  | {
+      status: "fallback";
+      items: Listing[];
+      error: string | null;
+      isFallback: true;
+      currentPage: number;
+      totalPages: number;
+    };
+
+function getInitialListingsState(): ListingsLoadState {
+  if (!isApiConfigured()) {
+    return {
+      status: "fallback",
+      items: mockFallbackListings,
+      error: null,
+      isFallback: true,
+      currentPage: 1,
+      totalPages: 1,
+    };
+  }
+
+  return {
+    status: "loading",
+    items: [],
+    error: null,
+    isFallback: false,
+    currentPage: 1,
+    totalPages: 1,
+  };
+}
 
 export default function ExplorePage() {
   const heroVideoRef = useRef<HTMLVideoElement | null>(null);
+  const savedMessageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const { t } = useTranslations();
+  const copy = t.explore;
+  const session = useAuthSession();
 
+  const [loadState, setLoadState] = useState<ListingsLoadState>(
+    getInitialListingsState,
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<
     "All" | ListingCategory
   >("All");
-
   const [selectedType, setSelectedType] = useState<"All" | ListingType>("All");
   const [searchText, setSearchText] = useState("");
+  const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("default");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [liveSavedIds, setLiveSavedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+  const browserSavedIdList = useBrowserSavedListingIds();
 
   useEffect(() => {
     if (heroVideoRef.current) {
-      heroVideoRef.current.playbackRate = 0.40;
+      heroVideoRef.current.playbackRate = 0.4;
     }
   }, []);
 
-  const filteredListings = useMemo(() => {
-    return listings.filter((listing) => {
+  useEffect(() => {
+    if (!isApiConfigured()) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    getListings({ page: 1, limit: 24, signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+
+        const mapped = (response.data ?? []).map(mapApiListingToDisplayListing);
+        setLoadState({
+          status: "live",
+          items: mapped,
+          error: null,
+          isFallback: false,
+          currentPage: response.pagination?.page ?? 1,
+          totalPages: response.pagination?.totalPages ?? 1,
+        });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+
+        const reason =
+          err instanceof Error
+            ? err.message
+            : "Could not reach the listings service.";
+
+        setLoadState({
+          status: "fallback",
+          items: mockFallbackListings,
+          error: reason,
+          isFallback: true,
+          currentPage: 1,
+          totalPages: 1,
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [retryCount]);
+
+  useEffect(() => {
+    return () => {
+      if (savedMessageTimerRef.current) {
+        clearTimeout(savedMessageTimerRef.current);
+      }
+    };
+  }, []);
+
+  const useBrowserSaved = !isApiConfigured() || loadState.isFallback;
+
+  useEffect(() => {
+    if (useBrowserSaved || session.status !== "authenticated") {
+      return;
+    }
+
+    const controller = new AbortController();
+    getSavedListings(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setLiveSavedIds(new Set(res.data.map((entry) => entry.listing_id)));
+      })
+      .catch(() => {
+        // Keep current saved state if fetch fails
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [useBrowserSaved, session.status]);
+
+  const savedIds = useMemo(() => {
+    if (useBrowserSaved) {
+      return new Set(browserSavedIdList);
+    }
+    return session.status === "authenticated" ? liveSavedIds : new Set<string>();
+  }, [useBrowserSaved, browserSavedIdList, session.status, liveSavedIds]);
+
+  function handleRetryFetch() {
+    if (!isApiConfigured()) return;
+    setLoadState({
+      status: "loading",
+      items: [],
+      error: null,
+      isFallback: false,
+      currentPage: 1,
+      totalPages: 1,
+    });
+    setVisibleCount(PAGE_SIZE);
+    setRetryCount((count) => count + 1);
+  }
+
+  const filteredAndSortedListings = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    const minVal = minPrice.trim() === "" ? null : Number(minPrice);
+    const maxVal = maxPrice.trim() === "" ? null : Number(maxPrice);
+
+    const filtered = loadState.items.filter((listing) => {
       const matchesCategory =
         selectedCategory === "All" || listing.category === selectedCategory;
 
@@ -56,81 +239,177 @@ export default function ExplorePage() {
         selectedType === "All" || listing.type === selectedType;
 
       const matchesSearch =
-        listing.title.toLowerCase().includes(searchText.toLowerCase()) ||
-        listing.location.toLowerCase().includes(searchText.toLowerCase()) ||
-        listing.category.toLowerCase().includes(searchText.toLowerCase());
+        query === "" ||
+        listing.title.toLowerCase().includes(query) ||
+        listing.location.toLowerCase().includes(query) ||
+        listing.category.toLowerCase().includes(query) ||
+        listing.shortDescription.toLowerCase().includes(query);
 
-      const matchesPrice =
-        maxPrice.trim() === "" || listing.price <= Number(maxPrice);
+      const matchesMinPrice =
+        minVal === null || !Number.isFinite(minVal) || listing.price >= minVal;
 
-      return matchesCategory && matchesType && matchesSearch && matchesPrice;
+      const matchesMaxPrice =
+        maxVal === null || !Number.isFinite(maxVal) || listing.price <= maxVal;
+
+      return (
+        matchesCategory &&
+        matchesType &&
+        matchesSearch &&
+        matchesMinPrice &&
+        matchesMaxPrice
+      );
     });
-  }, [selectedCategory, selectedType, searchText, maxPrice]);
+
+    if (sortBy === "price_asc") {
+      return [...filtered].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === "price_desc") {
+      return [...filtered].sort((a, b) => b.price - a.price);
+    }
+    if (sortBy === "title_asc") {
+      return [...filtered].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return filtered;
+  }, [
+    loadState.items,
+    selectedCategory,
+    selectedType,
+    searchText,
+    minPrice,
+    maxPrice,
+    sortBy,
+  ]);
+
+  async function handleLoadMore() {
+    if (visibleCount < filteredAndSortedListings.length) {
+      setVisibleCount((prev) => prev + PAGE_SIZE);
+      return;
+    }
+
+    if (
+      loadState.status === "live" &&
+      loadState.currentPage < loadState.totalPages &&
+      !loadingMore
+    ) {
+      setLoadingMore(true);
+      try {
+        const nextPage = loadState.currentPage + 1;
+        const response = await getListings({ page: nextPage, limit: 24 });
+        const nextItems = (response.data ?? []).map(
+          mapApiListingToDisplayListing,
+        );
+        setLoadState((prev) => {
+          if (prev.status !== "live") return prev;
+          const existingIds = new Set(prev.items.map((item) => item.id));
+          const merged = [
+            ...prev.items,
+            ...nextItems.filter((item) => !existingIds.has(item.id)),
+          ];
+          return {
+            ...prev,
+            items: merged,
+            currentPage: response.pagination?.page ?? nextPage,
+            totalPages: response.pagination?.totalPages ?? prev.totalPages,
+          };
+        });
+        setVisibleCount((prev) => prev + PAGE_SIZE);
+      } catch {
+        // Keep currently loaded listings intact if next page fails
+      } finally {
+        setLoadingMore(false);
+      }
+    }
+  }
+
+  const displayedListings = filteredAndSortedListings.slice(0, visibleCount);
+  const canLoadMore =
+    visibleCount < filteredAndSortedListings.length ||
+    (loadState.status === "live" &&
+      loadState.currentPage < loadState.totalPages);
 
   function resetFilters() {
     setSelectedCategory("All");
     setSelectedType("All");
     setSearchText("");
+    setMinPrice("");
     setMaxPrice("");
+    setSortBy("default");
+    setVisibleCount(PAGE_SIZE);
   }
 
-  function getSavedListingIds() {
-    if (typeof window === "undefined") {
-      return [];
+  function showSavedToast(message: string, durationMs = 3000) {
+    setSavedMessage(message);
+    if (savedMessageTimerRef.current) {
+      clearTimeout(savedMessageTimerRef.current);
     }
+    savedMessageTimerRef.current = setTimeout(() => {
+      setSavedMessage("");
+    }, durationMs);
+  }
 
-    const savedValue = localStorage.getItem(savedListingsStorageKey);
+  async function toggleSaveListing(listingId: string, listingTitle: string) {
+    const currentlySaved = savedIds.has(listingId);
 
-    if (!savedValue) {
-      return [];
-    }
-
-    try {
-      const parsedValue = JSON.parse(savedValue);
-
-      if (Array.isArray(parsedValue)) {
-        return parsedValue as string[];
+    if (!useBrowserSaved) {
+      setTogglingId(listingId);
+      try {
+        if (currentlySaved) {
+          await unsaveListingApi(listingId);
+          setLiveSavedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(listingId);
+            return next;
+          });
+          showSavedToast(`${listingTitle} — ${copy.removedFromSaved}`);
+        } else {
+          await saveListingApi(listingId);
+          setLiveSavedIds((prev) => {
+            const next = new Set(prev);
+            next.add(listingId);
+            return next;
+          });
+          showSavedToast(`${listingTitle} — ${copy.savedToAccount}`);
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof ApiClientError
+            ? err.status === 401
+              ? `${listingTitle}: ${copy.signInToSave}`
+              : err.message
+            : currentlySaved
+              ? copy.unsaveFailed
+              : copy.saveFailed;
+        showSavedToast(msg, 4000);
+      } finally {
+        setTogglingId(null);
       }
-
-      return [];
-    } catch {
-      return [];
-    }
-  }
-
-  function saveListing(listingId: string, listingTitle: string) {
-    const currentSavedIds = getSavedListingIds();
-
-    if (currentSavedIds.includes(listingId)) {
-      setSavedMessage(`${listingTitle} is already saved.`);
-
-      setTimeout(() => {
-        setSavedMessage("");
-      }, 3000);
-
       return;
     }
 
-    const updatedSavedIds = [...currentSavedIds, listingId];
+    const currentSavedIds = readBrowserSavedListingIds();
 
-    localStorage.setItem(
-      savedListingsStorageKey,
-      JSON.stringify(updatedSavedIds)
-    );
+    if (currentlySaved || currentSavedIds.includes(listingId)) {
+      writeBrowserSavedListingIds(
+        currentSavedIds.filter((itemId) => itemId !== listingId),
+      );
+      showSavedToast(`${listingTitle} — ${copy.removedFromSaved}`);
+      return;
+    }
 
-    setSavedMessage(`${listingTitle} saved successfully.`);
-
-    setTimeout(() => {
-      setSavedMessage("");
-    }, 3000);
+    writeBrowserSavedListingIds([...currentSavedIds, listingId]);
+    showSavedToast(`${listingTitle} — ${copy.savedToPreview}`);
   }
 
   return (
-    <main className="min-h-screen bg-[#08080a] text-white">
+    <main
+      data-explicit-theme="true"
+      className="min-h-screen overflow-x-clip bg-[#08080a] text-white"
+    >
       <PublicNavbar />
 
-      <section className="relative overflow-hidden px-5 py-16 sm:px-8 md:px-10 md:py-20">
+      <section className="relative overflow-hidden px-4 py-10 sm:px-6 md:px-10 md:py-14">
         <div
+          aria-hidden="true"
           className="absolute inset-0"
           style={{
             background: `
@@ -142,7 +421,7 @@ export default function ExplorePage() {
           }}
         />
 
-        <div className="absolute inset-0 overflow-hidden">
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
           <video
             ref={heroVideoRef}
             src="/videos/explore-text-motion.mp4"
@@ -150,262 +429,443 @@ export default function ExplorePage() {
             muted
             loop
             playsInline
-            className="h-full w-full object-cover opacity-35 mix-blend-screen"
+            className="h-full w-full object-cover opacity-30 mix-blend-screen"
           />
-
-          <div className="absolute inset-0 bg-black/35" />
-
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08080a]/90 via-[#222831]/55 to-[#6C0102]/75" />
-
-          <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#08080a]" />
+          <div className="absolute inset-0 bg-black/45" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#08080a]/90 via-[#222831]/60 to-[#6C0102]/75" />
+          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#08080a]" />
         </div>
-
-        <div
-          className="absolute left-[8%] top-[18%] h-72 w-72 rounded-full blur-3xl motion-bg"
-          style={{ backgroundColor: "rgba(226,34,39,0.18)" }}
-        />
-
-        <div
-          className="absolute right-[10%] top-[8%] h-80 w-80 rounded-full blur-3xl motion-bg"
-          style={{ backgroundColor: "rgba(199,8,12,0.16)" }}
-        />
 
         <div className="relative z-10 mx-auto max-w-7xl">
           {savedMessage && (
-            <div className="motion-card mb-8 rounded-[2rem] border border-green-400/30 bg-green-500/10 p-5 backdrop-blur-xl">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="font-bold text-green-200">✅ {savedMessage}</p>
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-6 rounded-2xl border border-emerald-400/35 bg-emerald-950/70 p-4 backdrop-blur-xl"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm font-semibold text-emerald-100">
+                  {savedMessage}
+                </p>
 
                 <Link
                   href="/dashboard/saved"
-                  className="motion-button rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-black text-white transition hover:bg-white/20"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
                 >
-                  View Saved Listings
+                  {copy.viewSaved}
                 </Link>
               </div>
             </div>
           )}
 
-        <div className="animate-page-in text-center">
-  <p
-    className="mb-4 text-sm font-black uppercase tracking-[0.35em]"
-    style={{ color: colors.brightRed }}
-  >
-    Explore Listings
-  </p>
+          <div className="animate-page-in text-center">
+            <p className="mb-2 text-xs font-bold tracking-[0.22em] text-red-400 sm:text-sm">
+              {copy.eyebrow}
+            </p>
 
-  <h1 className="font-heading mx-auto max-w-5xl text-4xl font-black leading-tight sm:text-5xl md:text-7xl">
-    Real options, clear prices, direct contact.
-  </h1>
+            <h1 className="font-heading mx-auto max-w-4xl text-balance text-[clamp(1.85rem,4.4vw,3.5rem)] font-black leading-[1.12] tracking-tight text-white">
+              {copy.heading}
+            </h1>
 
-  <p className="mx-auto mt-6 max-w-3xl text-lg leading-8 text-gray-300 md:text-xl md:leading-9">
-    Browse available houses, apartments, cars, land, halls, and guest houses.
-    Prices are visible. Final discussion happens directly with Mengistu.
-  </p>
-</div>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-gray-200 sm:text-base sm:leading-7">
+              {copy.subtitle}
+            </p>
+          </div>
 
-          <div className="motion-card motion-card-delay-1 mt-10 grid gap-4 rounded-[2rem] border border-white/10 bg-white/[0.08] p-4 shadow-[0_25px_80px_rgba(0,0,0,0.38)] backdrop-blur-2xl md:grid-cols-4">
-            <input
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search location or title..."
-              className="rounded-2xl border border-white/10 bg-black/35 px-5 py-4 text-white outline-none placeholder:text-gray-400 focus:border-red-400 md:col-span-2"
-            />
+          <div
+            role="search"
+            aria-label="Filter and sort listings"
+            className="mt-8 grid gap-3 rounded-2xl border border-white/15 bg-black/55 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:grid-cols-2 lg:grid-cols-6"
+          >
+            <div className="sm:col-span-2">
+              <label htmlFor="explore-search" className="sr-only">
+                {copy.searchPlaceholder}
+              </label>
+              <input
+                id="explore-search"
+                type="search"
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                placeholder={copy.searchPlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/45 px-4 py-2.5 text-sm text-white placeholder:text-gray-400 focus:border-red-400"
+              />
+            </div>
 
-            <select
-              value={selectedType}
-              onChange={(e) =>
-                setSelectedType(e.target.value as "All" | ListingType)
-              }
-              className="rounded-2xl border border-white/10 bg-black/35 px-5 py-4 text-white outline-none focus:border-red-400"
-            >
-              {listingTypes.map((type) => (
-                <option key={type} className="bg-[#222831]">
-                  {type === "All" ? "Rent / Sale" : type}
+            <div>
+              <label htmlFor="explore-type" className="sr-only">
+                {copy.allTypes}
+              </label>
+              <select
+                id="explore-type"
+                value={selectedType}
+                onChange={(e) => {
+                  setSelectedType(e.target.value as "All" | ListingType);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/45 px-4 py-2.5 text-sm text-white focus:border-red-400"
+              >
+                {listingTypes.map((type) => (
+                  <option
+                    key={type}
+                    value={type}
+                    className="bg-[#181b20] text-white"
+                  >
+                    {type === "All"
+                      ? copy.allTypes
+                      : type === "Rent"
+                        ? copy.typeRent
+                        : copy.typeSale}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="explore-min-price" className="sr-only">
+                {copy.minPricePlaceholder}
+              </label>
+              <input
+                id="explore-min-price"
+                value={minPrice}
+                onChange={(e) => {
+                  setMinPrice(e.target.value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                type="number"
+                min="0"
+                placeholder={copy.minPricePlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/45 px-4 py-2.5 text-sm tabular-nums text-white placeholder:text-gray-400 focus:border-red-400"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="explore-max-price" className="sr-only">
+                {copy.maxPricePlaceholder}
+              </label>
+              <input
+                id="explore-max-price"
+                value={maxPrice}
+                onChange={(e) => {
+                  setMaxPrice(e.target.value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                type="number"
+                min="0"
+                placeholder={copy.maxPricePlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/45 px-4 py-2.5 text-sm tabular-nums text-white placeholder:text-gray-400 focus:border-red-400"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="explore-sort" className="sr-only">
+                {copy.sortLabel}
+              </label>
+              <select
+                id="explore-sort"
+                aria-label={copy.sortLabel}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/45 px-4 py-2.5 text-sm text-white focus:border-red-400"
+              >
+                <option value="default" className="bg-[#181b20] text-white">
+                  {copy.sortDefault}
                 </option>
-              ))}
-            </select>
-
-            <input
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              type="number"
-              min="0"
-              placeholder="Max price"
-              className="rounded-2xl border border-white/10 bg-black/35 px-5 py-4 text-white outline-none placeholder:text-gray-400 focus:border-red-400"
-            />
+                <option value="price_asc" className="bg-[#181b20] text-white">
+                  {copy.sortPriceAsc}
+                </option>
+                <option value="price_desc" className="bg-[#181b20] text-white">
+                  {copy.sortPriceDesc}
+                </option>
+                <option value="title_asc" className="bg-[#181b20] text-white">
+                  {copy.sortTitleAsc}
+                </option>
+              </select>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="px-5 pb-24 sm:px-8 md:px-10">
+      <section className="px-4 pb-20 sm:px-6 md:px-10">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-8 flex flex-wrap items-center gap-3">
-            {categories.map((category) => (
-              <button
-                key={category}
-                onClick={() =>
-                  setSelectedCategory(category as "All" | ListingCategory)
-                }
-                className={`rounded-full border px-5 py-3 text-sm font-bold transition ${
-                  selectedCategory === category
-                    ? "border-red-400 bg-red-500/20 text-white"
-                    : "border-white/10 bg-white/5 text-gray-300 hover:bg-white/10"
-                }`}
-              >
-                {category}
-              </button>
-            ))}
+          <div
+            role="group"
+            aria-label="Filter by category"
+            className="mb-6 flex flex-wrap items-center gap-2"
+          >
+            {categories.map((category) => {
+              const active = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSelectedCategory(category as "All" | ListingCategory);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`min-h-[40px] whitespace-nowrap rounded-lg border px-4 py-2 text-xs font-bold transition sm:text-sm ${
+                    active
+                      ? "border-red-400 bg-red-600/25 text-white"
+                      : "border-white/15 bg-white/5 text-gray-200 hover:bg-white/10"
+                  }`}
+                >
+                  {copy.categories[category]}
+                </button>
+              );
+            })}
 
             <button
+              type="button"
               onClick={resetFilters}
-              className="rounded-full border border-white/10 bg-black/20 px-5 py-3 text-sm font-bold text-gray-300 transition hover:bg-white/10 hover:text-white"
+              className="min-h-[40px] whitespace-nowrap rounded-lg border border-white/15 bg-black/40 px-4 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/10 hover:text-white sm:text-sm"
             >
-              Reset
+              {copy.reset}
             </button>
           </div>
 
-          <div className="mb-6 flex items-center justify-between gap-4">
-            <p className="text-sm text-gray-300">
-              Showing{" "}
-              <span className="font-black text-white">
-                {filteredListings.length}
-              </span>{" "}
-              listing(s)
-            </p>
-
-            <p className="hidden text-sm text-gray-400 md:block">
-              No online negotiation. Contact Mengistu directly.
-            </p>
-          </div>
-
-          <div className="grid gap-7 md:grid-cols-2 xl:grid-cols-3">
-            {filteredListings.map((listing, index) => (
-              <article
-                key={listing.id}
-                className={`group motion-card motion-hover-lift overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.06] shadow-[0_20px_70px_rgba(0,0,0,0.42)] backdrop-blur-xl hover:bg-white/[0.09] ${
-                  index === 0
-                    ? "motion-card-delay-1"
-                    : index === 1
-                      ? "motion-card-delay-2"
-                      : index === 2
-                        ? "motion-card-delay-3"
-                        : index === 3
-                          ? "motion-card-delay-4"
-                          : index === 4
-                            ? "motion-card-delay-5"
-                            : "motion-card-delay-6"
-                }`}
-              >
-                <div className="relative h-64 overflow-hidden">
-                  <img
-                    src={listing.imageUrl}
-                    alt={listing.imageAlt}
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
-                  />
-
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-transparent" />
-                  <div className="absolute inset-0 bg-red-950/10 mix-blend-multiply" />
-
-                  <div className="absolute left-5 top-5 rounded-full border border-white/20 bg-black/35 px-4 py-2 text-xs font-black uppercase tracking-wide backdrop-blur-md">
-                    {listing.type}
-                  </div>
-
-                  <div className="absolute right-5 top-5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-black uppercase tracking-wide backdrop-blur-md">
-                    {listing.status}
-                  </div>
-
-                  <div className="absolute bottom-5 left-5 right-5">
-                    <p className="text-sm font-semibold text-gray-200">
-                      {listing.location}
-                    </p>
-
-                    <h2 className="font-heading mt-2 text-2xl font-black">
-                      {listing.title}
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="p-6">
-                  <span
-                    className="rounded-full px-4 py-2 text-xs font-black uppercase tracking-wide text-white"
-                    style={{ backgroundColor: colors.darkRed }}
-                  >
-                    {listing.category}
-                  </span>
-
-                  <p
-                    className="mt-5 text-3xl font-black"
-                    style={{ color: colors.brightRed }}
-                  >
-                    {listing.priceLabel}
-                  </p>
-
-                  <p className="mt-4 leading-7 text-gray-300">
-                    {listing.shortDescription}
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    {listing.features.slice(0, 3).map((feature) => (
-                      <span
-                        key={feature}
-                        className="rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-gray-300"
-                      >
-                        {feature}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                    <Link
-                      href={`/listings/${listing.id}`}
-                      className="motion-button rounded-full border border-white/15 bg-white/5 px-5 py-3 text-center text-sm font-black text-white transition hover:bg-white/10"
-                    >
-                      Details
-                    </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => saveListing(listing.id, listing.title)}
-                      className="motion-button rounded-full border border-white/15 bg-white/5 px-5 py-3 text-center text-sm font-black text-white transition hover:bg-white/10"
-                    >
-                      Save
-                    </button>
-
-                    <Link
-                      href="/login?mode=signup"
-                      className="motion-button rounded-full px-5 py-3 text-center text-sm font-black text-white transition hover:scale-105"
-                      style={{
-                        background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                      }}
-                    >
-                      Contact
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {filteredListings.length === 0 && (
-            <div className="motion-card mt-10 rounded-[2rem] border border-white/10 bg-white/[0.06] p-10 text-center">
-              <h2 className="text-2xl font-black">No listings found</h2>
-
-              <p className="mt-3 text-gray-300">
-                Try a different category, search word, or price.
+          {loadState.isFallback && (
+            <div
+              role="status"
+              className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-950/50 px-5 py-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <p>
+                {loadState.error
+                  ? `${copy.fallbackWithErrorPrefix} (${loadState.error}).`
+                  : copy.fallbackNoApi}
               </p>
 
-              <button
-                onClick={resetFilters}
-                className="motion-button mt-6 rounded-full px-6 py-3 text-sm font-black text-white"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
-              >
-                Clear Filters
-              </button>
+              {isApiConfigured() && (
+                <button
+                  type="button"
+                  onClick={handleRetryFetch}
+                  className="min-h-[40px] shrink-0 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                >
+                  {copy.retryApi}
+                </button>
+              )}
             </div>
           )}
+
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-gray-200 tabular-nums">
+              {copy.showing}{" "}
+              <span className="font-bold text-white">
+                {loadState.status === "loading" ? "…" : displayedListings.length}
+              </span>{" "}
+              {loadState.status !== "loading" &&
+                filteredAndSortedListings.length > displayedListings.length && (
+                  <>
+                    {copy.of}{" "}
+                    <span className="font-bold text-white">
+                      {filteredAndSortedListings.length}
+                    </span>{" "}
+                  </>
+                )}
+              {copy.listingsWord}
+            </p>
+
+            <p className="text-xs text-gray-300 sm:text-sm">
+              {copy.noNegotiation}
+            </p>
+          </div>
+
+          {loadState.status === "loading" ? (
+            <div
+              aria-busy="true"
+              aria-label={copy.loadingLabel}
+              className="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+            >
+              {[0, 1, 2, 3, 4, 5].map((skeleton) => (
+                <div
+                  key={skeleton}
+                  className="flex h-[470px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.05]"
+                >
+                  <div className="h-60 w-full shrink-0 animate-pulse bg-white/10" />
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div className="space-y-3">
+                      <div className="h-4 w-36 animate-pulse rounded bg-white/10" />
+                      <div className="h-7 w-4/5 animate-pulse rounded bg-white/10" />
+                      <div className="h-8 w-36 animate-pulse rounded bg-red-500/20" />
+                      <div className="h-12 w-full animate-pulse rounded bg-white/10" />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-4">
+                      <div className="h-11 animate-pulse rounded-full bg-white/10" />
+                      <div className="h-11 animate-pulse rounded-full bg-white/10" />
+                      <div className="h-11 animate-pulse rounded-full bg-red-500/20" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                {displayedListings.map((listing) => {
+                  const isSaved = savedIds.has(listing.id);
+                  const isBusy = togglingId === listing.id;
+
+                  return (
+                    <article
+                      key={listing.id}
+                      className="group flex flex-col overflow-hidden rounded-3xl border border-white/12 bg-white/[0.05] shadow-[0_16px_50px_rgba(0,0,0,0.38)] transition hover:border-white/25 hover:bg-white/[0.08]"
+                    >
+                      <Link
+                        href={`/listings/${listing.id}`}
+                        aria-label={`${copy.details}: ${listing.title}`}
+                        className="relative block h-60 w-full shrink-0 cursor-pointer overflow-hidden bg-[#14161b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
+                      >
+                        <img
+                          src={listing.imageUrl}
+                          alt={listing.imageAlt}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.src = "/images/mengistu-logo-big.png";
+                          }}
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
+                        />
+
+                        <div className="absolute inset-x-4 bottom-4">
+                          <p className="text-xs font-medium text-gray-200">
+                            {copy.categories[listing.category]}
+                            <span aria-hidden="true"> · </span>
+                            {listing.type === "Rent"
+                              ? copy.typeRent
+                              : copy.typeSale}
+                            <span aria-hidden="true"> · </span>
+                            {copy.statuses[listing.status]}
+                          </p>
+
+                          <h2 className="font-heading mt-1 text-xl font-black leading-snug text-white">
+                            {listing.title}
+                          </h2>
+
+                          <p className="mt-0.5 text-xs text-gray-200">
+                            {listing.location}
+                          </p>
+                        </div>
+                      </Link>
+
+                      <div className="flex flex-1 flex-col justify-between p-5">
+                        <div>
+                          <p className="text-2xl font-black tabular-nums text-red-400">
+                            {listing.priceLabel}
+                          </p>
+
+                          <p className="mt-2.5 text-sm leading-6 text-gray-200">
+                            {listing.shortDescription}
+                          </p>
+
+                          <p className="mt-3 text-xs leading-5 text-gray-300">
+                            {listing.features.slice(0, 3).join(" · ")}
+                          </p>
+                        </div>
+
+                        <div className="mt-5 grid grid-cols-3 gap-2">
+                          <Link
+                            href={`/listings/${listing.id}`}
+                            className="flex min-h-[44px] items-center justify-center rounded-full border border-white/20 bg-white/5 px-3 py-2 text-center text-xs font-bold text-white transition hover:bg-white/15 sm:text-sm"
+                          >
+                            {copy.details}
+                          </Link>
+
+                          <button
+                            type="button"
+                            aria-pressed={isSaved}
+                            disabled={isBusy}
+                            onClick={() =>
+                              toggleSaveListing(listing.id, listing.title)
+                            }
+                            className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-center text-xs font-bold transition disabled:opacity-60 sm:text-sm ${
+                              isSaved
+                                ? "border-[#E22227] bg-[#C7080C] text-white shadow-[0_6px_18px_rgba(226,34,39,0.3)] hover:bg-[#E22227]"
+                                : "border-white/20 bg-white/5 text-white hover:bg-white/15"
+                            }`}
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="h-3.5 w-3.5 shrink-0"
+                              fill={isSaved ? "currentColor" : "none"}
+                              stroke="currentColor"
+                              strokeWidth={2.2}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                            </svg>
+                            <span>{isSaved ? copy.saved : copy.save}</span>
+                          </button>
+
+                          <Link
+                            href={`/login?mode=login&next=${encodeURIComponent(`/listings/${listing.id}`)}`}
+                            className="flex min-h-[44px] items-center justify-center rounded-full px-3 py-2 text-center text-xs font-bold text-white transition hover:brightness-110 sm:text-sm"
+                            style={{
+                              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+                            }}
+                          >
+                            {copy.contact}
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {canLoadMore && (
+                <div className="mt-10 text-center">
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
+                    className="min-h-[44px] rounded-full border border-white/25 bg-white/10 px-8 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-60"
+                  >
+                    {loadingMore ? copy.loadingMore : copy.loadMore}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {loadState.status !== "loading" &&
+            filteredAndSortedListings.length === 0 && (
+              <div className="mt-10 rounded-3xl border border-white/15 bg-white/[0.05] p-8 text-center">
+                <h2 className="font-heading text-2xl font-black text-white">
+                  {loadState.items.length === 0
+                    ? copy.emptyTitle
+                    : copy.noMatchesTitle}
+                </h2>
+
+                <p className="mt-3 text-sm text-gray-200 sm:text-base">
+                  {loadState.items.length === 0
+                    ? copy.emptyBody
+                    : copy.noMatchesBody}
+                </p>
+
+                {loadState.items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white"
+                    style={{
+                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+                    }}
+                  >
+                    {copy.clearFilters}
+                  </button>
+                )}
+              </div>
+            )}
         </div>
       </section>
     </main>

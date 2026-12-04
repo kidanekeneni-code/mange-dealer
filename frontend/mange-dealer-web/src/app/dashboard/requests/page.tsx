@@ -1,10 +1,37 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import ClientAuthGuard, {
+  useClientAuth,
+} from "../../../components/ClientAuthGuard";
 import ClientNavbar from "../../../components/ClientNavbar";
-import { listings, type Listing } from "../../../data/listings";
+import {
+  DEMO_REQUESTS_STORAGE_KEY,
+  initialDemoRequests,
+  loadDemoItems,
+  saveDemoItems,
+} from "../../../data/clientDemo";
+import {
+  listings as mockFallbackListings,
+  type Listing,
+} from "../../../data/listings";
+import {
+  ApiClientError,
+  createRequestApi,
+  getListing,
+  getListings,
+  getRequestById,
+  getRequests,
+  mapApiListingToDisplayListing,
+  type ApiClientRequest,
+  type ApiContactMethod,
+  type ApiRequestStatus,
+  type ApiRequestType,
+} from "../../../lib/api";
+import { useTranslations } from "../../../lib/i18n";
+import { useExtraTranslations } from "../../../lib/i18nExtra";
 
 const colors = {
   brightRed: "#E22227",
@@ -12,558 +39,921 @@ const colors = {
   darkRed: "#6C0102",
 };
 
-const requestTypes = [
-  "Request Viewing",
-  "Book Meeting",
-  "Custom Request",
-  "Deadline Request",
+const REQUEST_TYPE_OPTIONS: { value: ApiRequestType; label: string; desc: string }[] = [
+  { value: "viewing", label: "Viewing", desc: "Schedule a property or vehicle inspection" },
+  { value: "purchase", label: "Purchase", desc: "Express direct buying interest" },
+  { value: "rent", label: "Rent", desc: "Enquire about renting a real-estate listing" },
+  { value: "enquiry", label: "General Enquiry", desc: "Ask a question about this listing" },
 ];
 
-const categories = [
-  "House",
-  "Apartment",
-  "Car",
-  "Land",
-  "Hall",
-  "Guest House",
-  "Other",
-] as const;
-type RequestCategory = (typeof categories)[number];
-
-const requestTips = [
-  {
-    title: "Be specific",
-    text: "Tell Mengistu the type, location, budget, and deadline.",
-    icon: "🎯",
-  },
-  {
-    title: "Clear contact",
-    text: "Use a phone or WhatsApp number Mengistu can reach easily.",
-    icon: "📞",
-  },
-  {
-    title: "No online negotiation",
-    text: "This request only starts the process. Final discussion happens directly.",
-    icon: "🤝",
-  },
+const CONTACT_METHOD_OPTIONS: { value: ApiContactMethod; label: string }[] = [
+  { value: "phone", label: "Phone Call" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "email", label: "Email" },
+  { value: "telegram", label: "Telegram" },
 ];
 
-function RequestsContent() {
+const STATUS_FILTERS: { value: "all" | ApiRequestStatus; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "declined", label: "Declined" },
+  { value: "completed", label: "Completed" },
+];
+
+function statusBadgeStyle(status: ApiRequestStatus): string {
+  switch (status) {
+    case "approved":
+      return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
+    case "completed":
+      return "border-sky-400/35 bg-sky-500/15 text-sky-200";
+    case "declined":
+      return "border-red-400/35 bg-red-500/15 text-red-200";
+    default:
+      return "border-amber-400/35 bg-amber-500/15 text-amber-200";
+  }
+}
+
+function getTodayDateString(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function RequestsDashboardContent() {
   const searchParams = useSearchParams();
-  const listingId = searchParams.get("listing");
+  const initialListingParam = searchParams.get("listing")?.trim() ?? "";
+  const { user, isDemoMode } = useClientAuth();
+  const { t } = useTranslations();
+  const { extra } = useExtraTranslations();
+  const copy = extra.client;
 
-  const selectedListing = useMemo(() => {
-    if (!listingId) {
-      return null;
+  const [statusFilter, setStatusFilter] = useState<"all" | ApiRequestStatus>("all");
+  const [reloadTick, setReloadTick] = useState(0);
+
+  // Listing catalog for selector
+  const [catalogState, setCatalogState] = useState<{
+    key: string;
+    listings: Listing[];
+  }>({ key: "", listings: [] });
+
+  const catalogKey = `${isDemoMode ? "demo" : "live"}:${initialListingParam}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        setCatalogState({
+          key: catalogKey,
+          listings: mockFallbackListings,
+        });
+      });
+      return () => controller.abort();
     }
 
-    return listings.find((listing: Listing) => listing.id === listingId) ?? null;
-  }, [listingId]);
+    getListings({ page: 1, limit: 50, signal: controller.signal })
+      .then(async (res) => {
+        if (controller.signal.aborted) return;
+        const mapped = res.data.map(mapApiListingToDisplayListing);
+        if (
+          initialListingParam &&
+          !mapped.some((item) => item.id === initialListingParam)
+        ) {
+          try {
+            const single = await getListing(initialListingParam, {
+              signal: controller.signal,
+            });
+            if (!controller.signal.aborted && single.data) {
+              mapped.unshift(mapApiListingToDisplayListing(single.data));
+            }
+          } catch {
+            // Keep existing catalog list if the query listing could not be fetched
+          }
+        }
+        if (!controller.signal.aborted) {
+          setCatalogState({ key: catalogKey, listings: mapped });
+        }
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setCatalogState({ key: catalogKey, listings: [] });
+      });
 
-  const [requestType, setRequestType] = useState("Request Viewing");
-  const [category, setCategory] = useState<RequestCategory>(
-  (selectedListing?.category ?? "House") as RequestCategory
-);
+    return () => controller.abort();
+  }, [isDemoMode, initialListingParam, catalogKey]);
 
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [location, setLocation] = useState(selectedListing?.location ?? "");
-  const [budget, setBudget] = useState(selectedListing?.priceLabel ?? "");
-  const [deadline, setDeadline] = useState("");
-  const [contactMethod, setContactMethod] = useState("Phone Call");
-  const [message, setMessage] = useState(
-    selectedListing
-      ? `I am interested in ${selectedListing.title}. Please contact me about this listing.`
-      : ""
-  );
+  // Own requests list
+  const requestsKey = `${isDemoMode ? "demo" : user.id}:${statusFilter}:${reloadTick}`;
+  const [requestsState, setRequestsState] = useState<{
+    key: string;
+    items: ApiClientRequest[];
+    error: string | null;
+  }>({ key: "", items: [], error: null });
 
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [savedRequest, setSavedRequest] = useState<null | {
-    requestType: string;
-    category: string;
-    listingTitle: string;
-    listingPrice: string;
-    fullName: string;
-    phone: string;
-    location: string;
-    budget: string;
-    deadline: string;
-    contactMethod: string;
-    message: string;
-  }>(null);
+  useEffect(() => {
+    const controller = new AbortController();
 
-  function saveRequestPreview() {
-    const previewRequest = {
-      requestType,
-      category,
-      listingTitle: selectedListing?.title ?? "No specific listing selected",
-      listingPrice: selectedListing?.priceLabel ?? "Not attached",
-      fullName: fullName.trim() || "Not provided",
-      phone: phone.trim() || "Not provided",
-      location: location.trim() || "Not provided",
-      budget: budget.trim() || "Not provided",
-      deadline: deadline || "Not provided",
-      contactMethod,
-      message: message.trim() || "No message added",
-    };
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        const allDemo = loadDemoItems(
+          DEMO_REQUESTS_STORAGE_KEY,
+          initialDemoRequests,
+        );
+        const filtered =
+          statusFilter === "all"
+            ? allDemo
+            : allDemo.filter((item) => item.status === statusFilter);
+        setRequestsState({
+          key: requestsKey,
+          items: filtered,
+          error: null,
+        });
+      });
+      return () => controller.abort();
+    }
 
-    setSavedRequest(previewRequest);
-    setShowSuccess(true);
+    getRequests({
+      page: 1,
+      limit: 50,
+      status: statusFilter === "all" ? undefined : statusFilter,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setRequestsState({
+          key: requestsKey,
+          items: res.data,
+          error: null,
+        });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          err instanceof ApiClientError
+            ? err.status === 503
+              ? "Database is temporarily unavailable (503). Could not load your requests."
+              : err.message
+            : "Could not load your requests. Please try again.";
+        setRequestsState({
+          key: requestsKey,
+          items: [],
+          error: message,
+        });
+      });
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    return () => controller.abort();
+  }, [isDemoMode, statusFilter, requestsKey]);
+
+  // Request detail inspector (uses GET /api/requests/:id)
+  const [selectedDetail, setSelectedDetail] = useState<{
+    id: string;
+    loading: boolean;
+    data: ApiClientRequest | null;
+    error: string | null;
+  } | null>(null);
+
+  // Create form state
+  const [selectedListingId, setSelectedListingId] = useState(initialListingParam);
+  const [requestType, setRequestType] = useState<ApiRequestType>("viewing");
+  const [preferredDate, setPreferredDate] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
+  const [contactMethod, setContactMethod] = useState<ApiContactMethod>("phone");
+  const [phone, setPhone] = useState(user.phone ?? "");
+  const [budget, setBudget] = useState("");
+  const [location, setLocation] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  const selectedListing = useMemo(() => {
+    const id = selectedListingId.trim();
+    if (!id) return null;
+    return catalogState.listings.find((item) => item.id === id) ?? null;
+  }, [catalogState.listings, selectedListingId]);
+
+  const isSelectedVehicle = selectedListing?.category === "Car";
+  const loadingRequests = requestsState.key !== requestsKey;
+  const requests = requestsState.items;
+
+  async function handleInspectRequest(id: string) {
+    setSelectedDetail({ id, loading: true, data: null, error: null });
+
+    if (isDemoMode) {
+      const found =
+        loadDemoItems(DEMO_REQUESTS_STORAGE_KEY, initialDemoRequests).find(
+          (r) => r.id === id,
+        ) ?? null;
+      setSelectedDetail({
+        id,
+        loading: false,
+        data: found,
+        error: found ? null : "Request not found in demo data.",
+      });
+      return;
+    }
+
+    try {
+      const res = await getRequestById(id);
+      setSelectedDetail({
+        id,
+        loading: false,
+        data: res.data,
+        error: null,
+      });
+    } catch (err: unknown) {
+      setSelectedDetail({
+        id,
+        loading: false,
+        data: null,
+        error:
+          err instanceof ApiClientError
+            ? err.message
+            : "Could not load request details.",
+      });
+    }
   }
 
-  function clearForm() {
-    setRequestType("Request Viewing");
-    setCategory(selectedListing?.category ?? "House");
-    setFullName("");
-    setPhone("");
-    setLocation(selectedListing?.location ?? "");
-    setBudget(selectedListing?.priceLabel ?? "");
-    setDeadline("");
-    setContactMethod("Phone Call");
-    setMessage(
-      selectedListing
-        ? `I am interested in ${selectedListing.title}. Please contact me about this listing.`
-        : ""
-    );
-    setShowSuccess(false);
-    setSavedRequest(null);
+  async function handleCreateRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    setFormSuccess(null);
+
+    const trimmedListingId = selectedListingId.trim();
+    const trimmedMessage = message.trim();
+
+    if (!trimmedListingId) {
+      setFormError("Please select a listing for your request.");
+      return;
+    }
+
+    if (requestType === "rent" && isSelectedVehicle) {
+      setFormError(
+        "Vehicles on Mengistu are sale-only. Choose Viewing, Purchase, or Enquiry instead.",
+      );
+      return;
+    }
+
+    if (trimmedMessage.length < 5) {
+      setFormError("Please enter a short message (at least 5 characters).");
+      return;
+    }
+
+    if (trimmedMessage.length > 2000) {
+      setFormError("Message must be 2,000 characters or fewer.");
+      return;
+    }
+
+    if (preferredDate && preferredDate < getTodayDateString()) {
+      setFormError("Preferred date cannot be in the past.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    if (isDemoMode) {
+      const existing = loadDemoItems(
+        DEMO_REQUESTS_STORAGE_KEY,
+        initialDemoRequests,
+      );
+      const demoCreated: ApiClientRequest = {
+        id: `demo-req-${Date.now()}`,
+        listing_id: trimmedListingId,
+        client_name: user.full_name,
+        phone: phone.trim() || user.phone || "Not provided",
+        email: user.email,
+        preferred_contact_method: contactMethod,
+        request_type: requestType,
+        location: location.trim() || selectedListing?.location || null,
+        budget: budget.trim() || selectedListing?.priceLabel || null,
+        preferred_date: preferredDate || null,
+        preferred_time: preferredTime || null,
+        message: trimmedMessage,
+        status: "pending",
+        created_at: new Date().toISOString(),
+        listings: selectedListing
+          ? {
+              id: selectedListing.id,
+              title: selectedListing.title,
+              category:
+                selectedListing.category === "Car" ? "vehicle" : "real_estate",
+              listing_type: selectedListing.type === "Rent" ? "rent" : "sale",
+              price: selectedListing.price,
+              currency: "USD",
+              city: selectedListing.location,
+              status: "published",
+            }
+          : null,
+      };
+      saveDemoItems(DEMO_REQUESTS_STORAGE_KEY, [demoCreated, ...existing]);
+      setFormSuccess(
+        "Demo Preview request saved locally. Connect the backend API to submit live requests.",
+      );
+      setMessage("");
+      setPreferredDate("");
+      setPreferredTime("");
+      setReloadTick((n) => n + 1);
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      await createRequestApi({
+        listingId: trimmedListingId,
+        requestType,
+        message: trimmedMessage,
+        preferredDate: preferredDate || undefined,
+        preferredTime: preferredTime || undefined,
+        preferredContactMethod: contactMethod,
+        phone: phone.trim() || undefined,
+        budget: budget.trim() || undefined,
+        location: location.trim() || undefined,
+      });
+
+      setFormSuccess(
+        "Your request has been sent to Mengistu. You will receive a notification when it is reviewed.",
+      );
+      setMessage("");
+      setPreferredDate("");
+      setPreferredTime("");
+      setReloadTick((n) => n + 1);
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setFormError(err.message);
+      } else {
+        setFormError("Could not submit your request. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
       <ClientNavbar />
 
-      <section className="relative overflow-hidden px-5 py-12 sm:px-8 md:px-10 md:py-20">
+      <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
           className="absolute inset-0"
           style={{
             background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.22), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.18), transparent 28%),
-              radial-gradient(circle at 72% 82%, rgba(85,96,110,0.16), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 54%, #440101 100%)
+              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
+              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
+              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
             `,
           }}
         />
 
         <div className="relative z-10 mx-auto max-w-7xl">
-          {showSuccess && savedRequest && (
-            <div className="mb-8 rounded-[2rem] border border-green-400/30 bg-green-500/10 p-6 shadow-[0_20px_70px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className="text-sm font-black uppercase tracking-[0.35em] text-green-300">
-                    Saved Preview
-                  </p>
+          <Link
+            href="/dashboard"
+            className="mb-6 inline-flex min-h-[44px] items-center rounded-full border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white/20"
+          >
+            ← {copy.backToDashboard}
+          </Link>
 
-                  <h2 className="font-heading mt-3 text-3xl font-black">
-                    Request preview saved successfully ✅
-                  </h2>
-
-                  <p className="mt-3 leading-7 text-gray-300">
-                    This is only saved on the screen for now. Later, when we add
-                    Supabase, this will be saved in the database and Mengistu
-                    will see it privately.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={clearForm}
-                  className="rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-black text-white transition hover:bg-white/20"
-                >
-                  Clear
-                </button>
-              </div>
-
-              <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Request Type
-                  </p>
-                  <p className="mt-2 font-bold">{savedRequest.requestType}</p>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Category
-                  </p>
-                  <p className="mt-2 font-bold">{savedRequest.category}</p>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Client
-                  </p>
-                  <p className="mt-2 font-bold">{savedRequest.fullName}</p>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Contact
-                  </p>
-                  <p className="mt-2 font-bold">{savedRequest.phone}</p>
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Attached Listing
-                  </p>
-
-                  <p className="mt-2 font-bold">{savedRequest.listingTitle}</p>
-                  <p
-                    className="mt-2 text-lg font-black"
-                    style={{ color: colors.brightRed }}
-                  >
-                    {savedRequest.listingPrice}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-                  <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                    Location / Budget
-                  </p>
-
-                  <p className="mt-2 font-bold">{savedRequest.location}</p>
-                  <p className="mt-2 text-gray-300">{savedRequest.budget}</p>
-                </div>
-              </div>
-
-              <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-5">
-                <p className="text-xs font-black uppercase tracking-[0.25em] text-gray-400">
-                  Message
-                </p>
-
-                <p className="mt-3 leading-7 text-gray-300">
-                  {savedRequest.message}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p
-                className="text-sm font-black uppercase tracking-[0.35em]"
+                className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
                 style={{ color: colors.brightRed }}
               >
-                Requests / Booking
+                {copy.requestsEyebrow}
               </p>
-
-              <h1 className="font-heading mt-5 max-w-5xl text-5xl font-black leading-tight sm:text-6xl md:text-8xl">
-                Tell Mengistu what you need.
+              <h1 className="font-heading mt-3 text-3xl font-black leading-tight sm:text-5xl">
+                {copy.requestsHeading}
               </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-300 sm:text-base">
+                {copy.requestsSubtitle}
+              </p>
             </div>
 
             <Link
-              href="/dashboard"
-              className="rounded-full border border-white/15 bg-white/10 px-6 py-3 text-sm font-bold backdrop-blur-md transition hover:bg-white/20"
+              href="/explore"
+              className="rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
             >
-              ← Dashboard
+              {copy.browseListings}
             </Link>
           </div>
 
-          <p className="max-w-3xl text-lg leading-8 text-gray-300 md:text-xl md:leading-9">
-            This is where clients request a viewing, book a meeting, or describe
-            what they are looking for.
-          </p>
+          <div className="mt-8 grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
+            {/* Create Request Form */}
+            <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl sm:p-8">
+              <p
+                className="text-xs font-black uppercase tracking-[0.25em]"
+                style={{ color: colors.brightRed }}
+              >
+                {copy.sendRequestEyebrow}
+              </p>
+              <h2 className="font-heading mt-2 text-2xl font-black">
+                {copy.sendRequestHeading}
+              </h2>
 
-          <div className="mt-10 grid gap-8 lg:grid-cols-[0.72fr_1.28fr]">
-            <aside className="space-y-6">
-              {selectedListing && (
-                <div className="overflow-hidden rounded-[3rem] border border-red-400/20 bg-red-500/10 shadow-[0_30px_100px_rgba(0,0,0,0.4)] backdrop-blur-2xl">
-                  <div className="relative h-56 overflow-hidden">
-                    <img
-                      src={selectedListing.imageUrl}
-                      alt={selectedListing.imageAlt}
-                      className="h-full w-full object-cover"
-                    />
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-transparent" />
-
-                    <div className="absolute bottom-5 left-5 right-5">
-                      <p className="text-sm font-black uppercase tracking-[0.25em] text-red-200">
-                        Selected Listing
-                      </p>
-
-                      <h2 className="font-heading mt-2 text-3xl font-black">
-                        {selectedListing.title}
-                      </h2>
-                    </div>
-                  </div>
-
-                  <div className="p-7">
-                    <p
-                      className="text-3xl font-black"
-                      style={{ color: colors.brightRed }}
-                    >
-                      {selectedListing.priceLabel}
-                    </p>
-
-                    <p className="mt-3 leading-7 text-gray-300">
-                      {selectedListing.location}
-                    </p>
-
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      <span className="rounded-full border border-white/10 bg-black/20 px-4 py-2 text-xs font-bold">
-                        {selectedListing.category}
-                      </span>
-
-                      <span className="rounded-full border border-white/10 bg-black/20 px-4 py-2 text-xs font-bold">
-                        {selectedListing.type}
-                      </span>
-
-                      <span className="rounded-full border border-white/10 bg-black/20 px-4 py-2 text-xs font-bold">
-                        {selectedListing.status}
-                      </span>
-                    </div>
-
-                    <Link
-                      href={`/listings/${selectedListing.id}`}
-                      className="mt-6 inline-flex rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-black text-white transition hover:bg-white/20"
-                    >
-                      View Listing Again
-                    </Link>
-                  </div>
+              {formSuccess && (
+                <div
+                  role="status"
+                  className="mt-5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-100"
+                >
+                  {formSuccess}
                 </div>
               )}
 
-              <div className="rounded-[3rem] border border-red-400/20 bg-red-500/10 p-7 shadow-[0_30px_100px_rgba(0,0,0,0.4)] backdrop-blur-2xl">
-                <p
-                  className="text-sm font-black uppercase tracking-[0.35em]"
-                  style={{ color: colors.brightRed }}
+              {formError && (
+                <div
+                  role="alert"
+                  className="mt-5 rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-3 text-sm text-red-100"
                 >
-                  Before sending
-                </p>
+                  {formError}
+                </div>
+              )}
 
-                <h2 className="font-heading mt-4 text-4xl font-black">
-                  Make the request easy to understand.
-                </h2>
+              <form onSubmit={handleCreateRequest} className="mt-6 space-y-5">
+                <div>
+                    <label
+                      htmlFor="req-listing"
+                      className="block text-sm font-bold text-gray-200"
+                    >
+                      {copy.listingFieldLabel}{" "}
+                      <span className="text-red-400">*</span>
+                    </label>
+                    <select
+                      id="req-listing"
+                      value={selectedListingId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedListingId(nextId);
+                        const picked = catalogState.listings.find(
+                          (item) => item.id === nextId,
+                        );
+                        if (picked?.category === "Car" && requestType === "rent") {
+                          setRequestType("viewing");
+                        }
+                      }}
+                      className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                    >
+                      <option value="" className="bg-[#171b22]">
+                        {copy.selectListingPlaceholder}
+                      </option>
+                      {catalogState.listings.map((item) => (
+                        <option
+                          key={item.id}
+                          value={item.id}
+                          className="bg-[#171b22]"
+                        >
+                          {item.title} ({item.category} • {item.type} •{" "}
+                          {item.priceLabel})
+                        </option>
+                      ))}
+                    </select>
+                    {selectedListing && (
+                      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-xs">
+                        <span className="text-gray-300">
+                          <strong className="text-white">
+                            {selectedListing.title}
+                          </strong>{" "}
+                          — {selectedListing.location} ({selectedListing.priceLabel})
+                        </span>
+                        <Link
+                          href={`/listings/${selectedListing.id}`}
+                          className="shrink-0 font-bold text-red-300 hover:text-white"
+                        >
+                          {copy.viewShort} →
+                        </Link>
+                      </div>
+                    )}
+                  </div>
 
-                <p className="mt-5 leading-8 text-gray-300">
-                  The better the request, the easier it is for Mengistu to reply
-                  with useful information.
-                </p>
-              </div>
+                  <div>
+                    <span className="block text-sm font-bold text-gray-200">
+                      {copy.requestTypeLabel}{" "}
+                      <span className="text-red-400">*</span>
+                    </span>
+                    <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+                      {REQUEST_TYPE_OPTIONS.map((opt) => {
+                        const disabled =
+                          opt.value === "rent" && isSelectedVehicle;
+                        const active = requestType === opt.value;
+                        const optCopy = copy.requestTypeOptions[opt.value];
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => setRequestType(opt.value)}
+                            className={`rounded-xl border px-4 py-3 text-left transition ${
+                              active
+                                ? "border-red-400 bg-red-500/20 text-white"
+                                : "border-white/10 bg-black/30 text-gray-300 hover:bg-white/10"
+                            } disabled:cursor-not-allowed disabled:opacity-40`}
+                          >
+                            <p className="text-sm font-black">
+                              {optCopy?.label ?? opt.label}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-gray-400">
+                              {disabled
+                                ? copy.vehiclesSaleOnly
+                                : (optCopy?.desc ?? opt.desc)}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-              <div className="grid gap-4">
-                {requestTips.map((tip) => (
-                  <div
-                    key={tip.title}
-                    className="rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 backdrop-blur-xl transition hover:-translate-y-2 hover:bg-white/[0.1]"
-                  >
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-black/25 text-2xl">
-                      {tip.icon}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="req-date"
+                        className="block text-sm font-bold text-gray-200"
+                      >
+                        {copy.preferredDateLabel}
+                      </label>
+                      <input
+                        id="req-date"
+                        type="date"
+                        min={getTodayDateString()}
+                        value={preferredDate}
+                        onChange={(e) => setPreferredDate(e.target.value)}
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                      />
                     </div>
 
-                    <h3 className="font-heading mt-5 text-2xl font-black">
-                      {tip.title}
-                    </h3>
-
-                    <p className="mt-3 leading-7 text-gray-300">{tip.text}</p>
-                  </div>
-                ))}
-              </div>
-            </aside>
-
-            <div className="rounded-[3rem] border border-white/10 bg-white/[0.06] p-6 shadow-[0_30px_100px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-8">
-              <div className="mb-8">
-                <p
-                  className="text-sm font-black uppercase tracking-[0.35em]"
-                  style={{ color: colors.brightRed }}
-                >
-                  Request Form
-                </p>
-
-                <h2 className="font-heading mt-4 text-3xl font-black sm:text-4xl">
-                  Create a new request
-                </h2>
-
-                <p className="mt-3 leading-7 text-gray-300">
-                  Front-end preview for now. Later this will connect to
-                  Supabase and save the request under the client account.
-                </p>
-              </div>
-
-              <form className="space-y-6">
-                <div>
-                  <label className="text-sm font-bold text-gray-300">
-                    Request Type
-                  </label>
-
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    {requestTypes.map((type) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => setRequestType(type)}
-                        className={`rounded-2xl border px-5 py-4 text-left text-sm font-black transition ${
-                          requestType === type
-                            ? "border-red-400 bg-red-500/20 text-white"
-                            : "border-white/10 bg-black/25 text-gray-300 hover:bg-white/10"
-                        }`}
+                    <div>
+                      <label
+                        htmlFor="req-time"
+                        className="block text-sm font-bold text-gray-200"
                       >
-                        {type}
-                      </button>
-                    ))}
+                        {copy.preferredTimeLabel}
+                      </label>
+                      <input
+                        id="req-time"
+                        type="time"
+                        value={preferredTime}
+                        onChange={(e) => setPreferredTime(e.target.value)}
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="text-sm font-bold text-gray-300">
-                    Category
-                  </label>
-
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    {categories.map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => setCategory(item)}
-                        className={`rounded-full border px-5 py-3 text-sm font-bold transition ${
-                          category === item
-                            ? "border-red-400 bg-red-500/20 text-white"
-                            : "border-white/10 bg-black/25 text-gray-300 hover:bg-white/10"
-                        }`}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="req-contact"
+                        className="block text-sm font-bold text-gray-200"
                       >
-                        {item}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                        {copy.contactMethodLabel}
+                      </label>
+                      <select
+                        id="req-contact"
+                        value={contactMethod}
+                        onChange={(e) =>
+                          setContactMethod(e.target.value as ApiContactMethod)
+                        }
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none focus:border-red-400"
+                      >
+                        {CONTACT_METHOD_OPTIONS.map((opt) => (
+                          <option
+                            key={opt.value}
+                            value={opt.value}
+                            className="bg-[#171b22]"
+                          >
+                            {copy.contactMethods[opt.value] ?? opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Full Name
-                    </label>
-
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={(event) => setFullName(event.target.value)}
-                      placeholder="Your full name"
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Phone / WhatsApp
-                    </label>
-
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                      placeholder="+251..."
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Preferred Location
-                    </label>
-
-                    <input
-                      type="text"
-                      value={location}
-                      onChange={(event) => setLocation(event.target.value)}
-                      placeholder="Example: Bole, CMC, Adama..."
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                    />
+                    <div>
+                      <label
+                        htmlFor="req-phone"
+                        className="block text-sm font-bold text-gray-200"
+                      >
+                        {copy.phoneLabel}
+                      </label>
+                      <input
+                        id="req-phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+251 9XX XXX XXX"
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Budget
-                    </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="req-location"
+                        className="block text-sm font-bold text-gray-200"
+                      >
+                        {copy.areaNotesLabel}{" "}
+                        <span className="font-normal text-gray-400">
+                          {copy.optionalTag}
+                        </span>
+                      </label>
+                      <input
+                        id="req-location"
+                        type="text"
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        placeholder={copy.areaPlaceholder}
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                      />
+                    </div>
 
-                    <input
-                      type="text"
-                      value={budget}
-                      onChange={(event) => setBudget(event.target.value)}
-                      placeholder="Example: $700/month or $45,000"
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                    />
+                    <div>
+                      <label
+                        htmlFor="req-budget"
+                        className="block text-sm font-bold text-gray-200"
+                      >
+                        {copy.budgetLabel}{" "}
+                        <span className="font-normal text-gray-400">
+                          {copy.optionalTag}
+                        </span>
+                      </label>
+                      <input
+                        id="req-budget"
+                        type="text"
+                        value={budget}
+                        onChange={(e) => setBudget(e.target.value)}
+                        placeholder={copy.budgetPlaceholder}
+                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Needed Date / Deadline
-                    </label>
-
-                    <input
-                      type="date"
-                      value={deadline}
-                      onChange={(event) => setDeadline(event.target.value)}
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none focus:border-red-400"
-                    />
-                  </div>
 
                   <div>
-                    <label className="text-sm font-bold text-gray-300">
-                      Preferred Contact Method
-                    </label>
-
-                    <select
-                      value={contactMethod}
-                      onChange={(event) => setContactMethod(event.target.value)}
-                      className="mt-3 w-full rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none focus:border-red-400"
+                    <label
+                      htmlFor="req-message"
+                      className="block text-sm font-bold text-gray-200"
                     >
-                      <option className="bg-[#222831]">Phone Call</option>
-                      <option className="bg-[#222831]">WhatsApp</option>
-                      <option className="bg-[#222831]">Email</option>
-                      <option className="bg-[#222831]">Telegram</option>
-                    </select>
+                      {copy.messageLabel} <span className="text-red-400">*</span>
+                    </label>
+                    <textarea
+                      id="req-message"
+                      rows={4}
+                      required
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder={copy.messagePlaceholder}
+                      className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-black/45 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                    />
                   </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full rounded-xl px-6 py-3.5 text-sm font-black uppercase tracking-wide text-white shadow-[0_0_26px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                    style={{
+                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
+                    }}
+                  >
+                    {submitting ? copy.submittingRequest : copy.submitRequest}
+                  </button>
+                </form>
+              </section>
+
+              {/* My Requests List + Detail Drawer */}
+              <section className="space-y-5">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p
+                        className="text-xs font-black uppercase tracking-[0.25em]"
+                        style={{ color: colors.brightRed }}
+                      >
+                        {copy.myHistoryEyebrow}
+                      </p>
+                      <h2 className="font-heading mt-1 text-2xl font-black">
+                        {copy.submittedRequestsHeading}
+                      </h2>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((n) => n + 1)}
+                      className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
+                    >
+                      {t.common.refresh}
+                    </button>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {STATUS_FILTERS.map((f) => (
+                      <button
+                        key={f.value}
+                        type="button"
+                        onClick={() => setStatusFilter(f.value)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                          statusFilter === f.value
+                            ? "border-red-400 bg-red-500/20 text-white"
+                            : "border-white/10 bg-black/30 text-gray-300 hover:bg-white/10"
+                        }`}
+                      >
+                        {copy.requestStatuses[f.value] ?? f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {requestsState.error && (
+                    <div
+                      role="alert"
+                      className="mt-5 rounded-xl border border-red-400/35 bg-red-500/15 p-4 text-sm text-red-100"
+                    >
+                      {requestsState.error}
+                    </div>
+                  )}
+
+                  {loadingRequests ? (
+                    <div className="mt-5 space-y-3">
+                      <div className="h-24 animate-pulse rounded-xl bg-white/10" />
+                      <div className="h-24 animate-pulse rounded-xl bg-white/10" />
+                    </div>
+                  ) : requests.length === 0 ? (
+                    <div className="mt-5 rounded-xl border border-white/10 bg-black/25 p-6 text-center text-sm text-gray-300">
+                      {copy.noRequestsFilter}
+                    </div>
+                ) : (
+                  <ul className="mt-5 space-y-3">
+                    {requests.map((item) => {
+                      const linkedListing = Array.isArray(item.listings)
+                        ? item.listings[0]
+                        : item.listings;
+                      const isSelected = selectedDetail?.id === item.id;
+
+                      return (
+                        <li
+                          key={item.id}
+                          className={`rounded-xl border p-4 transition ${
+                            isSelected
+                              ? "border-red-400/60 bg-red-500/10"
+                              : "border-white/10 bg-black/30 hover:border-white/20"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-black text-white">
+                                {linkedListing?.title ||
+                                  copy.requestTypeOptions[item.request_type]
+                                    ?.label ||
+                                  item.request_type}
+                              </p>
+                              <p className="mt-0.5 text-xs text-gray-400">
+                                {copy.requestTypeOptions[item.request_type]
+                                  ?.label ?? item.request_type}{" "}
+                                • {copy.contactShort}:{" "}
+                                {copy.contactMethods[
+                                  item.preferred_contact_method
+                                ] ?? item.preferred_contact_method}
+                                {item.preferred_date
+                                  ? ` • ${copy.preferredLabel}: ${item.preferred_date}${
+                                      item.preferred_time
+                                        ? ` ${item.preferred_time}`
+                                        : ""
+                                    }`
+                                  : ""}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${statusBadgeStyle(item.status)}`}
+                            >
+                              {copy.requestStatuses[item.status] ?? item.status}
+                            </span>
+                          </div>
+
+                          <p className="mt-2.5 line-clamp-2 text-xs leading-5 text-gray-300">
+                            {item.message}
+                          </p>
+
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-gray-400">
+                              {copy.sentLabel}{" "}
+                              {new Date(item.created_at).toLocaleDateString()}
+                            </span>
+                            <div className="flex items-center gap-3">
+                              {item.listing_id && (
+                                <Link
+                                  href={`/listings/${item.listing_id}`}
+                                  className="font-bold text-gray-300 hover:text-white"
+                                >
+                                  {copy.listingShort}
+                                </Link>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleInspectRequest(item.id)}
+                                className="font-bold text-red-300 hover:text-white"
+                              >
+                                {copy.viewDetails} →
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {selectedDetail && (
+                <div className="rounded-2xl border border-red-400/30 bg-[#12141b] p-6 shadow-xl">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-heading text-lg font-black text-white">
+                      {copy.requestDetailsHeading}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDetail(null)}
+                      className="rounded-lg border border-white/15 px-2.5 py-1 text-xs font-bold text-gray-300 hover:bg-white/10 hover:text-white"
+                    >
+                      {t.nav.close}
+                    </button>
+                  </div>
+
+                  {selectedDetail.loading ? (
+                    <p className="mt-4 text-sm text-gray-300">
+                      {copy.loadingDetails}
+                    </p>
+                  ) : selectedDetail.error ? (
+                    <p className="mt-4 text-sm text-red-200">
+                      {selectedDetail.error}
+                    </p>
+                  ) : selectedDetail.data ? (
+                    <div className="mt-4 space-y-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                          {copy.statusLabel}
+                        </span>
+                        <span
+                          className={`rounded-md border px-2.5 py-0.5 text-xs font-black uppercase ${statusBadgeStyle(selectedDetail.data.status)}`}
+                        >
+                          {copy.requestStatuses[selectedDetail.data.status] ??
+                            selectedDetail.data.status}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5 text-xs">
+                        <div>
+                          <p className="text-gray-400">{copy.typeLabel}</p>
+                          <p className="mt-0.5 font-bold text-white">
+                            {copy.requestTypeOptions[
+                              selectedDetail.data.request_type
+                            ]?.label ?? selectedDetail.data.request_type}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-400">
+                            {copy.contactMethodLabel}
+                          </p>
+                          <p className="mt-0.5 font-bold text-white">
+                            {copy.contactMethods[
+                              selectedDetail.data.preferred_contact_method
+                            ] ?? selectedDetail.data.preferred_contact_method}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-400">
+                            {copy.preferredDateLabel}
+                          </p>
+                          <p className="mt-0.5 font-bold text-white">
+                            {selectedDetail.data.preferred_date ||
+                              copy.flexibleLabel}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-gray-400">
+                            {copy.preferredTimeLabel}
+                          </p>
+                          <p className="mt-0.5 font-bold text-white">
+                            {selectedDetail.data.preferred_time ||
+                              copy.flexibleLabel}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
+                        <p className="text-xs font-bold text-gray-400">
+                          {copy.messageLabel}
+                        </p>
+                        <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-gray-200">
+                          {selectedDetail.data.message}
+                        </p>
+                      </div>
+
+                      {selectedDetail.data.listing_id && (
+                        <Link
+                          href={`/listings/${selectedDetail.data.listing_id}`}
+                          className="inline-flex rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/15"
+                        >
+                          {copy.openLinkedListing} →
+                        </Link>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
-
-                <div>
-                  <label className="text-sm font-bold text-gray-300">
-                    Message
-                  </label>
-
-                  <textarea
-                    rows={6}
-                    value={message}
-                    onChange={(event) => setMessage(event.target.value)}
-                    placeholder="Describe what you need clearly..."
-                    className="mt-3 w-full resize-none rounded-2xl border border-white/10 bg-black/25 px-5 py-4 text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                  />
-                </div>
-
-                <div className="rounded-2xl border border-red-400/20 bg-red-500/10 p-5">
-                  <p className="text-sm leading-6 text-gray-200">
-                    By sending this request, you are asking Mengistu to contact
-                    you directly. Final price discussion and agreement do not
-                    happen inside the website.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={saveRequestPreview}
-                  className="w-full rounded-full px-6 py-4 text-sm font-black uppercase tracking-wide text-white shadow-[0_0_35px_rgba(226,34,39,0.35)] transition hover:scale-[1.02]"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
-                >
-                  Save Request Preview
-                </button>
-              </form>
-            </div>
+              )}
+            </section>
           </div>
         </div>
       </section>
@@ -571,16 +961,21 @@ function RequestsContent() {
   );
 }
 
+function RequestsFallback() {
+  const { extra } = useExtraTranslations();
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#08080a] text-sm font-bold text-gray-300">
+      {extra.client.loadingRequests}
+    </main>
+  );
+}
+
 export default function RequestsPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#08080a] text-white">
-          Loading request form...
-        </main>
-      }
-    >
-      <RequestsContent />
-    </Suspense>
+    <ClientAuthGuard>
+      <Suspense fallback={<RequestsFallback />}>
+        <RequestsDashboardContent />
+      </Suspense>
+    </ClientAuthGuard>
   );
 }

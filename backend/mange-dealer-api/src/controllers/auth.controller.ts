@@ -3,11 +3,17 @@ import bcrypt from "bcryptjs";
 import jwt, { SignOptions } from "jsonwebtoken";
 import { supabase } from "../config/supabase";
 import { env } from "../config/env";
+import {
+  clearSessionCookie,
+  getSessionCookieToken,
+  setSessionCookie,
+  verifyCookieCsrfOrigin,
+} from "../utils/authCookie";
 
 // CLIENT REGISTRATION
 export const register: RequestHandler = async (req, res, next) => {
   try {
-    const { fullName, email, password, phone } = req.body;
+    const { fullName, email, password, phone } = req.body ?? {};
 
     // Validate required fields
     if (!fullName || !email || !password) {
@@ -68,6 +74,18 @@ export const register: RequestHandler = async (req, res, next) => {
       return;
     }
 
+    let cleanPhone: string | null = null;
+    if (phone !== undefined && phone !== null && phone !== "") {
+      if (typeof phone !== "string" || phone.trim().length > 40) {
+        res.status(400).json({
+          success: false,
+          message: "Phone number must be 40 characters or fewer.",
+        });
+        return;
+      }
+      cleanPhone = phone.trim() || null;
+    }
+
     // Hash the password before saving it
     const passwordHash = await bcrypt.hash(password, 12);
 
@@ -77,7 +95,7 @@ export const register: RequestHandler = async (req, res, next) => {
       .insert({
         full_name: cleanName,
         email: cleanEmail,
-        phone: typeof phone === "string" ? phone.trim() || null : null,
+        phone: cleanPhone,
         password_hash: passwordHash,
         role: "client",
       })
@@ -101,16 +119,18 @@ export const register: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    // Generate JWT
+    // Generate JWT (pinned to HS256) and set HttpOnly cookie
     const token = jwt.sign({ role: data.role }, env.jwtSecret, {
+      algorithm: "HS256",
       subject: data.id,
       expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
     });
 
+    setSessionCookie(res, token, req);
+
     res.status(201).json({
       success: true,
       message: "Account created successfully.",
-      token,
       user: data,
     });
   } catch (error) {
@@ -121,7 +141,7 @@ export const register: RequestHandler = async (req, res, next) => {
 // CLIENT LOGIN
 export const login: RequestHandler = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
     if (
       typeof email !== "string" ||
@@ -176,13 +196,16 @@ export const login: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    // Generate JWT
+    // Generate JWT (pinned to HS256) and set HttpOnly cookie
     const token = jwt.sign({ role: user.role }, env.jwtSecret, {
+      algorithm: "HS256",
       subject: user.id,
       expiresIn: env.jwtExpiresIn as SignOptions["expiresIn"],
     });
 
-    // Never send password_hash to the frontend
+    setSessionCookie(res, token, req);
+
+    // Never send password_hash or raw JWT token to the frontend
     const safeUser = {
       id: user.id,
       full_name: user.full_name,
@@ -195,7 +218,6 @@ export const login: RequestHandler = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: "Login successful.",
-      token,
       user: safeUser,
     });
   } catch (error) {
@@ -247,4 +269,21 @@ export const getCurrentUser: RequestHandler = async (_req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+// LOG OUT (clears HttpOnly session cookie)
+export const logout: RequestHandler = (req, res) => {
+  if (getSessionCookieToken(req) && !verifyCookieCsrfOrigin(req)) {
+    res.status(403).json({
+      success: false,
+      message: "Cross-origin logout request rejected.",
+    });
+    return;
+  }
+
+  clearSessionCookie(res, req);
+  res.status(200).json({
+    success: true,
+    message: "Signed out successfully.",
+  });
 };

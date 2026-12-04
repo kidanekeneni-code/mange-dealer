@@ -1,10 +1,126 @@
 import { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
+import { env } from "../config/env";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
+import { recordAuditLog } from "../services/audit.service";
+import { getSessionCookieToken } from "../utils/authCookie";
 
 const allowedCategories = ["real_estate", "vehicle"];
 const allowedListingTypes = ["sale", "rent"];
+const MEDIA_BUCKET_NAME = "listing-media";
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const allowedPropertyDetailFields = [
+  "property_type",
+  "bedrooms",
+  "bathrooms",
+  "area_sqm",
+  "land_area_sqm",
+  "furnished",
+  "parking_spaces",
+  "floor_number",
+  "year_built",
+  "amenities",
+];
+
+const allowedVehicleDetailFields = [
+  "make",
+  "model",
+  "year",
+  "trim",
+  "mileage_km",
+  "fuel_type",
+  "transmission",
+  "body_type",
+  "condition",
+  "color",
+  "engine_capacity_cc",
+  "drivetrain",
+  "vin",
+  "import_status",
+];
+
+type MediaRecord = {
+  storage_path: string;
+  sort_order?: number | null;
+  created_at?: string | null;
+  [key: string]: unknown;
+};
+
+function formatListingWithMediaUrls<T extends { listing_media?: unknown }>(
+  listing: T,
+) {
+  const mediaList: MediaRecord[] = Array.isArray(listing.listing_media)
+    ? [...(listing.listing_media as MediaRecord[])]
+    : [];
+
+  mediaList.sort((a, b) => {
+    const orderDiff = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""));
+  });
+
+  const mediaWithUrls = mediaList.map((item) => {
+    const { data: publicUrlData } = supabase.storage
+      .from(MEDIA_BUCKET_NAME)
+      .getPublicUrl(item.storage_path);
+
+    return {
+      ...item,
+      publicUrl: publicUrlData.publicUrl,
+    };
+  });
+
+  return {
+    ...listing,
+    listing_media: mediaWithUrls,
+  };
+}
+
+function getParamId(rawId: string | string[] | undefined): string {
+  return Array.isArray(rawId) ? rawId[0] : (rawId ?? "");
+}
+
+async function isRequestFromActiveAdmin(req: Request): Promise<boolean> {
+  const authorization = req.headers.authorization;
+  let token: string | null = null;
+
+  if (authorization && authorization.startsWith("Bearer ")) {
+    token = authorization.slice("Bearer ".length).trim() || null;
+  } else {
+    token = getSessionCookieToken(req);
+  }
+
+  if (!token) {
+    return false;
+  }
+
+  let decoded: string | jwt.JwtPayload;
+  try {
+    decoded = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] });
+  } catch {
+    return false;
+  }
+
+  if (typeof decoded === "string" || typeof decoded.sub !== "string") {
+    return false;
+  }
+
+  const { data: user, error } = await supabase
+    .from("app_users")
+    .select("id, role, is_active")
+    .eq("id", decoded.sub)
+    .maybeSingle();
+
+  if (error || !user) {
+    return false;
+  }
+
+  return Boolean(user.is_active && user.role === "admin");
+}
 
 function createSlug(title: string) {
   const randomPart = Math.random().toString(36).substring(2, 8);
@@ -34,7 +150,7 @@ export const createListing = asyncHandler(
       longitude,
       propertyDetails,
       vehicleDetails,
-    } = req.body;
+    } = req.body ?? {};
 
     const adminId = res.locals.auth?.userId;
 
@@ -70,8 +186,33 @@ export const createListing = asyncHandler(
       throw new ApiError(400, "Price must be a valid non-negative number.");
     }
 
-    if (typeof city !== "string" || !city.trim()) {
-      throw new ApiError(400, "City is required.");
+    if (typeof city !== "string" || !city.trim() || city.trim().length > 120) {
+      throw new ApiError(400, "City is required and must be 120 characters or fewer.");
+    }
+
+    if (
+      currency !== undefined &&
+      (typeof currency !== "string" ||
+        !currency.trim() ||
+        currency.trim().length > 10)
+    ) {
+      throw new ApiError(400, "Currency must be a short valid code (e.g. ETB, USD).");
+    }
+
+    if (
+      region !== undefined &&
+      region !== null &&
+      (typeof region !== "string" || region.trim().length > 120)
+    ) {
+      throw new ApiError(400, "Region must be a string of 120 characters or fewer.");
+    }
+
+    if (
+      address !== undefined &&
+      address !== null &&
+      (typeof address !== "string" || address.trim().length > 300)
+    ) {
+      throw new ApiError(400, "Address must be a string of 300 characters or fewer.");
     }
 
     if (
@@ -94,10 +235,6 @@ export const createListing = asyncHandler(
       throw new ApiError(400, "Vehicles can only be listed for sale.");
     }
 
-    if (category === "real_estate" && listingType === "sale" && false) {
-      throw new ApiError(400, "Invalid listing type.");
-    }
-
     // Validate category-specific details
     if (category === "real_estate") {
       if (
@@ -111,6 +248,14 @@ export const createListing = asyncHandler(
           400,
           "Property details and property_type are required.",
         );
+      }
+
+      if (
+        Object.keys(propertyDetails).some(
+          (field) => !allowedPropertyDetailFields.includes(field),
+        )
+      ) {
+        throw new ApiError(400, "Invalid property detail fields.");
       }
 
       if (vehicleDetails !== undefined) {
@@ -135,6 +280,14 @@ export const createListing = asyncHandler(
           400,
           "Vehicle details, make, and model are required.",
         );
+      }
+
+      if (
+        Object.keys(vehicleDetails).some(
+          (field) => !allowedVehicleDetailFields.includes(field),
+        )
+      ) {
+        throw new ApiError(400, "Invalid vehicle detail fields.");
       }
 
       if (propertyDetails !== undefined) {
@@ -171,10 +324,10 @@ export const createListing = asyncHandler(
       .single();
 
     if (listingError || !listing) {
-      throw new ApiError(
-        500,
-        listingError?.message || "Could not create listing.",
-      );
+      if (listingError) {
+        console.error("Create listing database error:", listingError.message);
+      }
+      throw new ApiError(500, "Could not create listing.");
     }
 
     // Create the matching category-specific details
@@ -210,9 +363,10 @@ export const createListing = asyncHandler(
         );
       }
 
+      console.error("Create listing details error:", detailsError.message);
       throw new ApiError(
         400,
-        `Listing details could not be saved: ${detailsError.message}`,
+        "Listing details could not be saved. Verify the detail fields and try again.",
       );
     }
 
@@ -229,8 +383,11 @@ export const createListing = asyncHandler(
 
 export const getPublicListings = asyncHandler(
   async (req: Request, res: Response) => {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(
+      50,
+      Math.max(1, Math.floor(Number(req.query.limit) || 12)),
+    );
 
     const from = (page - 1) * limit;
     const to = from + limit - 1;
@@ -254,10 +411,14 @@ export const getPublicListings = asyncHandler(
       throw new ApiError(500, "Could not retrieve listings.");
     }
 
+    const formattedListings = (data ?? []).map((item) =>
+      formatListingWithMediaUrls(item),
+    );
+
     res.status(200).json({
       success: true,
       message: "Listings retrieved successfully.",
-      data,
+      data: formattedListings,
       pagination: {
         page,
         limit,
@@ -267,10 +428,58 @@ export const getPublicListings = asyncHandler(
     });
   },
 );
+
+export const getListingById = asyncHandler(
+  async (req: Request, res: Response) => {
+    const id = getParamId(req.params.id);
+
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new ApiError(404, "Listing not found.");
+    }
+
+    const isAdmin = await isRequestFromActiveAdmin(req);
+
+    let query = supabase
+      .from("listings")
+      .select(
+        `
+          *,
+          property_details (*),
+          vehicle_details (*),
+          listing_media (*)
+        `,
+      )
+      .eq("id", id);
+
+    if (!isAdmin) {
+      query = query.eq("status", "published");
+    }
+
+    const { data: listing, error } = await query.maybeSingle();
+
+    if (error) {
+      throw new ApiError(500, "Could not retrieve listing.");
+    }
+
+    if (!listing) {
+      throw new ApiError(404, "Listing not found.");
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Listing retrieved successfully.",
+      data: formatListingWithMediaUrls(listing),
+    });
+  },
+);
+
 export const getAdminListings = asyncHandler(
   async (req: Request, res: Response) => {
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(
+      50,
+      Math.max(1, Math.floor(Number(req.query.limit) || 12)),
+    );
 
     const from = (page - 1) * limit;
     const to = from + limit - 1;
@@ -293,10 +502,14 @@ export const getAdminListings = asyncHandler(
       throw new ApiError(500, "Could not retrieve admin listings.");
     }
 
+    const formattedListings = (data ?? []).map((item) =>
+      formatListingWithMediaUrls(item),
+    );
+
     res.status(200).json({
       success: true,
       message: "Admin listings retrieved successfully.",
-      data,
+      data: formattedListings,
       pagination: {
         page,
         limit,
@@ -309,12 +522,16 @@ export const getAdminListings = asyncHandler(
 
 export const updateListing = asyncHandler(
   async (req: Request, res: Response) => {
-    const { id } = req.params;
+    const id = getParamId(req.params.id);
+
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new ApiError(404, "Listing not found.");
+    }
 
     // Find the listing first
     const { data: existingListing, error: findError } = await supabase
       .from("listings")
-      .select("id, category")
+      .select("id, category, status")
       .eq("id", id)
       .maybeSingle();
 
@@ -344,7 +561,7 @@ export const updateListing = asyncHandler(
       status,
       created_by,
       id: bodyId,
-    } = req.body;
+    } = req.body ?? {};
 
     // Category and status are managed by separate operations
     if (
@@ -397,6 +614,20 @@ export const updateListing = asyncHandler(
         throw new ApiError(400, "Vehicles can only be listed for sale.");
       }
 
+      if (existingListing.status === "sold" && listingType !== "sale") {
+        throw new ApiError(
+          400,
+          "A sold listing cannot be changed to a rental listing.",
+        );
+      }
+
+      if (existingListing.status === "rented" && listingType !== "rent") {
+        throw new ApiError(
+          400,
+          "A rented listing cannot be changed to a sale listing.",
+        );
+      }
+
       updates.listing_type = listingType;
     }
 
@@ -409,27 +640,44 @@ export const updateListing = asyncHandler(
     }
 
     if (currency !== undefined) {
-      if (typeof currency !== "string" || !currency.trim()) {
-        throw new ApiError(400, "Currency must be a valid string.");
+      if (
+        typeof currency !== "string" ||
+        !currency.trim() ||
+        currency.trim().length > 10
+      ) {
+        throw new ApiError(400, "Currency must be a short valid string.");
       }
 
       updates.currency = currency.trim();
     }
 
     if (city !== undefined) {
-      if (typeof city !== "string" || !city.trim()) {
-        throw new ApiError(400, "City cannot be empty.");
+      if (typeof city !== "string" || !city.trim() || city.trim().length > 120) {
+        throw new ApiError(400, "City cannot be empty and must be 120 characters or fewer.");
       }
 
       updates.city = city.trim();
     }
 
     if (region !== undefined) {
-      updates.region = region;
+      if (
+        region !== null &&
+        (typeof region !== "string" || region.trim().length > 120)
+      ) {
+        throw new ApiError(400, "Region must be a string of 120 characters or fewer.");
+      }
+      updates.region = typeof region === "string" ? region.trim() || null : null;
     }
 
     if (address !== undefined) {
-      updates.address = address;
+      if (
+        address !== null &&
+        (typeof address !== "string" || address.trim().length > 300)
+      ) {
+        throw new ApiError(400, "Address must be a string of 300 characters or fewer.");
+      }
+      updates.address =
+        typeof address === "string" ? address.trim() || null : null;
     }
 
     if (latitude !== undefined) {
@@ -650,8 +898,12 @@ export const updateListing = asyncHandler(
 
 export const updateListingStatus = asyncHandler(
   async (req: Request, res: Response) => {
-    const { id } = req.params;
-    const { status } = req.body;
+    const id = getParamId(req.params.id);
+    const { status } = req.body ?? {};
+
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new ApiError(404, "Listing not found.");
+    }
 
     const allowedStatuses = [
       "draft",
@@ -738,6 +990,18 @@ export const updateListingStatus = asyncHandler(
     if (updateError) {
       throw new ApiError(500, "Could not update listing status.");
     }
+
+    await recordAuditLog({
+      actorId: res.locals.auth?.userId ?? null,
+      action: "listing.status_changed",
+      entityType: "listing",
+      entityId: id,
+      details: {
+        previousStatus: listing.status,
+        newStatus: status,
+      },
+      req,
+    });
 
     res.status(200).json({
       success: true,
