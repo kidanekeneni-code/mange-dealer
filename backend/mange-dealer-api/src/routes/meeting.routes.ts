@@ -4,8 +4,9 @@ import {
   createMeeting,
   rescheduleMeeting,
   updateMeetingStatus,
+  replyToMeeting,
 } from "../controllers/meeting.controller";
-import { authenticate } from "../middleware/authMiddleware";
+import { authenticate, requireAdmin } from "../middleware/authMiddleware";
 
 const router = Router();
 
@@ -14,6 +15,9 @@ router.get("/", authenticate, getMeetings);
 
 // Schedule a meeting linked to a request and/or listing
 router.post("/", authenticate, createMeeting);
+
+// Admin: guided reply (optional cancel + localized client notification)
+router.post("/:id/reply", authenticate, requireAdmin, replyToMeeting);
 
 // Update meeting status (scheduled / completed / cancelled)
 router.patch("/:id/status", authenticate, updateMeetingStatus);

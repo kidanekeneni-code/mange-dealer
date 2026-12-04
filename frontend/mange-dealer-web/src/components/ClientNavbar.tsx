@@ -3,8 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { signOutSession } from "../lib/auth";
+import { useEffect, useState } from "react";
+import {
+  DEMO_NOTIFICATIONS_STORAGE_KEY,
+  initialDemoNotifications,
+  loadDemoItems,
+} from "../data/clientDemo";
+import { getNotifications, isApiConfigured } from "../lib/api";
+import { isDemoSessionActive, signOutSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
 import LanguageSwitcher from "./LanguageSwitcher";
 import ThemeToggleButton from "./ThemeToggleButton";
@@ -22,7 +28,69 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [fetchedUnread, setFetchedUnread] = useState<number | undefined>(
+    undefined,
+  );
   const { t } = useTranslations();
+
+  useEffect(() => {
+    if (typeof unreadCount === "number") return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function loadUnread() {
+      if (isDemoSessionActive()) {
+        const demoItems = loadDemoItems(
+          DEMO_NOTIFICATIONS_STORAGE_KEY,
+          initialDemoNotifications,
+        );
+        if (!cancelled) {
+          setFetchedUnread(demoItems.filter((n) => !n.is_read).length);
+        }
+        return;
+      }
+
+      if (!isApiConfigured()) return;
+
+      try {
+        const res = await getNotifications({
+          page: 1,
+          limit: 1,
+          unreadOnly: true,
+          signal: controller.signal,
+        });
+        if (!cancelled) {
+          setFetchedUnread(res.unreadCount ?? 0);
+        }
+      } catch {
+        // Ignore transient badge fetch errors
+      }
+    }
+
+    void loadUnread();
+
+    function handleNotificationsChanged() {
+      void loadUnread();
+    }
+
+    window.addEventListener(
+      "mengistu:notifications-changed",
+      handleNotificationsChanged,
+    );
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.removeEventListener(
+        "mengistu:notifications-changed",
+        handleNotificationsChanged,
+      );
+    };
+  }, [unreadCount, pathname]);
+
+  const effectiveUnreadCount =
+    typeof unreadCount === "number" ? unreadCount : fetchedUnread;
 
   const navLinks = [
     { label: t.clientNav.overview, href: "/dashboard" },
@@ -84,8 +152,8 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
             const active = isActive(link.href);
             const showUnread =
               link.href === "/dashboard/notifications" &&
-              typeof unreadCount === "number" &&
-              unreadCount > 0;
+              typeof effectiveUnreadCount === "number" &&
+              effectiveUnreadCount > 0;
 
             return (
               <Link
@@ -101,7 +169,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
                 <span>{link.label}</span>
                 {showUnread && (
                   <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
-                    {unreadCount > 99 ? "99+" : unreadCount}
+                    {effectiveUnreadCount > 99 ? "99+" : effectiveUnreadCount}
                   </span>
                 )}
               </Link>
@@ -158,8 +226,8 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
               const active = isActive(link.href);
               const showUnread =
                 link.href === "/dashboard/notifications" &&
-                typeof unreadCount === "number" &&
-                unreadCount > 0;
+                typeof effectiveUnreadCount === "number" &&
+                effectiveUnreadCount > 0;
 
               return (
                 <Link
@@ -176,7 +244,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
                   <span>{link.label}</span>
                   {showUnread && (
                     <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
-                      {unreadCount}
+                      {effectiveUnreadCount}
                     </span>
                   )}
                 </Link>

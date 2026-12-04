@@ -788,6 +788,26 @@ export async function markAllNotificationsReadApi(): Promise<{
   });
 }
 
+export async function deleteNotificationApi(id: string): Promise<{
+  success: boolean;
+  message: string;
+  data: { id: string; unreadCount: number };
+}> {
+  return apiFetch(`/api/notifications/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function clearAllNotificationsApi(): Promise<{
+  success: boolean;
+  message: string;
+  data: { deletedCount: number; unreadCount: number };
+}> {
+  return apiFetch("/api/notifications", {
+    method: "DELETE",
+  });
+}
+
 // ============================================================================
 // Admin API Endpoints (Phase 6)
 // ============================================================================
@@ -1027,12 +1047,65 @@ export async function deleteListingMediaApi(
 
 export async function updateRequestStatusApi(
   id: string,
-  payload: { status: ApiRequestStatus; adminNotes?: string | null },
-): Promise<ApiRequestResponse> {
-  return apiFetch<ApiRequestResponse>(
+  payload: {
+    status: ApiRequestStatus;
+    adminNotes?: string | null;
+    notificationTitle?: string;
+    notificationMessage?: string;
+  },
+): Promise<ApiRequestResponse & { notificationCreated?: boolean }> {
+  return apiFetch<ApiRequestResponse & { notificationCreated?: boolean }>(
     `/api/requests/${encodeURIComponent(id)}/status`,
     {
       method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export type ApiAdminReplyPayload = {
+  decision: "approve" | "reject";
+  language: "English" | "አማርኛ" | "Afaan Oromo";
+  reason?: string;
+  listingTitle?: string;
+  notificationTitle: string;
+  notificationMessage: string;
+  adminNotes?: string | null;
+};
+
+export async function replyToRequestApi(
+  id: string,
+  payload: ApiAdminReplyPayload,
+): Promise<
+  ApiRequestResponse & {
+    statusUpdated: boolean;
+    notificationCreated: boolean;
+    notificationError?: string;
+  }
+> {
+  return apiFetch(
+    `/api/requests/${encodeURIComponent(id)}/reply`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function replyToMeetingApi(
+  id: string,
+  payload: Omit<ApiAdminReplyPayload, "adminNotes">,
+): Promise<
+  ApiMeetingResponse & {
+    statusUpdated: boolean;
+    notificationCreated: boolean;
+    notificationError?: string;
+  }
+> {
+  return apiFetch(
+    `/api/meetings/${encodeURIComponent(id)}/reply`,
+    {
+      method: "POST",
       body: JSON.stringify(payload),
     },
   );

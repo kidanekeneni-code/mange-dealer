@@ -91,3 +91,32 @@ export function extractMissingColumnName(
 
   return null;
 }
+
+/**
+ * Extracts the column name from a PostgreSQL 23502 NOT NULL violation error,
+ * e.g. `null value in column "notification_type" of relation "notifications" violates not-null constraint`.
+ */
+export function extractNotNullColumnName(
+  error: PostgrestErrorLike | null | undefined,
+): string | null {
+  if (!error) return null;
+  const msg = String(error.message ?? "");
+  if (error.code !== "23502" && !/violates not-null constraint/i.test(msg)) {
+    return null;
+  }
+  const match = msg.match(/null value in column\s+"([a-zA-Z0-9_]+)"/i);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Returns true when PostgreSQL reports a CHECK constraint violation (23514).
+ */
+export function isCheckConstraintError(
+  error: PostgrestErrorLike | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (error.code === "23514") return true;
+  const msg = String(error.message ?? "");
+  return /violates check constraint/i.test(msg);
+}
+

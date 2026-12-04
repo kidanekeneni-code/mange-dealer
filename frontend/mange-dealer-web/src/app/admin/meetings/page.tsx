@@ -31,6 +31,7 @@ import {
   getAdminListings,
   getMeetings,
   getRequests,
+  replyToMeetingApi,
   rescheduleMeetingApi,
   updateMeetingStatusApi,
   type ApiClientRequest,
@@ -609,37 +610,49 @@ function AdminMeetingsContent() {
       mtg && mtg.status === "scheduled" && payload.decision === "reject",
     );
 
+    let statusUpdated = false;
+    let notificationCreated = isDemoMode;
+
+    if (mtg) {
+      if (isDemoMode) {
+        if (shouldCancel) {
+          const allDemo = loadAdminDemoData(
+            DEMO_ADMIN_MEETINGS_KEY,
+            initialDemoAdminMeetings,
+          );
+          saveAdminDemoData(
+            DEMO_ADMIN_MEETINGS_KEY,
+            allDemo.map((m) =>
+              m.id === mtg.id ? { ...m, status: "cancelled" } : m,
+            ),
+          );
+          statusUpdated = true;
+        }
+      } else {
+        const replyResponse = await replyToMeetingApi(mtg.id, {
+          decision: payload.decision,
+          language: payload.language,
+          reason: payload.built.reasonLabel,
+          listingTitle: payload.target.listingTitle,
+          notificationTitle: payload.built.notificationTitle,
+          notificationMessage: payload.built.notificationMessage,
+        });
+        statusUpdated = Boolean(replyResponse.statusUpdated);
+        notificationCreated = Boolean(replyResponse.notificationCreated);
+      }
+    }
+
     const delivery = await deliverClientReplyEmail({
       target: payload.target,
       decision: payload.decision,
       language: payload.language,
       built: payload.built,
       isDemoMode,
-      statusUpdated: shouldCancel,
+      statusUpdated,
     });
 
-    let statusUpdated = false;
-    if (mtg && shouldCancel) {
-      if (isDemoMode) {
-        const allDemo = loadAdminDemoData(
-          DEMO_ADMIN_MEETINGS_KEY,
-          initialDemoAdminMeetings,
-        );
-        saveAdminDemoData(
-          DEMO_ADMIN_MEETINGS_KEY,
-          allDemo.map((m) =>
-            m.id === mtg.id ? { ...m, status: "cancelled" } : m,
-          ),
-        );
-        statusUpdated = true;
-      } else {
-        await updateMeetingStatusApi(mtg.id, "cancelled");
-        statusUpdated = true;
-      }
-    }
-
     setReloadTick((n) => n + 1);
-    return { ...delivery, statusUpdated };
+    return { ...delivery, statusUpdated, notificationCreated };
   }
 
   const inputClass =

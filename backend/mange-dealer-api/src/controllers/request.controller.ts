@@ -392,6 +392,54 @@ export const getRequestById = asyncHandler(
   },
 );
 
+async function resolveClientUserIdForRequest(
+  requestRow: Record<string, unknown>,
+  adminId: string,
+): Promise<string | null> {
+  const directUserId =
+    typeof requestRow.user_id === "string" && isValidUuid(requestRow.user_id)
+      ? requestRow.user_id
+      : null;
+
+  if (directUserId && directUserId !== adminId) {
+    return directUserId;
+  }
+
+  const candidateEmails = [requestRow.email, requestRow.client_email]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  for (const email of candidateEmails) {
+    const { data: matchedUser } = await supabase
+      .from("app_users")
+      .select("id, role")
+      .ilike("email", email)
+      .maybeSingle();
+
+    if (matchedUser?.id && matchedUser.id !== adminId) {
+      return matchedUser.id;
+    }
+  }
+
+  return directUserId;
+}
+
+function extractListingTitle(
+  listingsField: unknown,
+  fallbackTitle?: string,
+): string {
+  const row = Array.isArray(listingsField)
+    ? (listingsField[0] as Record<string, unknown> | undefined)
+    : (listingsField as Record<string, unknown> | null | undefined);
+  if (row && typeof row.title === "string" && row.title.trim()) {
+    return row.title.trim();
+  }
+  if (typeof fallbackTitle === "string" && fallbackTitle.trim()) {
+    return fallbackTitle.trim();
+  }
+  return "your requested listing";
+}
+
 export const updateRequestStatus = asyncHandler(
   async (req: Request, res: Response) => {
     const adminId = res.locals.auth?.userId;
@@ -406,7 +454,12 @@ export const updateRequestStatus = asyncHandler(
       throw new ApiError(404, "Request not found.");
     }
 
-    const { status, adminNotes } = req.body ?? {};
+    const {
+      status,
+      adminNotes,
+      notificationTitle,
+      notificationMessage,
+    } = req.body ?? {};
 
     if (
       typeof status !== "string" ||
@@ -420,11 +473,20 @@ export const updateRequestStatus = asyncHandler(
 
     const { data: existing, error: findError } = await supabase
       .from("client_requests")
-      .select("id, user_id, listing_id, request_type, status")
+      .select(
+        `
+          *,
+          listings (
+            id,
+            title
+          )
+        `,
+      )
       .eq("id", id)
       .maybeSingle();
 
     if (findError) {
+      logSupabaseError("requests.find_for_status", findError);
       throw new ApiError(500, "Could not retrieve request.");
     }
 
@@ -462,18 +524,38 @@ export const updateRequestStatus = asyncHandler(
       .single();
 
     if (updateError || !updated) {
+      logSupabaseError("requests.update_status", updateError);
       throw new ApiError(500, "Could not update request status.");
     }
 
-    if (existing.user_id) {
-      await createNotification({
-        userId: existing.user_id,
+    const targetUserId = await resolveClientUserIdForRequest(
+      existing as Record<string, unknown>,
+      adminId,
+    );
+    const listingTitle = extractListingTitle(
+      (existing as Record<string, unknown>).listings,
+    );
+
+    const customTitle =
+      typeof notificationTitle === "string" && notificationTitle.trim()
+        ? notificationTitle.trim().slice(0, 200)
+        : `Request ${status}`;
+    const customMessage =
+      typeof notificationMessage === "string" && notificationMessage.trim()
+        ? notificationMessage.trim().slice(0, 2000)
+        : `Your ${existing.request_type} request for "${listingTitle}" was ${status}.`;
+
+    let notificationCreated = false;
+    if (targetUserId) {
+      const notifResult = await createNotification({
+        userId: targetUserId,
         type: "request",
-        priority: status === "approved" ? "high" : "medium",
-        title: `Request ${status}`,
-        message: `Your ${existing.request_type} request status was updated to ${status}.`,
+        priority: status === "approved" || status === "declined" ? "high" : "medium",
+        title: customTitle,
+        message: customMessage,
         actionHref: "/dashboard/requests",
       });
+      notificationCreated = notifResult.created;
     }
 
     await recordAuditLog({
@@ -485,6 +567,7 @@ export const updateRequestStatus = asyncHandler(
         previousStatus: existing.status,
         newStatus: status,
         listingId: existing.listing_id,
+        notificationCreated,
       },
       req,
     });
@@ -493,6 +576,200 @@ export const updateRequestStatus = asyncHandler(
       success: true,
       message: `Request status changed to ${status} successfully.`,
       data: updated,
+      notificationCreated,
     });
   },
 );
+
+const ALLOWED_REPLY_DECISIONS = ["approve", "reject"] as const;
+const ALLOWED_REPLY_LANGUAGES = ["English", "አማርኛ", "Afaan Oromo"] as const;
+
+/**
+ * POST /api/requests/:id/reply
+ * Admin guided reply flow: updates request status (when transition is valid),
+ * saves admin notes, and ALWAYS creates an in-app notification for the client
+ * in the admin's chosen language with decision, listing, and reason.
+ */
+export const replyToRequest = asyncHandler(
+  async (req: Request, res: Response) => {
+    const adminId = res.locals.auth?.userId;
+
+    if (!adminId) {
+      throw new ApiError(401, "Authentication required.");
+    }
+
+    const id = getParam(req.params.id);
+
+    if (!isValidUuid(id)) {
+      throw new ApiError(404, "Request not found.");
+    }
+
+    const {
+      decision,
+      language,
+      reason,
+      listingTitle: bodyListingTitle,
+      notificationTitle,
+      notificationMessage,
+      adminNotes,
+    } = req.body ?? {};
+
+    if (
+      typeof decision !== "string" ||
+      !(ALLOWED_REPLY_DECISIONS as readonly string[]).includes(decision)
+    ) {
+      throw new ApiError(400, "decision must be either 'approve' or 'reject'.");
+    }
+
+    const resolvedLanguage =
+      typeof language === "string" &&
+      (ALLOWED_REPLY_LANGUAGES as readonly string[]).includes(language)
+        ? language
+        : "English";
+
+    if (
+      typeof notificationTitle !== "string" ||
+      !notificationTitle.trim() ||
+      notificationTitle.trim().length > 200
+    ) {
+      throw new ApiError(
+        400,
+        "notificationTitle is required and must be at most 200 characters.",
+      );
+    }
+
+    if (
+      typeof notificationMessage !== "string" ||
+      !notificationMessage.trim() ||
+      notificationMessage.trim().length > 2000
+    ) {
+      throw new ApiError(
+        400,
+        "notificationMessage is required and must be at most 2000 characters.",
+      );
+    }
+
+    if (
+      adminNotes !== undefined &&
+      adminNotes !== null &&
+      (typeof adminNotes !== "string" || adminNotes.length > 1000)
+    ) {
+      throw new ApiError(400, "adminNotes must be a string up to 1000 characters.");
+    }
+
+    const { data: existing, error: findError } = await supabase
+      .from("client_requests")
+      .select(
+        `
+          *,
+          listings (
+            id,
+            title
+          )
+        `,
+      )
+      .eq("id", id)
+      .maybeSingle();
+
+    if (findError) {
+      logSupabaseError("requests.reply.find", findError);
+      throw new ApiError(500, "Could not retrieve request.");
+    }
+
+    if (!existing) {
+      throw new ApiError(404, "Request not found.");
+    }
+
+    const nextStatus = decision === "approve" ? "approved" : "declined";
+    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
+    const canTransition = allowedNext.includes(nextStatus);
+
+    let updatedRecord: Record<string, unknown> = existing as Record<string, unknown>;
+    let statusUpdated = false;
+
+    const updates: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (canTransition) {
+      updates.status = nextStatus;
+    }
+
+    if (adminNotes !== undefined) {
+      updates.admin_notes =
+        typeof adminNotes === "string" ? adminNotes.trim() || null : null;
+    }
+
+    if (canTransition || adminNotes !== undefined) {
+      const { data: updated, error: updateError } = await supabase
+        .from("client_requests")
+        .update(updates)
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (updateError || !updated) {
+        logSupabaseError("requests.reply.update", updateError);
+        throw new ApiError(500, "Could not save reply status.");
+      }
+
+      updatedRecord = updated as Record<string, unknown>;
+      statusUpdated = canTransition;
+    }
+
+    const targetUserId = await resolveClientUserIdForRequest(
+      existing as Record<string, unknown>,
+      adminId,
+    );
+    const listingTitle = extractListingTitle(
+      (existing as Record<string, unknown>).listings,
+      typeof bodyListingTitle === "string" ? bodyListingTitle : undefined,
+    );
+
+    let notificationCreated = false;
+    let notificationError: string | undefined;
+
+    if (targetUserId) {
+      const notifResult = await createNotification({
+        userId: targetUserId,
+        type: "request",
+        priority: "high",
+        title: notificationTitle.trim().slice(0, 200),
+        message: notificationMessage.trim().slice(0, 2000),
+        actionHref: "/dashboard/requests",
+      });
+      notificationCreated = notifResult.created;
+      notificationError = notifResult.error;
+    } else {
+      notificationError = "No linked client user account found for this request.";
+    }
+
+    await recordAuditLog({
+      actorId: adminId,
+      action: "request.replied",
+      entityType: "client_request",
+      entityId: id,
+      details: {
+        decision,
+        language: resolvedLanguage,
+        reason: typeof reason === "string" ? reason.trim().slice(0, 200) : null,
+        listingId: existing.listing_id,
+        listingTitle,
+        statusUpdated,
+        newStatus: statusUpdated ? nextStatus : existing.status,
+        notificationCreated,
+      },
+      req,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Reply saved successfully.",
+      data: updatedRecord,
+      statusUpdated,
+      notificationCreated,
+      ...(notificationError ? { notificationError } : {}),
+    });
+  },
+);
+

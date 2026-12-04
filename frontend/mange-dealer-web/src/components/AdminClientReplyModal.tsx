@@ -33,6 +33,7 @@ export type ReplySendResult = {
   language: Language;
   built: BuiltClientReply;
   statusUpdated: boolean;
+  notificationCreated?: boolean;
 };
 
 type AdminClientReplyModalProps = {
@@ -245,7 +246,9 @@ export default function AdminClientReplyModal({
                   : copy.previewModeBody}
               </p>
               <ul className="mt-3 space-y-1 text-xs text-gray-200">
-                <li>• {copy.notifCreatedNote}</li>
+                {sentResult.notificationCreated !== false && (
+                  <li>• {copy.notifCreatedNote}</li>
+                )}
                 {sentResult.statusUpdated && (
                   <li>• {copy.statusUpdatedNote}</li>
                 )}

@@ -15,13 +15,27 @@ function normalizeNotificationRow(row: Record<string, unknown>) {
       ? rawPriority
       : "medium";
 
+  const rawType =
+    typeof row.type === "string" && row.type.trim()
+      ? row.type
+      : typeof row.notification_type === "string" && row.notification_type.trim()
+        ? row.notification_type
+        : "system";
+
+  const rawMessage =
+    typeof row.message === "string" && row.message.trim()
+      ? row.message
+      : typeof row.body === "string"
+        ? row.body
+        : "";
+
   return {
     id: String(row.id ?? ""),
     user_id: String(row.user_id ?? ""),
-    type: typeof row.type === "string" ? row.type : "system",
+    type: rawType,
     priority,
     title: typeof row.title === "string" ? row.title : "",
-    message: typeof row.message === "string" ? row.message : "",
+    message: rawMessage,
     action_href:
       typeof row.action_href === "string" ? row.action_href : null,
     is_read: Boolean(row.is_read),
@@ -276,4 +290,92 @@ export const markAllNotificationsRead = asyncHandler(
     });
   },
 );
+
+/**
+ * DELETE /api/notifications/:id
+ * Deletes a single notification owned strictly by the authenticated user.
+ */
+export const deleteNotification = asyncHandler(
+  async (req: Request, res: Response) => {
+    const userId = res.locals.auth?.userId;
+    if (!userId) {
+      throw new ApiError(401, "Authentication required.");
+    }
+
+    const id = getParam(req.params.id);
+    if (!isValidUuid(id)) {
+      throw new ApiError(404, "Notification not found.");
+    }
+
+    const { data: deleted, error: deleteError } = await supabase
+      .from("notifications")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select("id")
+      .maybeSingle();
+
+    if (deleteError) {
+      logSupabaseError("notifications.delete_one", deleteError);
+      throw new ApiError(500, "Could not delete notification.");
+    }
+
+    if (!deleted) {
+      throw new ApiError(404, "Notification not found.");
+    }
+
+    const { count: unreadCount, error: countError } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("is_read", false);
+
+    if (countError && !isMissingColumnError(countError)) {
+      logSupabaseError("notifications.delete_one.unread_count", countError);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Notification deleted.",
+      data: {
+        id: deleted.id,
+        unreadCount: unreadCount ?? 0,
+      },
+    });
+  },
+);
+
+/**
+ * DELETE /api/notifications
+ * Deletes ALL notifications owned strictly by the authenticated user.
+ */
+export const clearAllNotifications = asyncHandler(
+  async (_req: Request, res: Response) => {
+    const userId = res.locals.auth?.userId;
+    if (!userId) {
+      throw new ApiError(401, "Authentication required.");
+    }
+
+    const { data: deleted, error: deleteError } = await supabase
+      .from("notifications")
+      .delete()
+      .eq("user_id", userId)
+      .select("id");
+
+    if (deleteError) {
+      logSupabaseError("notifications.clear_all", deleteError);
+      throw new ApiError(500, "Could not clear notifications.");
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "All notifications cleared.",
+      data: {
+        deletedCount: deleted?.length ?? 0,
+        unreadCount: 0,
+      },
+    });
+  },
+);
+
 

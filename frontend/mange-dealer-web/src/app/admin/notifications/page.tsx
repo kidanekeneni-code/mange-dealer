@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AdminAuthGuard, {
   useAdminAuth,
 } from "../../../components/AdminAuthGuard";
@@ -14,6 +14,8 @@ import {
 } from "../../../data/adminDemo";
 import {
   ApiClientError,
+  clearAllNotificationsApi,
+  deleteNotificationApi,
   getNotifications,
   markAllNotificationsReadApi,
   markNotificationReadApi,
@@ -39,6 +41,12 @@ function priorityTone(priority: ApiNotification["priority"]): string {
   }
 }
 
+function notifyBadgesChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("mengistu:notifications-changed"));
+  }
+}
+
 function AdminNotificationsContent() {
   const { user, isDemoMode } = useAdminAuth();
   const { t } = useTranslations();
@@ -48,7 +56,10 @@ function AdminNotificationsContent() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${unreadOnly ? "unread" : "all"}:${reloadTick}`;
@@ -56,8 +67,20 @@ function AdminNotificationsContent() {
     key: string;
     items: ApiNotification[];
     unreadCount: number;
+    totalCount: number;
     error: string | null;
-  }>({ key: "", items: [], unreadCount: 0, error: null });
+  }>({ key: "", items: [], unreadCount: 0, totalCount: 0, error: null });
+
+  useEffect(() => {
+    if (!confirmClearOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !clearingAll) {
+        setConfirmClearOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [confirmClearOpen, clearingAll]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,6 +97,7 @@ function AdminNotificationsContent() {
           key: requestKey,
           items: unreadOnly ? allDemo.filter((n) => !n.is_read) : allDemo,
           unreadCount: unread,
+          totalCount: allDemo.length,
           error: null,
         });
       });
@@ -92,6 +116,7 @@ function AdminNotificationsContent() {
           key: requestKey,
           items: res.data,
           unreadCount: res.unreadCount ?? 0,
+          totalCount: res.pagination?.total ?? res.data.length,
           error: null,
         });
       })
@@ -101,10 +126,11 @@ function AdminNotificationsContent() {
           key: requestKey,
           items: [],
           unreadCount: 0,
+          totalCount: 0,
           error:
             err instanceof ApiClientError
               ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load notifications."
+                ? "Database unavailable (503). Could not load admin notifications."
                 : err.message
               : "Could not load admin notifications.",
         });
@@ -132,6 +158,7 @@ function AdminNotificationsContent() {
             : n,
         ),
       );
+      notifyBadgesChanged();
       setReloadTick((n) => n + 1);
       setBusyId(null);
       return;
@@ -139,6 +166,7 @@ function AdminNotificationsContent() {
 
     try {
       await markNotificationReadApi(id);
+      notifyBadgesChanged();
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
       setActionError(
@@ -168,6 +196,7 @@ function AdminNotificationsContent() {
           read_at: n.read_at ?? new Date().toISOString(),
         })),
       );
+      notifyBadgesChanged();
       setReloadTick((n) => n + 1);
       setMarkingAll(false);
       return;
@@ -175,6 +204,7 @@ function AdminNotificationsContent() {
 
     try {
       await markAllNotificationsReadApi();
+      notifyBadgesChanged();
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
       setActionError(
@@ -186,6 +216,82 @@ function AdminNotificationsContent() {
       setMarkingAll(false);
     }
   }
+
+  async function handleDeleteOne(id: string) {
+    setActionError(null);
+    setDeletingId(id);
+
+    if (isDemoMode) {
+      const allDemo = loadAdminDemoData(
+        DEMO_ADMIN_NOTIFS_KEY,
+        initialDemoAdminNotifications,
+      );
+      saveAdminDemoData(
+        DEMO_ADMIN_NOTIFS_KEY,
+        allDemo.filter((n) => n.id !== id),
+      );
+      notifyBadgesChanged();
+      setReloadTick((n) => n + 1);
+      setDeletingId(null);
+      return;
+    }
+
+    try {
+      const res = await deleteNotificationApi(id);
+      setState((prev) => ({
+        ...prev,
+        items: prev.items.filter((item) => item.id !== id),
+        unreadCount: res.data?.unreadCount ?? prev.unreadCount,
+        totalCount: Math.max(0, prev.totalCount - 1),
+      }));
+      notifyBadgesChanged();
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not delete notification.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleConfirmClearAll() {
+    setActionError(null);
+    setClearingAll(true);
+
+    if (isDemoMode) {
+      saveAdminDemoData(DEMO_ADMIN_NOTIFS_KEY, []);
+      notifyBadgesChanged();
+      setConfirmClearOpen(false);
+      setClearingAll(false);
+      setReloadTick((n) => n + 1);
+      return;
+    }
+
+    try {
+      await clearAllNotificationsApi();
+      setState((prev) => ({
+        ...prev,
+        items: [],
+        unreadCount: 0,
+        totalCount: 0,
+      }));
+      notifyBadgesChanged();
+      setConfirmClearOpen(false);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not clear notifications.",
+      );
+      setConfirmClearOpen(false);
+    } finally {
+      setClearingAll(false);
+    }
+  }
+
+  const canClearAll = !loading && (state.items.length > 0 || state.totalCount > 0);
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
@@ -227,14 +333,24 @@ function AdminNotificationsContent() {
               {state.unreadCount > 0 && (
                 <button
                   type="button"
-                  disabled={markingAll}
+                  disabled={markingAll || clearingAll}
                   onClick={handleMarkAllRead}
-                  className="rounded-xl px-4 py-2.5 text-xs font-black text-white disabled:opacity-50"
+                  className="cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black text-white transition hover:brightness-110 disabled:opacity-50"
                   style={{
                     background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
                   }}
                 >
                   {markingAll ? clientCopy.marking : clientCopy.markAllRead}
+                </button>
+              )}
+              {canClearAll && (
+                <button
+                  type="button"
+                  disabled={clearingAll}
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="cursor-pointer rounded-xl border border-red-400/40 bg-red-500/15 px-4 py-2.5 text-xs font-black text-red-100 transition hover:bg-red-500/30 disabled:opacity-50"
+                >
+                  {clearingAll ? clientCopy.clearing : clientCopy.clearAll}
                 </button>
               )}
             </div>
@@ -245,7 +361,7 @@ function AdminNotificationsContent() {
               <button
                 type="button"
                 onClick={() => setUnreadOnly(false)}
-                className={`rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                className={`cursor-pointer rounded-xl border px-4 py-2 text-xs font-bold transition ${
                   !unreadOnly
                     ? "border-red-400 bg-red-500/20 text-white"
                     : "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
@@ -256,7 +372,7 @@ function AdminNotificationsContent() {
               <button
                 type="button"
                 onClick={() => setUnreadOnly(true)}
-                className={`rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                className={`cursor-pointer rounded-xl border px-4 py-2 text-xs font-bold transition ${
                   unreadOnly
                     ? "border-red-400 bg-red-500/20 text-white"
                     : "border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10"
@@ -269,7 +385,7 @@ function AdminNotificationsContent() {
             <button
               type="button"
               onClick={() => setReloadTick((n) => n + 1)}
-              className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-gray-200 hover:bg-white/15"
+              className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-gray-200 hover:bg-white/15"
             >
               {t.common.refresh}
             </button>
@@ -287,7 +403,7 @@ function AdminNotificationsContent() {
                 <button
                   type="button"
                   onClick={() => setReloadTick((n) => n + 1)}
-                  className="rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase text-white"
+                  className="cursor-pointer rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase text-white"
                 >
                   {t.common.retry}
                 </button>
@@ -316,6 +432,7 @@ function AdminNotificationsContent() {
                 const safeHref = rawHref
                   ? sanitizeNextPath(rawHref, "/admin")
                   : null;
+                const isDeletingThis = deletingId === item.id;
 
                 return (
                   <li
@@ -327,7 +444,7 @@ function AdminNotificationsContent() {
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {!item.is_read && (
                             <span
@@ -353,7 +470,7 @@ function AdminNotificationsContent() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {safeHref && (
                           <Link
                             href={safeHref}
@@ -365,15 +482,45 @@ function AdminNotificationsContent() {
                         {!item.is_read && (
                           <button
                             type="button"
-                            disabled={busyId === item.id}
+                            disabled={busyId === item.id || isDeletingThis}
                             onClick={() => handleMarkRead(item.id)}
-                            className="rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-black text-red-100 hover:bg-red-500/35 disabled:opacity-40"
+                            className="cursor-pointer rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-black text-red-100 hover:bg-red-500/35 disabled:opacity-40"
                           >
                             {busyId === item.id
                               ? clientCopy.saving
                               : clientCopy.markRead}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={isDeletingThis || clearingAll}
+                          onClick={() => handleDeleteOne(item.id)}
+                          aria-label={clientCopy.deleteNotificationLabel}
+                          title={clientCopy.deleteNotificationLabel}
+                          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/5 text-gray-300 transition hover:border-red-400/50 hover:bg-red-500/20 hover:text-red-100 disabled:opacity-40"
+                        >
+                          {isDeletingThis ? (
+                            <span className="text-[10px] font-black">…</span>
+                          ) : (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                              <path d="M10 11v6" />
+                              <path d="M14 11v6" />
+                            </svg>
+                          )}
+                        </button>
                       </div>
                     </div>
                   </li>
@@ -383,6 +530,54 @@ function AdminNotificationsContent() {
           )}
         </div>
       </section>
+
+      {confirmClearOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-clear-all-notifs-title"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!clearingAll) setConfirmClearOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-red-400/35 bg-[#121318] p-6 text-white shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="admin-clear-all-notifs-title"
+              className="font-heading text-xl font-black text-white"
+            >
+              {clientCopy.clearAllConfirmTitle}
+            </h2>
+            <p className="mt-2.5 text-sm leading-6 text-gray-300">
+              {clientCopy.clearAllConfirmBody}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={() => setConfirmClearOpen(false)}
+                className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white disabled:opacity-50"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={handleConfirmClearAll}
+                className="cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black text-white shadow-[0_6px_20px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:opacity-50"
+                style={{
+                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+                }}
+              >
+                {clearingAll ? clientCopy.clearing : clientCopy.confirmClearAll}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

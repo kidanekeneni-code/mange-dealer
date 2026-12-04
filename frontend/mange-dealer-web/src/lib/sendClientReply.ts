@@ -117,6 +117,10 @@ export async function deliverClientReplyEmail(params: {
       replyRecord,
       ...existingReplies,
     ]);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("mengistu:notifications-changed"));
+    }
   }
 
   return {
@@ -126,6 +130,7 @@ export async function deliverClientReplyEmail(params: {
     language,
     built,
     statusUpdated,
+    notificationCreated: isDemoMode,
   };
 }
 

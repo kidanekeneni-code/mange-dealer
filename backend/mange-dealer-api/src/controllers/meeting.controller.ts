@@ -578,6 +578,51 @@ export const rescheduleMeeting = asyncHandler(
   },
 );
 
+async function resolveClientUserIdForMeeting(
+  meetingRow: Record<string, unknown>,
+  adminId: string,
+): Promise<string | null> {
+  const directUserId =
+    typeof meetingRow.user_id === "string" && isValidUuid(meetingRow.user_id)
+      ? meetingRow.user_id
+      : null;
+
+  if (directUserId && directUserId !== adminId) {
+    return directUserId;
+  }
+
+  const requestId =
+    typeof meetingRow.request_id === "string" && isValidUuid(meetingRow.request_id)
+      ? meetingRow.request_id
+      : null;
+
+  if (requestId) {
+    const { data: linkedRequest } = await supabase
+      .from("client_requests")
+      .select("user_id, email")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (linkedRequest?.user_id && linkedRequest.user_id !== adminId) {
+      return linkedRequest.user_id;
+    }
+
+    if (typeof linkedRequest?.email === "string" && linkedRequest.email.trim()) {
+      const { data: matchedUser } = await supabase
+        .from("app_users")
+        .select("id")
+        .ilike("email", linkedRequest.email.trim().toLowerCase())
+        .maybeSingle();
+
+      if (matchedUser?.id && matchedUser.id !== adminId) {
+        return matchedUser.id;
+      }
+    }
+  }
+
+  return directUserId;
+}
+
 export const updateMeetingStatus = asyncHandler(
   async (req: Request, res: Response) => {
     const actorId = res.locals.auth?.userId;
@@ -607,11 +652,12 @@ export const updateMeetingStatus = asyncHandler(
 
     const { data: existing, error: findError } = await supabase
       .from("meetings")
-      .select("id, user_id, client_name, scheduled_date, scheduled_time, status")
+      .select("id, request_id, user_id, client_name, scheduled_date, scheduled_time, status")
       .eq("id", id)
       .maybeSingle();
 
     if (findError) {
+      logSupabaseError("meetings.find_for_status", findError);
       throw new ApiError(500, "Could not retrieve meeting.");
     }
 
@@ -650,18 +696,23 @@ export const updateMeetingStatus = asyncHandler(
       .single();
 
     if (updateError || !updated) {
+      logSupabaseError("meetings.update_status", updateError);
       throw new ApiError(500, "Could not update meeting status.");
     }
 
     if (actorRole === "admin") {
-      if (existing.user_id && existing.user_id !== actorId) {
+      const targetUserId = await resolveClientUserIdForMeeting(
+        existing as Record<string, unknown>,
+        actorId,
+      );
+      if (targetUserId && targetUserId !== actorId) {
         await createNotification({
-          userId: existing.user_id,
+          userId: targetUserId,
           type: "meeting",
-          priority: "medium",
+          priority: "high",
           title: `Meeting ${status}`,
           message: `Your meeting on ${existing.scheduled_date} at ${existing.scheduled_time} was marked as ${status}.`,
-          actionHref: "/dashboard",
+          actionHref: "/dashboard/meetings",
         });
       }
 
@@ -682,7 +733,7 @@ export const updateMeetingStatus = asyncHandler(
         priority: "medium",
         title: `Meeting ${status} by client`,
         message: `${existing.client_name} marked the meeting on ${existing.scheduled_date} at ${existing.scheduled_time} as ${status}.`,
-        actionHref: "/admin/schedule",
+        actionHref: "/admin/meetings",
         excludeUserId: actorId,
       });
     }
@@ -694,3 +745,165 @@ export const updateMeetingStatus = asyncHandler(
     });
   },
 );
+
+const ALLOWED_REPLY_DECISIONS = ["approve", "reject"] as const;
+const ALLOWED_REPLY_LANGUAGES = ["English", "አማርኛ", "Afaan Oromo"] as const;
+
+/**
+ * POST /api/meetings/:id/reply
+ * Admin guided reply flow for meetings: cancels scheduled meetings on reject,
+ * keeps scheduled meetings on approve, and ALWAYS creates an in-app notification
+ * for the client in the admin's chosen language with decision, listing, and reason.
+ */
+export const replyToMeeting = asyncHandler(
+  async (req: Request, res: Response) => {
+    const adminId = res.locals.auth?.userId;
+
+    if (!adminId) {
+      throw new ApiError(401, "Authentication required.");
+    }
+
+    const id = getParam(req.params.id);
+
+    if (!isValidUuid(id)) {
+      throw new ApiError(404, "Meeting not found.");
+    }
+
+    const {
+      decision,
+      language,
+      reason,
+      listingTitle,
+      notificationTitle,
+      notificationMessage,
+    } = req.body ?? {};
+
+    if (
+      typeof decision !== "string" ||
+      !(ALLOWED_REPLY_DECISIONS as readonly string[]).includes(decision)
+    ) {
+      throw new ApiError(400, "decision must be either 'approve' or 'reject'.");
+    }
+
+    const resolvedLanguage =
+      typeof language === "string" &&
+      (ALLOWED_REPLY_LANGUAGES as readonly string[]).includes(language)
+        ? language
+        : "English";
+
+    if (
+      typeof notificationTitle !== "string" ||
+      !notificationTitle.trim() ||
+      notificationTitle.trim().length > 200
+    ) {
+      throw new ApiError(
+        400,
+        "notificationTitle is required and must be at most 200 characters.",
+      );
+    }
+
+    if (
+      typeof notificationMessage !== "string" ||
+      !notificationMessage.trim() ||
+      notificationMessage.trim().length > 2000
+    ) {
+      throw new ApiError(
+        400,
+        "notificationMessage is required and must be at most 2000 characters.",
+      );
+    }
+
+    const { data: existing, error: findError } = await supabase
+      .from("meetings")
+      .select("id, request_id, user_id, listing_id, client_name, scheduled_date, scheduled_time, status")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (findError) {
+      logSupabaseError("meetings.reply.find", findError);
+      throw new ApiError(500, "Could not retrieve meeting.");
+    }
+
+    if (!existing) {
+      throw new ApiError(404, "Meeting not found.");
+    }
+
+    const shouldCancel =
+      decision === "reject" && existing.status === "scheduled";
+
+    let updatedRecord: Record<string, unknown> = existing as Record<string, unknown>;
+    let statusUpdated = false;
+
+    if (shouldCancel) {
+      const { data: updated, error: updateError } = await supabase
+        .from("meetings")
+        .update({
+          status: "cancelled",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (updateError || !updated) {
+        logSupabaseError("meetings.reply.update", updateError);
+        throw new ApiError(500, "Could not update meeting status.");
+      }
+
+      updatedRecord = updated as Record<string, unknown>;
+      statusUpdated = true;
+    }
+
+    const targetUserId = await resolveClientUserIdForMeeting(
+      existing as Record<string, unknown>,
+      adminId,
+    );
+
+    let notificationCreated = false;
+    let notificationError: string | undefined;
+
+    if (targetUserId && targetUserId !== adminId) {
+      const notifResult = await createNotification({
+        userId: targetUserId,
+        type: "meeting",
+        priority: "high",
+        title: notificationTitle.trim().slice(0, 200),
+        message: notificationMessage.trim().slice(0, 2000),
+        actionHref: "/dashboard/meetings",
+      });
+      notificationCreated = notifResult.created;
+      notificationError = notifResult.error;
+    } else {
+      notificationError = "No linked client user account found for this meeting.";
+    }
+
+    await recordAuditLog({
+      actorId: adminId,
+      action: "meeting.replied",
+      entityType: "meeting",
+      entityId: id,
+      details: {
+        decision,
+        language: resolvedLanguage,
+        reason: typeof reason === "string" ? reason.trim().slice(0, 200) : null,
+        listingId: existing.listing_id,
+        listingTitle:
+          typeof listingTitle === "string" ? listingTitle.trim().slice(0, 200) : null,
+        statusUpdated,
+        newStatus: statusUpdated ? "cancelled" : existing.status,
+        notificationCreated,
+      },
+      req,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Meeting reply saved successfully.",
+      data: updatedRecord,
+      statusUpdated,
+      notificationCreated,
+      ...(notificationError ? { notificationError } : {}),
+    });
+  },
+);
+

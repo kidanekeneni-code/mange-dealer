@@ -164,6 +164,13 @@ export type ExtraTranslations = {
     notificationsEmptyHint: string;
     markRead: string;
     saving: string;
+    clearAll: string;
+    clearing: string;
+    clearAllConfirmTitle: string;
+    clearAllConfirmBody: string;
+    confirmClearAll: string;
+    deleteNotificationLabel: string;
+    deleting: string;
     priorityLabels: Record<"low" | "medium" | "high", string>;
     profileEyebrow: string;
     profileSubtitle: string;
@@ -777,6 +784,14 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
         "Updates about your viewing requests and scheduled meetings will appear here automatically.",
       markRead: "Mark Read",
       saving: "Saving...",
+      clearAll: "Clear All",
+      clearing: "Clearing...",
+      clearAllConfirmTitle: "Clear all notifications?",
+      clearAllConfirmBody:
+        "Are you sure? This will permanently remove all notifications from your inbox.",
+      confirmClearAll: "Yes, Clear All",
+      deleteNotificationLabel: "Delete notification",
+      deleting: "Deleting...",
       priorityLabels: { low: "Low", medium: "Medium", high: "High" },
       profileEyebrow: "Account Profile",
       profileSubtitle:
@@ -1427,6 +1442,14 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
         "Odeeffannoon waa'ee gaaffilee daawwannaa fi walgahiiwwan beellamamanii ofumaan asitti mul'ata.",
       markRead: "Dubbifame Jedhi",
       saving: "Olkaa'aa jira...",
+      clearAll: "Hunda Haqi",
+      clearing: "Haqaa jira...",
+      clearAllConfirmTitle: "Beeksisoota hunda haquu?",
+      clearAllConfirmBody:
+        "Mirkaneeffatteettaa? Kun beeksisoota hunda sanduuqa kee keessaa dhaabbataan haqa.",
+      confirmClearAll: "Eeyyee, Hunda Haqi",
+      deleteNotificationLabel: "Beeksisa haqi",
+      deleting: "Haqaa jira...",
       priorityLabels: { low: "Gadi aanaa", medium: "Giddugaleessa", high: "Ol'aanaa" },
       profileEyebrow: "Piroofaayilii Herregaa",
       profileSubtitle:
@@ -2079,6 +2102,14 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
         "ስለ ጉብኝት ጥያቄዎችዎ እና የተያዙ ቀጠሮዎች መረጃ በራስ-ሰር እዚህ ይታያል።",
       markRead: "ተነቧል በል",
       saving: "በማስቀመጥ ላይ...",
+      clearAll: "ሁሉንም አጽዳ",
+      clearing: "በማጽዳት ላይ...",
+      clearAllConfirmTitle: "ሁሉንም ማሳወቂያዎች ይጥፉ?",
+      clearAllConfirmBody:
+        "እርግጠኛ ነዎት? ይህ በመልዕክት ሳጥንዎ ውስጥ ያሉትን ሁሉንም ማሳወቂያዎች በቋሚነት ያጠፋል።",
+      confirmClearAll: "አዎ፣ ሁሉንም አጽዳ",
+      deleteNotificationLabel: "ማሳወቂያ ሰርዝ",
+      deleting: "በመሰረዝ ላይ...",
       priorityLabels: { low: "ዝቅተኛ", medium: "መካከለኛ", high: "ከፍተኛ" },
       profileEyebrow: "የመለያ መገለጫ",
       profileSubtitle:

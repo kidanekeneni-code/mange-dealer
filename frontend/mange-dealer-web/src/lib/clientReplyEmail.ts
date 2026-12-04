@@ -57,6 +57,8 @@ type EmailLanguageCopy = {
   rejectSubject: (listing: string) => string;
   approveNotifTitle: string;
   rejectNotifTitle: string;
+  approveMeetingNotifTitle: string;
+  rejectMeetingNotifTitle: string;
   meetingDetailsLine: (date: string, time?: string | null, location?: string | null) => string;
   notePrefix: string;
   signOff: string;
@@ -74,7 +76,9 @@ export const EMAIL_COPY_BY_LANGUAGE: Record<Language, EmailLanguageCopy> = {
     approveSubject: (listing) => `Update from Mengistu Dealer: ${listing} — Approved`,
     rejectSubject: (listing) => `Update from Mengistu Dealer: ${listing}`,
     approveNotifTitle: "Your request was approved",
-    rejectNotifTitle: "Update on your request",
+    rejectNotifTitle: "Your request was declined",
+    approveMeetingNotifTitle: "Your meeting was approved",
+    rejectMeetingNotifTitle: "Your meeting was declined",
     meetingDetailsLine: (date, time, location) =>
       `Scheduled / Preferred time: ${date}${time ? ` at ${time}` : ""}${location ? ` • ${location}` : ""}`,
     notePrefix: "Note:",
@@ -138,7 +142,9 @@ export const EMAIL_COPY_BY_LANGUAGE: Record<Language, EmailLanguageCopy> = {
     approveSubject: (listing) => `Odeeffannoo Mengistu Dealer irraa: ${listing} — Mirkanaa'eera`,
     rejectSubject: (listing) => `Odeeffannoo Mengistu Dealer irraa: ${listing}`,
     approveNotifTitle: "Gaaffiin kee mirkanaa'eera",
-    rejectNotifTitle: "Haaraa gaaffii kee irratti",
+    rejectNotifTitle: "Gaaffiin kee hin mirkanoofne",
+    approveMeetingNotifTitle: "Walgahiin kee mirkanaa'eera",
+    rejectMeetingNotifTitle: "Walgahiin kee hin mirkanoofne",
     meetingDetailsLine: (date, time, location) =>
       `Yeroo qabame / filatame: ${date}${time ? ` sa'aatii ${time}` : ""}${location ? ` • ${location}` : ""}`,
     notePrefix: "Yaadannoo:",
@@ -202,7 +208,9 @@ export const EMAIL_COPY_BY_LANGUAGE: Record<Language, EmailLanguageCopy> = {
     approveSubject: (listing) => `ከMengistu Dealer የመጣ መልእክት: ${listing} — ጸድቋል`,
     rejectSubject: (listing) => `ከMengistu Dealer የመጣ መልእክት: ${listing}`,
     approveNotifTitle: "ጥያቄዎ ጸድቋል",
-    rejectNotifTitle: "ስለ ጥያቄዎ ዝማኔ",
+    rejectNotifTitle: "ጥያቄዎ አልጸደቀም",
+    approveMeetingNotifTitle: "ቀጠሮዎ ጸድቋል",
+    rejectMeetingNotifTitle: "ቀጠሮዎ አልጸደቀም",
     meetingDetailsLine: (date, time, location) =>
       `የተያዘ / የተመረጠ ጊዜ: ${date}${time ? ` በ ${time}` : ""}${location ? ` • ${location}` : ""}`,
     notePrefix: "ማስታወሻ:",
@@ -349,13 +357,17 @@ export function buildClientReplyEmail(params: {
   }
 
   const notificationTitle =
-    decision === "approve"
-      ? langCopy.approveNotifTitle
-      : langCopy.rejectNotifTitle;
+    target.kind === "meeting"
+      ? decision === "approve"
+        ? langCopy.approveMeetingNotifTitle
+        : langCopy.rejectMeetingNotifTitle
+      : decision === "approve"
+        ? langCopy.approveNotifTitle
+        : langCopy.rejectNotifTitle;
 
   const notificationMessage =
     messageMode === "custom" && trimmedCustom.length > 0
-      ? `${target.listingTitle} (${decisionLabel}): ${trimmedCustom}`
+      ? `${target.listingTitle} (${decisionLabel}) — ${reasonEntry.label}: ${trimmedCustom}`
       : `${target.listingTitle} (${decisionLabel}) — ${reasonEntry.label}${
           trimmedNote ? `. ${trimmedNote}` : ""
         }`;

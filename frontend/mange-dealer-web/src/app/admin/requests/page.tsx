@@ -19,6 +19,7 @@ import {
 import {
   ApiClientError,
   getRequests,
+  replyToRequestApi,
   updateRequestStatusApi,
   type ApiClientRequest,
   type ApiRequestStatus,
@@ -240,47 +241,58 @@ function AdminRequestsContent() {
           (ALLOWED_TRANSITIONS[reqItem.status] ?? []).includes(nextStatus)),
     );
 
+    const noteText =
+      reqItem && notesById[reqItem.id] !== undefined
+        ? notesById[reqItem.id].trim()
+        : (reqItem?.admin_notes ?? "");
+    const summaryNote =
+      noteText ||
+      `[${payload.language}] ${payload.built.notificationTitle} — ${payload.built.reasonLabel}`;
+
+    let statusUpdated = false;
+    let notificationCreated = isDemoMode;
+
+    if (reqItem) {
+      if (isDemoMode) {
+        if (canUpdateStatus) {
+          const allDemo = loadAdminDemoData(
+            DEMO_ADMIN_REQUESTS_KEY,
+            initialDemoAdminRequests,
+          );
+          const updated = allDemo.map((item) =>
+            item.id === reqItem.id
+              ? { ...item, status: nextStatus, admin_notes: summaryNote }
+              : item,
+          );
+          saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
+          statusUpdated = true;
+        }
+      } else {
+        const replyResponse = await replyToRequestApi(reqItem.id, {
+          decision: payload.decision,
+          language: payload.language,
+          reason: payload.built.reasonLabel,
+          listingTitle: payload.target.listingTitle,
+          notificationTitle: payload.built.notificationTitle,
+          notificationMessage: payload.built.notificationMessage,
+          adminNotes: summaryNote,
+        });
+        statusUpdated = Boolean(replyResponse.statusUpdated);
+        notificationCreated = Boolean(replyResponse.notificationCreated);
+      }
+    }
+
     const delivery = await deliverClientReplyEmail({
       target: payload.target,
       decision: payload.decision,
       language: payload.language,
       built: payload.built,
       isDemoMode,
-      statusUpdated: canUpdateStatus,
+      statusUpdated,
     });
 
-    let statusUpdated = false;
-    if (reqItem && canUpdateStatus) {
-      const noteText =
-        notesById[reqItem.id] !== undefined
-          ? notesById[reqItem.id].trim()
-          : (reqItem.admin_notes ?? "");
-      const summaryNote =
-        noteText || `[${payload.language}] ${payload.built.notificationTitle}`;
-
-      if (isDemoMode) {
-        const allDemo = loadAdminDemoData(
-          DEMO_ADMIN_REQUESTS_KEY,
-          initialDemoAdminRequests,
-        );
-        const updated = allDemo.map((item) =>
-          item.id === reqItem.id
-            ? { ...item, status: nextStatus, admin_notes: summaryNote }
-            : item,
-        );
-        saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
-        statusUpdated = true;
-      } else {
-        await updateRequestStatusApi(reqItem.id, {
-          status: nextStatus,
-          adminNotes: summaryNote,
-        });
-        statusUpdated = true;
-      }
-    }
-
     setReloadTick((n) => n + 1);
-    return { ...delivery, statusUpdated };
+    return { ...delivery, statusUpdated, notificationCreated };
   }
 
   return (
