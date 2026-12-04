@@ -27,20 +27,18 @@ $$;
 -- 1. saved_listings
 -- ============================================================================
 create table if not exists public.saved_listings (
-  id uuid primary key default gen_random_uuid(),
+  id uuid default gen_random_uuid(),
   user_id uuid not null references public.app_users(id) on delete cascade,
   listing_id uuid not null references public.listings(id) on delete cascade,
   created_at timestamptz not null default now(),
-  unique (user_id, listing_id)
+  primary key (user_id, listing_id)
 );
 
 alter table public.saved_listings
+  add column if not exists id uuid default gen_random_uuid(),
   add column if not exists user_id uuid references public.app_users(id) on delete cascade,
   add column if not exists listing_id uuid references public.listings(id) on delete cascade,
   add column if not exists created_at timestamptz not null default now();
-
-create unique index if not exists idx_saved_listings_user_listing_unique
-  on public.saved_listings (user_id, listing_id);
 
 create index if not exists idx_saved_listings_user_id
   on public.saved_listings (user_id, created_at desc);
@@ -93,6 +91,8 @@ alter table public.client_requests
   add column if not exists created_at timestamptz not null default now(),
   add column if not exists updated_at timestamptz not null default now();
 
+alter table public.client_requests alter column client_email drop not null;
+
 create index if not exists idx_client_requests_status_created_at
   on public.client_requests (status, created_at desc);
 create index if not exists idx_client_requests_user_id
@@ -104,6 +104,9 @@ drop trigger if exists trg_client_requests_updated_at on public.client_requests;
 create trigger trg_client_requests_updated_at
   before update on public.client_requests
   for each row execute function public.set_updated_at();
+
+alter table public.client_requests drop constraint if exists client_requests_status_check;
+alter table public.client_requests add constraint client_requests_status_check check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress'));
 
 -- ============================================================================
 -- 3. meetings (create if missing + add Phase 3 columns if pre-existing)
