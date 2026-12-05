@@ -23,17 +23,20 @@ import {
   initialDemoWantedRequests,
   loadAdminDemoData,
   saveAdminDemoData,
+  type AdminClientRecord,
 } from "../../data/adminDemo";
 import {
   createAdminNoteApi,
   deleteAdminNoteApi,
   getAdminChatConversationsApi,
+  getAdminClientsApi,
   getAdminNotesApi,
   getAdminWantedRequestsApi,
   getMeetings,
   getNotifications,
   getRequests,
   replyToClientChatApi,
+  type ApiAdminClient,
   type ApiAdminNote,
   type ApiChatConversation,
   type ApiChatMessage,
@@ -192,7 +195,7 @@ function buildDemoAdminChatReply(input: {
         input.message.length > 140
           ? `${input.message.slice(0, 137)}...`
           : input.message,
-      action_href: "/dashboard",
+      action_href: "/dashboard?openChat=1",
       is_read: false,
       read_at: null,
       created_at: nowIso,
@@ -397,6 +400,7 @@ function AdminWorkdayContent() {
     requests: ApiClientRequest[];
     wantedRequests: ApiWantedRequest[];
     chatConversations: ApiChatConversation[];
+    clients: AdminClientRecord[];
     unreadNotifications: number;
     rawError: unknown | null;
   }>({
@@ -405,10 +409,13 @@ function AdminWorkdayContent() {
     requests: [],
     wantedRequests: [],
     chatConversations: [],
+    clients: [],
     unreadNotifications: 0,
     rawError: null,
   });
 
+  const [selectedStartChatClientId, setSelectedStartChatClientId] =
+    useState("");
   const [chatReplyDrafts, setChatReplyDrafts] = useState<Record<string, string>>(
     {},
   );
@@ -467,6 +474,10 @@ function AdminWorkdayContent() {
           DEMO_CHAT_MESSAGES_KEY,
           initialDemoChatMessages,
         );
+        const demoClients = loadAdminDemoData(
+          DEMO_ADMIN_CLIENTS_KEY,
+          initialDemoAdminClients,
+        );
         setNotes(demoNotes);
         setState({
           key: requestKey,
@@ -474,6 +485,7 @@ function AdminWorkdayContent() {
           requests: demoRequests,
           wantedRequests: demoWanted,
           chatConversations: buildDemoChatConversations(demoChatMsgs),
+          clients: demoClients,
           unreadNotifications: demoNotifs.filter((n) => !n.is_read).length,
           rawError: null,
         });
@@ -508,8 +520,13 @@ function AdminWorkdayContent() {
         message: "",
         data: [] as ApiChatConversation[],
       })),
+      getAdminClientsApi({ signal: controller.signal }).catch(() => ({
+        success: true,
+        message: "",
+        data: [] as ApiAdminClient[],
+      })),
     ])
-      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes, chatRes]) => {
+      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes, chatRes, clientsRes]) => {
         if (controller.signal.aborted) return;
         setNotes(notesRes.data ?? []);
         setState({
@@ -518,6 +535,14 @@ function AdminWorkdayContent() {
           requests: requestsRes.data,
           wantedRequests: wantedRes.data ?? [],
           chatConversations: chatRes.data ?? [],
+          clients: (clientsRes.data ?? []).map((client) => ({
+            id: client.id,
+            full_name: client.full_name,
+            email: client.email,
+            phone: client.phone || "—",
+            status: client.is_active === false ? "inactive" : "active",
+            created_at: client.created_at,
+          })),
           unreadNotifications: notifsRes.unreadCount ?? 0,
           rawError: null,
         });
@@ -530,6 +555,7 @@ function AdminWorkdayContent() {
           requests: [],
           wantedRequests: [],
           chatConversations: [],
+          clients: [],
           unreadNotifications: 0,
           rawError: err,
         });
@@ -720,6 +746,7 @@ function AdminWorkdayContent() {
       setChatReplyDrafts((prev) => ({ ...prev, [clientId]: "" }));
       setReplyingChatClientId(null);
       window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+      window.dispatchEvent(new Event("mengistu:notifications-changed"));
       return;
     }
 
@@ -1379,6 +1406,62 @@ function AdminWorkdayContent() {
                     }`}
               </span>
             </div>
+
+            {!loading && state.clients.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/35 p-3">
+                <label
+                  htmlFor="admin-dashboard-start-chat-client"
+                  className="text-xs font-bold text-gray-200"
+                >
+                  {extra.chat.adminSelectClientLabel}
+                </label>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+                  <select
+                    id="admin-dashboard-start-chat-client"
+                    value={selectedStartChatClientId}
+                    onChange={(e) => setSelectedStartChatClientId(e.target.value)}
+                    className="min-h-[38px] min-w-[200px] flex-1 rounded-xl border border-white/15 bg-[#161922] px-3 py-1.5 text-xs text-white outline-none focus:border-[#E22227] sm:max-w-xs"
+                  >
+                    <option value="">
+                      {extra.chat.adminSelectClientPlaceholder}
+                    </option>
+                    {state.clients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.full_name}
+                        {client.email && client.email !== "—"
+                          ? ` (${client.email})`
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selectedStartChatClientId}
+                    onClick={() => {
+                      const target = state.clients.find(
+                        (c) => c.id === selectedStartChatClientId,
+                      );
+                      if (!target) return;
+                      window.dispatchEvent(
+                        new CustomEvent("mengistu:open-chat", {
+                          detail: {
+                            clientId: target.id,
+                            clientName: target.full_name,
+                            clientEmail:
+                              target.email === "—" ? "" : target.email,
+                            clientPhone:
+                              target.phone === "—" ? null : target.phone,
+                          },
+                        }),
+                      );
+                    }}
+                    className="min-h-[38px] cursor-pointer rounded-xl bg-gradient-to-r from-[#E22227] to-[#C7080C] px-4 py-1.5 text-xs font-black text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {extra.chat.adminOpenChatBtn}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {loading ? (
               <div className="mt-4 space-y-3">

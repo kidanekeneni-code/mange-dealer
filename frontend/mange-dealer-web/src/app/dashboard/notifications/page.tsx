@@ -7,11 +7,12 @@ import ClientAuthGuard, {
 } from "../../../components/ClientAuthGuard";
 import ClientNavbar from "../../../components/ClientNavbar";
 import {
-  DEMO_NOTIFICATIONS_STORAGE_KEY,
-  initialDemoNotifications,
-  loadDemoItems,
-  saveDemoItems,
-} from "../../../data/clientDemo";
+  clearDemoNotificationsForClient,
+  deleteDemoNotificationForClient,
+  markAllDemoNotificationsReadForClient,
+  markDemoNotificationReadForClient,
+  readDemoNotificationsForClient,
+} from "../../../data/adminDemo";
 import {
   clearAllNotificationsApi,
   deleteNotificationApi,
@@ -95,15 +96,30 @@ function NotificationsContent() {
   }, [confirmClearOpen, clearingAll]);
 
   useEffect(() => {
+    function handleRefreshEvent() {
+      setReloadTick((n) => n + 1);
+    }
+    window.addEventListener(
+      "mengistu:notifications-changed",
+      handleRefreshEvent,
+    );
+    window.addEventListener("focus", handleRefreshEvent);
+    return () => {
+      window.removeEventListener(
+        "mengistu:notifications-changed",
+        handleRefreshEvent,
+      );
+      window.removeEventListener("focus", handleRefreshEvent);
+    };
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     if (isDemoMode) {
       Promise.resolve().then(() => {
         if (controller.signal.aborted) return;
-        const allDemo = loadDemoItems(
-          DEMO_NOTIFICATIONS_STORAGE_KEY,
-          initialDemoNotifications,
-        );
+        const allDemo = readDemoNotificationsForClient(user.id);
         const unread = allDemo.filter((n) => !n.is_read).length;
         setState({
           key: requestKey,
@@ -118,7 +134,7 @@ function NotificationsContent() {
 
     getNotifications({
       page: 1,
-      limit: 50,
+      limit: 100,
       unreadOnly,
       signal: controller.signal,
     })
@@ -144,7 +160,7 @@ function NotificationsContent() {
       });
 
     return () => controller.abort();
-  }, [isDemoMode, unreadOnly, requestKey]);
+  }, [isDemoMode, unreadOnly, requestKey, user.id]);
 
   const loading = state.key !== requestKey;
   const loadError = state.rawError
@@ -163,16 +179,7 @@ function NotificationsContent() {
     setBusyId(id);
 
     if (isDemoMode) {
-      const allDemo = loadDemoItems(
-        DEMO_NOTIFICATIONS_STORAGE_KEY,
-        initialDemoNotifications,
-      );
-      const updated = allDemo.map((n) =>
-        n.id === id
-          ? { ...n, is_read: true, read_at: new Date().toISOString() }
-          : n,
-      );
-      saveDemoItems(DEMO_NOTIFICATIONS_STORAGE_KEY, updated);
+      markDemoNotificationReadForClient(id);
       notifyBadgesChanged();
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -195,16 +202,7 @@ function NotificationsContent() {
     setMarkingAll(true);
 
     if (isDemoMode) {
-      const allDemo = loadDemoItems(
-        DEMO_NOTIFICATIONS_STORAGE_KEY,
-        initialDemoNotifications,
-      );
-      const updated = allDemo.map((n) => ({
-        ...n,
-        is_read: true,
-        read_at: n.read_at ?? new Date().toISOString(),
-      }));
-      saveDemoItems(DEMO_NOTIFICATIONS_STORAGE_KEY, updated);
+      markAllDemoNotificationsReadForClient(user.id);
       notifyBadgesChanged();
       setReloadTick((n) => n + 1);
       setMarkingAll(false);
@@ -227,12 +225,7 @@ function NotificationsContent() {
     setDeletingId(id);
 
     if (isDemoMode) {
-      const allDemo = loadDemoItems(
-        DEMO_NOTIFICATIONS_STORAGE_KEY,
-        initialDemoNotifications,
-      );
-      const remaining = allDemo.filter((n) => n.id !== id);
-      saveDemoItems(DEMO_NOTIFICATIONS_STORAGE_KEY, remaining);
+      deleteDemoNotificationForClient(id);
       notifyBadgesChanged();
       setReloadTick((n) => n + 1);
       setDeletingId(null);
@@ -260,7 +253,7 @@ function NotificationsContent() {
     setClearingAll(true);
 
     if (isDemoMode) {
-      saveDemoItems(DEMO_NOTIFICATIONS_STORAGE_KEY, []);
+      clearDemoNotificationsForClient(user.id);
       notifyBadgesChanged();
       setConfirmClearOpen(false);
       setClearingAll(false);

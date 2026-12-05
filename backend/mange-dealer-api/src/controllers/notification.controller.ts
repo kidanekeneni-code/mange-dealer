@@ -15,35 +15,59 @@ function normalizeNotificationRow(row: Record<string, unknown>) {
       ? rawPriority
       : "medium";
 
+  const rowType = typeof row.type === "string" ? row.type.trim() : "";
+  const legacyType =
+    typeof row.notification_type === "string"
+      ? row.notification_type.trim()
+      : "";
   const rawType =
-    typeof row.type === "string" && row.type.trim()
-      ? row.type
-      : typeof row.notification_type === "string" && row.notification_type.trim()
-        ? row.notification_type
-        : "system";
+    rowType && rowType !== "system"
+      ? rowType
+      : legacyType || rowType || "system";
 
   const rawMessage =
     typeof row.message === "string" && row.message.trim()
       ? row.message
-      : typeof row.body === "string"
+      : typeof row.body === "string" && row.body.trim()
         ? row.body
+        : typeof row.content === "string"
+          ? row.content
+          : "";
+
+  const rawTitle =
+    typeof row.title === "string" && row.title.trim()
+      ? row.title
+      : typeof row.subject === "string"
+        ? row.subject
         : "";
+
+  const rawHref =
+    typeof row.action_href === "string" && row.action_href.trim()
+      ? row.action_href
+      : typeof row.link === "string" && row.link.trim()
+        ? row.link
+        : typeof row.url === "string" && row.url.trim()
+          ? row.url
+          : null;
+
+  const rawCreatedAt =
+    typeof row.created_at === "string" && row.created_at.trim()
+      ? row.created_at
+      : typeof row.created === "string" && row.created.trim()
+        ? row.created
+        : new Date().toISOString();
 
   return {
     id: String(row.id ?? ""),
     user_id: String(row.user_id ?? ""),
     type: rawType,
     priority,
-    title: typeof row.title === "string" ? row.title : "",
+    title: rawTitle,
     message: rawMessage,
-    action_href:
-      typeof row.action_href === "string" ? row.action_href : null,
+    action_href: rawHref,
     is_read: Boolean(row.is_read),
     read_at: typeof row.read_at === "string" ? row.read_at : null,
-    created_at:
-      typeof row.created_at === "string"
-        ? row.created_at
-        : new Date().toISOString(),
+    created_at: rawCreatedAt,
   };
 }
 
@@ -58,10 +82,16 @@ export const getNotifications = asyncHandler(
       throw new ApiError(401, "Authentication required.");
     }
 
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate",
+    );
+    res.setHeader("Pragma", "no-cache");
+
     const { page, limit, from, to } = parsePagination(
       req.query as Record<string, unknown>,
-      20,
       50,
+      200,
     );
     const unreadOnly = req.query.unreadOnly === "true";
 
@@ -88,19 +118,32 @@ export const getNotifications = asyncHandler(
         .or("is_read.eq.false,is_read.is.null"),
     ]);
 
-    // Fallback if live notifications table lacks is_read
+    // Fallback if live notifications table lacks is_read or created_at
     if (error && isMissingColumnError(error)) {
       logSupabaseError("notifications.list.schema_fallback", error);
-      const fallbackRes = await supabase
+      let fallbackRes = await supabase
         .from("notifications")
         .select("*", { count: "exact" })
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .range(from, to);
 
-      data = fallbackRes.data;
+      if (fallbackRes.error && isMissingColumnError(fallbackRes.error)) {
+        fallbackRes = await supabase
+          .from("notifications")
+          .select("*", { count: "exact" })
+          .eq("user_id", userId)
+          .range(from, to);
+      }
+
+      const rawRows = (fallbackRes.data ?? []) as Record<string, unknown>[];
+      const filteredRows = unreadOnly
+        ? rawRows.filter((row) => !Boolean(row.is_read))
+        : rawRows;
+
+      data = filteredRows;
       error = fallbackRes.error;
-      count = fallbackRes.count;
+      count = unreadOnly ? filteredRows.length : fallbackRes.count;
     }
 
     if (unreadError && isMissingColumnError(unreadError)) {

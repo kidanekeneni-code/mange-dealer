@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { getAuditLogs } from "../controllers/audit.controller";
+import { getAdminAllClients } from "../controllers/chat.controller";
 import {
   createAdminNote,
   deleteAdminNote,
@@ -8,6 +9,9 @@ import {
 import { authenticate, requireAdmin } from "../middleware/authMiddleware";
 
 const router = Router();
+
+// Admin-only client directory (includes newly registered clients before any requests/chats)
+router.get("/clients", authenticate, requireAdmin, getAdminAllClients);
 
 // Admin-only paginated audit log viewer
 router.get("/audit-logs", authenticate, requireAdmin, getAuditLogs);

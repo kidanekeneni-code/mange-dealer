@@ -1,6 +1,8 @@
 import { Router } from "express";
 import {
+  getAdminAllClients,
   getAdminChatConversations,
+  getAdminClientChatThread,
   getClientChatMessages,
   replyToClientChat,
   sendClientChatMessage,
@@ -13,15 +15,33 @@ const router = Router();
 router.get("/messages", authenticate, getClientChatMessages);
 router.post("/messages", authenticate, sendClientChatMessage);
 
-// Admin only: view conversations grouped by client and send replies
+// Admin only: list all clients, view conversations, open any client thread, and start or reply
+router.get(
+  "/admin/clients",
+  authenticate,
+  requireAdmin,
+  getAdminAllClients,
+);
 router.get(
   "/admin/conversations",
   authenticate,
   requireAdmin,
   getAdminChatConversations,
 );
+router.get(
+  "/admin/conversations/:clientId",
+  authenticate,
+  requireAdmin,
+  getAdminClientChatThread,
+);
 router.post(
   "/admin/conversations/:clientId/reply",
+  authenticate,
+  requireAdmin,
+  replyToClientChat,
+);
+router.post(
+  "/admin/conversations/:clientId/message",
   authenticate,
   requireAdmin,
   replyToClientChat,

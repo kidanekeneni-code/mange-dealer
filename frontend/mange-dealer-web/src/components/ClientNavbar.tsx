@@ -4,13 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  DEMO_NOTIFICATIONS_STORAGE_KEY,
-  initialDemoNotifications,
-  loadDemoItems,
-} from "../data/clientDemo";
+import { readDemoNotificationsForClient } from "../data/adminDemo";
 import { getNotifications, isApiConfigured } from "../lib/api";
-import { isDemoSessionActive, signOutSession } from "../lib/auth";
+import {
+  isDemoSessionActive,
+  signOutSession,
+  useAuthSession,
+} from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
 import LanguageSwitcher from "./LanguageSwitcher";
 import ThemeToggleButton from "./ThemeToggleButton";
@@ -27,11 +27,14 @@ type ClientNavbarProps = {
 export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const session = useAuthSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [fetchedUnread, setFetchedUnread] = useState<number | undefined>(
     undefined,
   );
   const { t } = useTranslations();
+
+  const demoUserId = session.user?.id ?? "demo-preview-client";
 
   useEffect(() => {
     if (typeof unreadCount === "number") return;
@@ -41,10 +44,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
 
     async function loadUnread() {
       if (isDemoSessionActive()) {
-        const demoItems = loadDemoItems(
-          DEMO_NOTIFICATIONS_STORAGE_KEY,
-          initialDemoNotifications,
-        );
+        const demoItems = readDemoNotificationsForClient(demoUserId);
         if (!cancelled) {
           setFetchedUnread(demoItems.filter((n) => !n.is_read).length);
         }
@@ -87,7 +87,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
         handleNotificationsChanged,
       );
     };
-  }, [unreadCount, pathname]);
+  }, [unreadCount, pathname, demoUserId]);
 
   const effectiveUnreadCount =
     typeof unreadCount === "number" ? unreadCount : fetchedUnread;

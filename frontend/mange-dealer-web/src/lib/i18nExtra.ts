@@ -389,6 +389,8 @@ export type ExtraTranslations = {
     unreadBadge: string;
     readBadge: string;
     viewClientDetailsLabel: string;
+    chatClientBtn: string;
+    loadMoreAlertsBtn: string;
     lastBusinessEyebrow: string;
     lastBusinessHeading: string;
     noBusinessYetTitle: string;
@@ -781,6 +783,17 @@ export type ExtraTranslations = {
     adminReplyPlaceholder: string;
     adminReplyBtn: string;
     adminSendingReplyBtn: string;
+    adminPickClientTitle: string;
+    adminPickClientSubtitle: string;
+    adminSearchClientsPlaceholder: string;
+    adminNoClientsYet: string;
+    adminNoClientsMatch: string;
+    adminBackToClientsBtn: string;
+    adminEmptyThreadForClient: string;
+    adminStartChatLabel: string;
+    adminSelectClientLabel: string;
+    adminSelectClientPlaceholder: string;
+    adminOpenChatBtn: string;
   };
 };
 
@@ -1261,6 +1274,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       unreadBadge: "Unread",
       readBadge: "Read",
       viewClientDetailsLabel: "View client details",
+      chatClientBtn: "Chat",
+      loadMoreAlertsBtn: "Load older alerts",
       lastBusinessEyebrow: "Last Business",
       lastBusinessHeading: "Last business with this client",
       noBusinessYetTitle: "No business yet",
@@ -1683,6 +1698,19 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminReplyPlaceholder: "Write a reply to this client...",
       adminReplyBtn: "Send reply",
       adminSendingReplyBtn: "Sending...",
+      adminPickClientTitle: "Start a chat with any client",
+      adminPickClientSubtitle:
+        "Choose a client below to view messages or send the first message.",
+      adminSearchClientsPlaceholder: "Search clients by name, email, or phone...",
+      adminNoClientsYet: "No clients registered yet.",
+      adminNoClientsMatch: "No clients match your search.",
+      adminBackToClientsBtn: "All clients",
+      adminEmptyThreadForClient:
+        "No messages yet. Send the first message to this client below.",
+      adminStartChatLabel: "Start chat",
+      adminSelectClientLabel: "Start chat with any client",
+      adminSelectClientPlaceholder: "— Choose a client to message —",
+      adminOpenChatBtn: "Open chat",
     },
   },
   "Afaan Oromo": {
@@ -2162,6 +2190,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       unreadBadge: "Hin Dubbifamne",
       readBadge: "Dubbifameera",
       viewClientDetailsLabel: "Bal'ina maamilaa ilaali",
+      chatClientBtn: "Haasawa",
+      loadMoreAlertsBtn: "Beeksisoota durii fe'i",
       lastBusinessEyebrow: "Hojii Dhumaa",
       lastBusinessHeading: "Hojii dhumaa maamila kana waliin",
       noBusinessYetTitle: "Ammatti hojiin hin jiru",
@@ -2603,6 +2633,19 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminReplyPlaceholder: "Maamila kanaaf deebii barreessaa...",
       adminReplyBtn: "Deebii ergi",
       adminSendingReplyBtn: "Ergaa jira...",
+      adminPickClientTitle: "Maamila kamiyyuu waliin haasawa jalqabi",
+      adminPickClientSubtitle:
+        "Ergaa ilaaluuf ykn ergaa jalqabaa erguuf maamila gadiitti filadhu.",
+      adminSearchClientsPlaceholder: "Maqaa, imeelii, ykn bilbilaan barbaadi...",
+      adminNoClientsYet: "Ammatti maamilli galmaa'e hin jiru.",
+      adminNoClientsMatch: "Maamilli barbaacha keetiin walsimu hin jiru.",
+      adminBackToClientsBtn: "Maamiloota hunda",
+      adminEmptyThreadForClient:
+        "Ammatti ergaan hin jiru. Ergaa jalqabaa maamila kanaaf gadiitti ergaa.",
+      adminStartChatLabel: "Haasawa jalqabi",
+      adminSelectClientLabel: "Maamila kamiyyuu waliin haasawa jalqabi",
+      adminSelectClientPlaceholder: "— Erguuf maamila filadhu —",
+      adminOpenChatBtn: "Haasawa bani",
     },
   },
   አማርኛ: {
@@ -3080,6 +3123,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       unreadBadge: "ያልተነበበ",
       readBadge: "ተነቧል",
       viewClientDetailsLabel: "የደንበኛ ዝርዝር ይመልከቱ",
+      chatClientBtn: "መልዕክት",
+      loadMoreAlertsBtn: "የቀድሞ ማንቂያዎችን አሳይ",
       lastBusinessEyebrow: "የመጨረሻ ንግድ",
       lastBusinessHeading: "ከዚህ ደንበኛ ጋር የነበረ የመጨረሻ ንግድ",
       noBusinessYetTitle: "እስካሁን ምንም ንግድ የለም",
@@ -3497,6 +3542,19 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminReplyPlaceholder: "ለዚህ ደንበኛ መልስ ይጻፉ...",
       adminReplyBtn: "መልስ ላክ",
       adminSendingReplyBtn: "በመላክ ላይ...",
+      adminPickClientTitle: "ከማንኛውም ደንበኛ ጋር ውይይት ጀምር",
+      adminPickClientSubtitle:
+        "መልዕክቶችን ለማየት ወይም የመጀመሪያውን መልዕክት ለመላክ ከታች ደንበኛ ይምረጡ።",
+      adminSearchClientsPlaceholder: "በስም፣ ኢሜይል ወይም ስልክ ይፈልጉ...",
+      adminNoClientsYet: "እስካሁን የተመዘገበ ደንበኛ የለም።",
+      adminNoClientsMatch: "ከፍለጋዎ ጋር የሚዛመድ ደንበኛ የለም።",
+      adminBackToClientsBtn: "ሁሉም ደንበኞች",
+      adminEmptyThreadForClient:
+        "እስካሁን ምንም መልዕክት የለም። የመጀመሪያውን መልዕክት ከታች ይላኩ።",
+      adminStartChatLabel: "ውይይት ጀምር",
+      adminSelectClientLabel: "ከማንኛውም ደንበኛ ጋር ውይይት ጀምር",
+      adminSelectClientPlaceholder: "— መልዕክት ለመላክ ደንበኛ ይምረጡ —",
+      adminOpenChatBtn: "ውይይቱን ክፈት",
     },
   },
 };

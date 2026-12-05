@@ -41,6 +41,12 @@ function priorityTone(priority: ApiNotification["priority"]): string {
   }
 }
 
+function formatNotificationDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleString();
+}
+
 function notifyBadgesChanged() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("mengistu:notifications-changed"));
@@ -65,14 +71,24 @@ function AdminNotificationsContent() {
     context: "markNotification" | "deleteNotification" | "clearNotifications";
   } | null>(null);
 
+  const [loadingMore, setLoadingMore] = useState(false);
+
   const requestKey = `${isDemoMode ? "demo" : user.id}:${unreadOnly ? "unread" : "all"}:${reloadTick}`;
   const [state, setState] = useState<{
     key: string;
     items: ApiNotification[];
     unreadCount: number;
     totalCount: number;
+    pageLoaded: number;
     rawError: unknown | null;
-  }>({ key: "", items: [], unreadCount: 0, totalCount: 0, rawError: null });
+  }>({
+    key: "",
+    items: [],
+    unreadCount: 0,
+    totalCount: 0,
+    pageLoaded: 1,
+    rawError: null,
+  });
 
   useEffect(() => {
     if (!confirmClearOpen) return;
@@ -84,6 +100,24 @@ function AdminNotificationsContent() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [confirmClearOpen, clearingAll]);
+
+  useEffect(() => {
+    function handleRefreshEvent() {
+      setReloadTick((n) => n + 1);
+    }
+    window.addEventListener(
+      "mengistu:notifications-changed",
+      handleRefreshEvent,
+    );
+    window.addEventListener("focus", handleRefreshEvent);
+    return () => {
+      window.removeEventListener(
+        "mengistu:notifications-changed",
+        handleRefreshEvent,
+      );
+      window.removeEventListener("focus", handleRefreshEvent);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,6 +135,7 @@ function AdminNotificationsContent() {
           items: unreadOnly ? allDemo.filter((n) => !n.is_read) : allDemo,
           unreadCount: unread,
           totalCount: allDemo.length,
+          pageLoaded: 1,
           rawError: null,
         });
       });
@@ -109,7 +144,7 @@ function AdminNotificationsContent() {
 
     getNotifications({
       page: 1,
-      limit: 50,
+      limit: 200,
       unreadOnly,
       signal: controller.signal,
     })
@@ -120,6 +155,7 @@ function AdminNotificationsContent() {
           items: res.data,
           unreadCount: res.unreadCount ?? 0,
           totalCount: res.pagination?.total ?? res.data.length,
+          pageLoaded: 1,
           rawError: null,
         });
       })
@@ -130,12 +166,41 @@ function AdminNotificationsContent() {
           items: [],
           unreadCount: 0,
           totalCount: 0,
+          pageLoaded: 1,
           rawError: err,
         });
       });
 
     return () => controller.abort();
   }, [isDemoMode, unreadOnly, requestKey]);
+
+  async function handleLoadMore() {
+    if (isDemoMode || loadingMore) return;
+    const nextPage = state.pageLoaded + 1;
+    setLoadingMore(true);
+    try {
+      const res = await getNotifications({
+        page: nextPage,
+        limit: 200,
+        unreadOnly,
+      });
+      setState((prev) => {
+        const seen = new Set(prev.items.map((i) => i.id));
+        const appended = res.data.filter((i) => !seen.has(i.id));
+        return {
+          ...prev,
+          items: [...prev.items, ...appended],
+          unreadCount: res.unreadCount ?? prev.unreadCount,
+          totalCount: res.pagination?.total ?? prev.totalCount,
+          pageLoaded: nextPage,
+        };
+      });
+    } catch {
+      // Keep already-loaded alerts intact on transient pagination error
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const loading = state.key !== requestKey;
   const loadError = state.rawError
@@ -458,7 +523,7 @@ function AdminNotificationsContent() {
                           {item.message}
                         </p>
                         <p className="text-xs text-gray-400">
-                          {new Date(item.created_at).toLocaleString()}
+                          {formatNotificationDate(item.created_at)}
                         </p>
                       </div>
 
@@ -520,6 +585,22 @@ function AdminNotificationsContent() {
               })}
             </ul>
           )}
+
+          {!loading &&
+            !isDemoMode &&
+            state.items.length > 0 &&
+            state.items.length < state.totalCount && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={handleLoadMore}
+                  className="cursor-pointer rounded-xl border border-white/15 bg-white/10 px-5 py-2.5 text-xs font-black text-white transition hover:bg-white/20 disabled:opacity-50"
+                >
+                  {loadingMore ? clientCopy.saving : copy.loadMoreAlertsBtn}
+                </button>
+              </div>
+            )}
         </div>
       </section>
 

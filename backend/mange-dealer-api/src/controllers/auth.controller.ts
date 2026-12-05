@@ -11,6 +11,8 @@ import {
 } from "../utils/authCookie";
 import { isMissingColumnError } from "../utils/supabaseErrors";
 import { normalizeSupportedLanguage } from "../utils/wantedMatching";
+import { notifyActiveAdmins } from "../services/notification.service";
+import { recordAuditLog } from "../services/audit.service";
 
 // CLIENT REGISTRATION
 export const register: RequestHandler = async (req, res, next) => {
@@ -150,6 +152,35 @@ export const register: RequestHandler = async (req, res, next) => {
     });
 
     setSessionCookie(res, token, req);
+
+    try {
+      await notifyActiveAdmins({
+        excludeUserId: data.id,
+        type: "new_member",
+        priority: "medium",
+        title: `New member joined: ${cleanName}, ${cleanEmail}`,
+        message: `${cleanName} (${cleanEmail}) registered a new client account.`,
+        actionHref: `/admin/clients/${encodeURIComponent(data.id)}`,
+      });
+    } catch (notifyErr) {
+      console.error("New member admin notification error:", notifyErr);
+    }
+
+    try {
+      await recordAuditLog({
+        actorId: data.id,
+        action: "user.registered",
+        entityType: "app_user",
+        entityId: data.id,
+        details: {
+          email: cleanEmail,
+          role: data.role,
+        },
+        req,
+      });
+    } catch (auditErr) {
+      console.error("Registration audit log error:", auditErr);
+    }
 
     res.status(201).json({
       success: true,

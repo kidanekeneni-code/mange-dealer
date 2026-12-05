@@ -41,8 +41,28 @@ type ClientSummaryRow = {
 function buildChatReplyNotificationCopy(
   replyMessage: string,
   language: SupportedLanguage,
+  isNewThread: boolean,
 ): { title: string; message: string } {
   const snippet = replyMessage.trim().slice(0, 180);
+  if (isNewThread) {
+    if (language === "Afaan Oromo") {
+      return {
+        title: "Ergaa haaraa Mengistu irraa",
+        message: `Mengistuun ergaa isiniif ergeera: "${snippet}"`,
+      };
+    }
+    if (language === "አማርኛ") {
+      return {
+        title: "ከMengistu አዲስ መልዕክት",
+        message: `Mengistu መልዕክት ልኮልዎታል፦ «${snippet}»`,
+      };
+    }
+    return {
+      title: "New message from Mengistu",
+      message: `Mengistu sent you a message: "${snippet}"`,
+    };
+  }
+
   if (language === "Afaan Oromo") {
     return {
       title: "Deebii haaraa Mengistu irraa",
@@ -318,6 +338,136 @@ export const getAdminChatConversations = asyncHandler(
 );
 
 /**
+ * GET /api/chat/admin/clients & GET /api/admin/clients
+ * Admin only: returns all registered client accounts (even if they have no requests, meetings, or chats yet).
+ */
+export const getAdminAllClients = asyncHandler(
+  async (_req: Request, res: Response) => {
+    let { data, error } = await supabase
+      .from("app_users")
+      .select(
+        "id, full_name, email, phone, role, preferred_language, is_active, created_at",
+      )
+      .eq("role", "client")
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (error && isMissingColumnError(error)) {
+      const fallback = await supabase
+        .from("app_users")
+        .select("id, full_name, email, phone, role, is_active, created_at")
+        .eq("role", "client")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      data = (fallback.data ?? []).map((u) => ({
+        ...u,
+        preferred_language: "English",
+      }));
+      error = fallback.error;
+    }
+
+    if (error) {
+      logSupabaseError("chat.admin.list_clients", error);
+      throw new ApiError(500, "Could not load client accounts.");
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Client accounts retrieved successfully.",
+      data: (data ?? []).map((client) => ({
+        id: client.id,
+        full_name: client.full_name,
+        email: client.email,
+        phone: client.phone ?? null,
+        role: client.role,
+        preferred_language: normalizeSupportedLanguage(client.preferred_language),
+        is_active: client.is_active !== false,
+        created_at: client.created_at,
+      })),
+    });
+  },
+);
+
+/**
+ * GET /api/chat/admin/conversations/:clientId
+ * Admin only: loads a specific client's summary + chronological chat thread (empty array if never messaged yet).
+ */
+export const getAdminClientChatThread = asyncHandler(
+  async (req: Request, res: Response) => {
+    const clientId = getParam(req.params.clientId);
+    if (!isValidUuid(clientId)) {
+      throw new ApiError(404, "Client not found.");
+    }
+
+    let { data: clientUser, error: clientError } = await supabase
+      .from("app_users")
+      .select("id, full_name, email, phone, preferred_language")
+      .eq("id", clientId)
+      .maybeSingle();
+
+    if (clientError && isMissingColumnError(clientError)) {
+      const fallback = await supabase
+        .from("app_users")
+        .select("id, full_name, email, phone")
+        .eq("id", clientId)
+        .maybeSingle();
+      clientUser = fallback.data
+        ? { ...fallback.data, preferred_language: "English" }
+        : null;
+      clientError = fallback.error;
+    }
+
+    if (clientError) {
+      logSupabaseError("chat.admin.thread_client_lookup", clientError);
+      throw new ApiError(500, "Could not load client details.");
+    }
+
+    if (!clientUser) {
+      throw new ApiError(404, "Client account not found.");
+    }
+
+    const { data: rawMessages, error: msgError } = await supabase
+      .from("chat_messages")
+      .select("*")
+      .eq("client_user_id", clientId)
+      .order("created_at", { ascending: true })
+      .limit(200);
+
+    if (msgError && !isMissingRelationError(msgError)) {
+      logSupabaseError("chat.admin.thread_messages", msgError);
+      throw new ApiError(500, "Could not load chat messages.");
+    }
+
+    const messages = (rawMessages ?? []) as ChatMessageRow[];
+
+    if (messages.some((m) => m.sender_role === "client" && !m.is_read_by_admin)) {
+      await supabase
+        .from("chat_messages")
+        .update({ is_read_by_admin: true })
+        .eq("client_user_id", clientId)
+        .eq("is_read_by_admin", false);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Chat thread retrieved successfully.",
+      data: {
+        client: {
+          id: clientUser.id,
+          full_name: clientUser.full_name,
+          email: clientUser.email,
+          phone: clientUser.phone ?? null,
+          preferred_language: normalizeSupportedLanguage(
+            clientUser.preferred_language,
+          ),
+        },
+        messages,
+      },
+    });
+  },
+);
+
+/**
  * POST /api/chat/admin/conversations/:clientId/reply
  * Admin only: replies to a specific client's help/contact chat thread.
  */
@@ -380,6 +530,12 @@ export const replyToClientChat = asyncHandler(
       clientUser.preferred_language,
     );
 
+    const { count: priorCount } = await supabase
+      .from("chat_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("client_user_id", clientId);
+    const isNewThread = (priorCount ?? 0) === 0;
+
     const { data: created, error: insertError } = await supabase
       .from("chat_messages")
       .insert({
@@ -399,7 +555,7 @@ export const replyToClientChat = asyncHandler(
         throw new ApiError(503, "Chat storage is temporarily unavailable.");
       }
       logSupabaseError("chat.admin.reply_insert", insertError);
-      throw new ApiError(500, "Could not send your reply.");
+      throw new ApiError(500, "Could not send your message.");
     }
 
     // Mark client messages in this thread as read by admin
@@ -410,19 +566,25 @@ export const replyToClientChat = asyncHandler(
       .eq("is_read_by_admin", false);
 
     // Notify client in their preferred language (best-effort)
-    const copy = buildChatReplyNotificationCopy(cleanMessage, clientLanguage);
+    const copy = buildChatReplyNotificationCopy(
+      cleanMessage,
+      clientLanguage,
+      isNewThread,
+    );
     await createNotification({
       userId: clientId,
       type: "chat_reply",
       priority: "medium",
       title: copy.title,
       message: copy.message,
-      actionHref: "/dashboard",
+      actionHref: "/dashboard?openChat=1",
     });
 
     await recordAuditLog({
       actorId: adminId,
-      action: "chat_message.admin_replied",
+      action: isNewThread
+        ? "chat_message.admin_started"
+        : "chat_message.admin_replied",
       entityType: "chat_message",
       entityId: String(created.id),
       details: {
@@ -433,7 +595,9 @@ export const replyToClientChat = asyncHandler(
 
     res.status(201).json({
       success: true,
-      message: "Reply sent successfully.",
+      message: isNewThread
+        ? "Message sent successfully."
+        : "Reply sent successfully.",
       data: created,
     });
   },

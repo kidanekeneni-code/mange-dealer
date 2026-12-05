@@ -2,29 +2,52 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  DEMO_ADMIN_CLIENTS_KEY,
+  DEMO_ADMIN_CLIENT_NOTIFS_KEY,
   DEMO_ADMIN_NOTIFS_KEY,
   DEMO_CHAT_MESSAGES_KEY,
+  initialDemoAdminClients,
   initialDemoAdminNotifications,
   initialDemoChatMessages,
+  initialDemoClientNotifications,
   loadAdminDemoData,
   saveAdminDemoData,
 } from "../data/adminDemo";
 import {
+  getAdminClientChatThreadApi,
+  getAdminClientsApi,
   getClientChatMessagesApi,
   isApiConfigured,
+  replyToClientChatApi,
   sendClientChatMessageApi,
   type ApiChatMessage,
   type ApiNotification,
 } from "../lib/api";
-import { useAuthSession } from "../lib/auth";
+import { DEMO_PREVIEW_USER, useAuthSession } from "../lib/auth";
 import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useTranslations, type Language } from "../lib/i18n";
 import { useExtraTranslations } from "../lib/i18nExtra";
 
 export const CHAT_CHANGE_EVENT = "mengistu:chat-changed";
+export const OPEN_CHAT_EVENT = "mengistu:open-chat";
 const NOTIFS_CHANGE_EVENT = "mengistu:notifications-changed";
+
+export type OpenChatEventDetail = {
+  clientId?: string;
+  clientName?: string;
+  clientEmail?: string;
+  clientPhone?: string | null;
+};
+
+type AdminChatTargetClient = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  created_at?: string;
+};
 
 function buildDemoChatMessage(input: {
   clientUserId: string;
@@ -70,6 +93,65 @@ function buildDemoChatAdminNotif(input: {
   };
 }
 
+function buildDemoClientNotifFromAdmin(input: {
+  clientId: string;
+  message: string;
+  isNewThread: boolean;
+}): ApiNotification {
+  const nowMs = Date.now();
+  const snippet =
+    input.message.length > 140
+      ? `${input.message.slice(0, 137)}...`
+      : input.message;
+  return {
+    id: `demo-cnotif-chat-${nowMs}`,
+    user_id: input.clientId,
+    type: "chat_reply",
+    priority: "medium",
+    title: input.isNewThread
+      ? "New message from Mengistu"
+      : "New reply from Mengistu",
+    message: input.isNewThread
+      ? `Mengistu sent you a message: "${snippet}"`
+      : `Mengistu replied to your chat message: "${snippet}"`,
+    action_href: "/dashboard?openChat=1",
+    is_read: false,
+    read_at: null,
+    created_at: new Date(nowMs).toISOString(),
+  };
+}
+
+function buildDemoClientsList(): AdminChatTargetClient[] {
+  const stored = loadAdminDemoData(
+    DEMO_ADMIN_CLIENTS_KEY,
+    initialDemoAdminClients,
+  );
+  const byId = new Map<string, AdminChatTargetClient>();
+  for (const item of stored) {
+    byId.set(item.id, {
+      id: item.id,
+      full_name: item.full_name,
+      email: item.email,
+      phone: item.phone,
+      created_at: item.created_at,
+    });
+  }
+  if (!byId.has(DEMO_PREVIEW_USER.id)) {
+    byId.set(DEMO_PREVIEW_USER.id, {
+      id: DEMO_PREVIEW_USER.id,
+      full_name: DEMO_PREVIEW_USER.full_name,
+      email: DEMO_PREVIEW_USER.email,
+      phone: DEMO_PREVIEW_USER.phone ?? null,
+      created_at: DEMO_PREVIEW_USER.created_at,
+    });
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return tB - tA;
+  });
+}
+
 function formatMessageTime(iso: string): string {
   if (!iso) return "";
   const dt = new Date(iso);
@@ -100,13 +182,54 @@ export default function FloatingHelpChat() {
   const [sending, setSending] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
+  // Admin mode: client directory & chosen thread
+  const [adminClients, setAdminClients] = useState<AdminChatTargetClient[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const [selectedClient, setSelectedClient] =
+    useState<AdminChatTargetClient | null>(null);
+
   const listEndRef = useRef<HTMLDivElement | null>(null);
 
   const userId = session.user?.id ?? "";
   const userName = session.user?.full_name ?? "Client";
   const userRole = session.user?.role ?? "client";
+  const isAdmin = userRole === "admin";
   const isAuthenticated = session.status === "authenticated" && Boolean(userId);
   const isDemoMode = session.isDemoMode;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("openChat") === "1") {
+      Promise.resolve().then(() => setOpen(true));
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    function onOpenChatEvent(event: Event) {
+      const detail = (event as CustomEvent<OpenChatEventDetail | undefined>)
+        .detail;
+      setValidationError(null);
+      setSendErrorRaw(null);
+      setLoadErrorRaw(null);
+      setOpen(true);
+
+      if (detail?.clientId) {
+        setSelectedClient({
+          id: detail.clientId,
+          full_name: detail.clientName || "Client",
+          email: detail.clientEmail || "",
+          phone: detail.clientPhone ?? null,
+        });
+        setMessages([]);
+        setRefreshTick((n) => n + 1);
+      }
+    }
+
+    window.addEventListener(OPEN_CHAT_EVENT, onOpenChatEvent);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpenChatEvent);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -139,8 +262,65 @@ export default function FloatingHelpChat() {
     return () => window.clearInterval(interval);
   }, [open, isAuthenticated]);
 
+  // Load all clients when admin opens the floating chat panel without a chosen client
   useEffect(() => {
-    if (!open || !isAuthenticated) {
+    if (!open || !isAuthenticated || !isAdmin || selectedClient) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        setAdminClients(buildDemoClientsList());
+        setLoadingClients(false);
+        setLoadErrorRaw(null);
+      });
+      return () => controller.abort();
+    }
+
+    if (!isApiConfigured()) {
+      return;
+    }
+
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      setLoadingClients((prev) => (adminClients.length === 0 ? true : prev));
+    });
+
+    getAdminClientsApi({ signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setAdminClients(
+          (res.data ?? []).map((client) => ({
+            id: client.id,
+            full_name: client.full_name,
+            email: client.email,
+            phone: client.phone ?? null,
+            created_at: client.created_at,
+          })),
+        );
+        setLoadErrorRaw(null);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadErrorRaw(err);
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setLoadingClients(false);
+      });
+
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isAuthenticated, isAdmin, selectedClient, isDemoMode, refreshTick]);
+
+  // Load messages for client OR for admin's selectedClient
+  const activeThreadClientId = isAdmin ? (selectedClient?.id ?? "") : userId;
+
+  useEffect(() => {
+    if (!open || !isAuthenticated || !activeThreadClientId) {
       return;
     }
 
@@ -153,14 +333,14 @@ export default function FloatingHelpChat() {
           DEMO_CHAT_MESSAGES_KEY,
           initialDemoChatMessages,
         );
-        const mine = all
-          .filter((item) => item.client_user_id === userId)
+        const thread = all
+          .filter((item) => item.client_user_id === activeThreadClientId)
           .sort(
             (a, b) =>
               new Date(a.created_at).getTime() -
               new Date(b.created_at).getTime(),
           );
-        setMessages(mine);
+        setMessages(thread);
         setLoadingMessages(false);
         setLoadErrorRaw(null);
       });
@@ -176,33 +356,72 @@ export default function FloatingHelpChat() {
       setLoadingMessages((prev) => (messages.length === 0 ? true : prev));
     });
 
-    getClientChatMessagesApi({ signal: controller.signal })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setMessages(res.data ?? []);
-        setLoadErrorRaw(null);
+    if (isAdmin) {
+      getAdminClientChatThreadApi(activeThreadClientId, {
+        signal: controller.signal,
       })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setLoadErrorRaw(err);
-      })
-      .finally(() => {
-        if (controller.signal.aborted) return;
-        setLoadingMessages(false);
-      });
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setMessages(res.data?.messages ?? []);
+          if (res.data?.client) {
+            setSelectedClient({
+              id: res.data.client.id,
+              full_name: res.data.client.full_name,
+              email: res.data.client.email,
+              phone: res.data.client.phone ?? null,
+            });
+          }
+          setLoadErrorRaw(null);
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setLoadErrorRaw(err);
+        })
+        .finally(() => {
+          if (controller.signal.aborted) return;
+          setLoadingMessages(false);
+        });
+    } else {
+      getClientChatMessagesApi({ signal: controller.signal })
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setMessages(res.data ?? []);
+          setLoadErrorRaw(null);
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setLoadErrorRaw(err);
+        })
+        .finally(() => {
+          if (controller.signal.aborted) return;
+          setLoadingMessages(false);
+        });
+    }
 
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isAuthenticated, isDemoMode, userId, refreshTick]);
+  }, [open, isAuthenticated, isAdmin, isDemoMode, activeThreadClientId, refreshTick]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || (isAdmin && !selectedClient)) return;
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [open, messages.length]);
+  }, [open, isAdmin, selectedClient, messages.length]);
+
+  const filteredAdminClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return adminClients;
+    return adminClients.filter(
+      (client) =>
+        client.full_name.toLowerCase().includes(q) ||
+        client.email.toLowerCase().includes(q) ||
+        (client.phone ?? "").toLowerCase().includes(q),
+    );
+  }, [adminClients, clientSearch]);
 
   const latestMessage =
     messages.length > 0 ? messages[messages.length - 1] : null;
-  const showWaitingBanner = latestMessage?.sender_role === "client";
+  const showWaitingBanner =
+    !isAdmin && latestMessage?.sender_role === "client";
 
   const loadErrorText = loadErrorRaw
     ? getFriendlyErrorMessage(loadErrorRaw, language, "loadChat")
@@ -214,9 +433,27 @@ export default function FloatingHelpChat() {
 
   const nextTarget = encodeURIComponent(pathname || "/");
 
+  function handleSelectAdminClient(client: AdminChatTargetClient) {
+    setSelectedClient(client);
+    setMessages([]);
+    setValidationError(null);
+    setSendErrorRaw(null);
+    setLoadErrorRaw(null);
+    setRefreshTick((n) => n + 1);
+  }
+
+  function handleBackToClients() {
+    setSelectedClient(null);
+    setMessages([]);
+    setValidationError(null);
+    setSendErrorRaw(null);
+    setLoadErrorRaw(null);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isAuthenticated || sending) return;
+    if (isAdmin && !selectedClient) return;
 
     const trimmed = draft.trim();
     if (!trimmed) {
@@ -233,6 +470,53 @@ export default function FloatingHelpChat() {
     setSending(true);
 
     if (isDemoMode) {
+      if (isAdmin && selectedClient) {
+        const existingAll = loadAdminDemoData(
+          DEMO_CHAT_MESSAGES_KEY,
+          initialDemoChatMessages,
+        );
+        const hadPrior = existingAll.some(
+          (m) => m.client_user_id === selectedClient.id,
+        );
+        const nextMsg = buildDemoChatMessage({
+          clientUserId: selectedClient.id,
+          senderUserId: userId,
+          senderRole: "admin",
+          senderName: userName || c.dealerLabel,
+          message: trimmed,
+          language,
+        });
+        saveAdminDemoData(DEMO_CHAT_MESSAGES_KEY, [
+          ...existingAll.map((m) =>
+            m.client_user_id === selectedClient.id
+              ? { ...m, is_read_by_admin: true }
+              : m,
+          ),
+          nextMsg,
+        ]);
+
+        const existingClientNotifs = loadAdminDemoData(
+          DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+          initialDemoClientNotifications,
+        );
+        const clientNotif = buildDemoClientNotifFromAdmin({
+          clientId: selectedClient.id,
+          message: trimmed,
+          isNewThread: !hadPrior,
+        });
+        saveAdminDemoData(DEMO_ADMIN_CLIENT_NOTIFS_KEY, [
+          clientNotif,
+          ...existingClientNotifs,
+        ]);
+
+        setMessages((prev) => [...prev, nextMsg]);
+        setDraft("");
+        setSending(false);
+        window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+        window.dispatchEvent(new Event(NOTIFS_CHANGE_EVENT));
+        return;
+      }
+
       const nextMsg = buildDemoChatMessage({
         clientUserId: userId,
         senderUserId: userId,
@@ -266,13 +550,23 @@ export default function FloatingHelpChat() {
     }
 
     try {
-      const res = await sendClientChatMessageApi({
-        message: trimmed,
-        language,
-      });
-      setMessages((prev) => [...prev, res.data]);
-      setDraft("");
-      window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+      if (isAdmin && selectedClient) {
+        const res = await replyToClientChatApi(selectedClient.id, {
+          message: trimmed,
+        });
+        setMessages((prev) => [...prev, res.data]);
+        setDraft("");
+        window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+        window.dispatchEvent(new Event(NOTIFS_CHANGE_EVENT));
+      } else {
+        const res = await sendClientChatMessageApi({
+          message: trimmed,
+          language,
+        });
+        setMessages((prev) => [...prev, res.data]);
+        setDraft("");
+        window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+      }
     } catch (err: unknown) {
       setSendErrorRaw(err);
     } finally {
@@ -303,7 +597,11 @@ export default function FloatingHelpChat() {
                 </h2>
               </div>
               <p className="mt-0.5 truncate text-xs text-gray-300">
-                {c.panelSubtitle}
+                {isAdmin && selectedClient
+                  ? selectedClient.full_name
+                  : isAdmin
+                    ? c.adminPickClientTitle
+                    : c.panelSubtitle}
               </p>
             </div>
 
@@ -317,15 +615,30 @@ export default function FloatingHelpChat() {
             </button>
           </header>
 
-          {isAuthenticated && userRole === "admin" && (
-            <div className="border-b border-white/10 bg-[#E22227]/10 px-4 py-2 text-xs">
-              <Link
-                href="/admin#chat-messages"
-                onClick={() => setOpen(false)}
-                className="font-bold text-red-200 underline decoration-red-400/60 underline-offset-2 hover:text-white"
-              >
-                {c.adminLinkLabel} →
-              </Link>
+          {isAuthenticated && isAdmin && (
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#E22227]/10 px-4 py-2 text-xs">
+              {selectedClient ? (
+                <button
+                  type="button"
+                  onClick={handleBackToClients}
+                  className="cursor-pointer font-bold text-red-200 underline decoration-red-400/60 underline-offset-2 hover:text-white"
+                >
+                  ← {c.adminBackToClientsBtn}
+                </button>
+              ) : (
+                <Link
+                  href="/admin#chat-messages"
+                  onClick={() => setOpen(false)}
+                  className="font-bold text-red-200 underline decoration-red-400/60 underline-offset-2 hover:text-white"
+                >
+                  {c.adminLinkLabel} →
+                </Link>
+              )}
+              {selectedClient?.email && (
+                <span className="truncate text-[11px] text-gray-300">
+                  {selectedClient.email}
+                </span>
+              )}
             </div>
           )}
 
@@ -360,6 +673,71 @@ export default function FloatingHelpChat() {
                 </Link>
               </div>
             </div>
+          ) : isAdmin && !selectedClient ? (
+            /* Admin Client Picker */
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="border-b border-white/10 p-3">
+                <p className="mb-2 text-xs text-gray-300">
+                  {c.adminPickClientSubtitle}
+                </p>
+                <input
+                  type="search"
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  placeholder={c.adminSearchClientsPlaceholder}
+                  aria-label={c.adminSearchClientsPlaceholder}
+                  className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#161922] px-3 py-2 text-xs text-white placeholder-gray-400 focus:border-[#E22227] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                {loadingClients ? (
+                  <div className="space-y-2">
+                    <div className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+                    <div className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+                    <div className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+                  </div>
+                ) : loadErrorText ? (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-red-400/35 bg-red-500/15 px-3 py-2 text-xs text-red-100"
+                  >
+                    {loadErrorText}
+                  </p>
+                ) : adminClients.length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-4 text-center text-xs text-gray-300">
+                    {c.adminNoClientsYet}
+                  </p>
+                ) : filteredAdminClients.length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-4 text-center text-xs text-gray-300">
+                    {c.adminNoClientsMatch}
+                  </p>
+                ) : (
+                  filteredAdminClients.map((client) => (
+                    <button
+                      key={client.id}
+                      type="button"
+                      onClick={() => handleSelectAdminClient(client)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-left transition hover:border-red-400/45 hover:bg-red-500/15"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-white">
+                          {client.full_name}
+                        </p>
+                        <p className="truncate text-[11px] text-gray-400">
+                          {[client.email, client.phone]
+                            .filter((v) => Boolean(v && v !== "—"))
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-black text-red-300">
+                        {c.adminStartChatLabel} →
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
           ) : (
             <>
               {/* Scrollable Messages */}
@@ -371,29 +749,38 @@ export default function FloatingHelpChat() {
                   </div>
                 ) : messages.length === 0 ? (
                   <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-4 text-xs leading-relaxed text-gray-300">
-                    {c.emptyState}
+                    {isAdmin ? c.adminEmptyThreadForClient : c.emptyState}
                   </p>
                 ) : (
                   messages.map((msg) => {
                     const isClientSender = msg.sender_role === "client";
+                    const alignRight = isAdmin
+                      ? !isClientSender
+                      : isClientSender;
+                    const senderHeading = isClientSender
+                      ? isAdmin
+                        ? selectedClient?.full_name || msg.sender_name || "Client"
+                        : c.youLabel
+                      : isAdmin
+                        ? c.youLabel
+                        : msg.sender_name || c.dealerLabel;
+
                     return (
                       <div
                         key={msg.id}
                         className={`flex flex-col ${
-                          isClientSender ? "items-end" : "items-start"
+                          alignRight ? "items-end" : "items-start"
                         }`}
                       >
                         <div
                           className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                            isClientSender
+                            alignRight
                               ? "border border-[#E22227]/45 bg-[#E22227]/20 text-white"
                               : "border border-white/10 bg-white/[0.07] text-gray-100"
                           }`}
                         >
                           <p className="mb-1 text-[10px] font-bold tracking-wide text-gray-300 uppercase">
-                            {isClientSender
-                              ? c.youLabel
-                              : msg.sender_name || c.dealerLabel}
+                            {senderHeading}
                           </p>
                           <p className="break-words whitespace-pre-wrap">
                             {msg.message}
@@ -442,8 +829,16 @@ export default function FloatingHelpChat() {
                       setDraft(e.target.value);
                       if (validationError) setValidationError(null);
                     }}
-                    placeholder={c.inputPlaceholder}
-                    aria-label={c.inputPlaceholder}
+                    placeholder={
+                      isAdmin && selectedClient
+                        ? c.adminReplyPlaceholder
+                        : c.inputPlaceholder
+                    }
+                    aria-label={
+                      isAdmin && selectedClient
+                        ? c.adminReplyPlaceholder
+                        : c.inputPlaceholder
+                    }
                     className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/15 bg-[#161922] px-3 py-2 text-xs text-white placeholder-gray-400 focus:border-[#E22227] focus:outline-none"
                   />
                   <button

@@ -10,6 +10,12 @@ import type {
   ApiWantedPropertyType,
   ApiWantedRequest,
 } from "../lib/api";
+import {
+  DEMO_NOTIFICATIONS_STORAGE_KEY,
+  initialDemoNotifications,
+  loadDemoItems,
+  saveDemoItems,
+} from "./clientDemo";
 
 /**
  * Strictly used ONLY when NEXT_PUBLIC_API_URL is unset and the user explicitly
@@ -505,6 +511,14 @@ export const initialDemoAdminNotifications: ApiNotification[] = [
 
 export const initialDemoAdminClients: AdminClientRecord[] = [
   {
+    id: "demo-preview-client",
+    full_name: "Demo Preview Client",
+    email: "demo.client@mengistu.preview",
+    phone: "+251 900 000 000",
+    status: "active",
+    created_at: "2026-11-10T08:00:00.000Z",
+  },
+  {
     id: "demo-client-1",
     full_name: "Abel Tesfaye (Demo)",
     email: "abel.demo@example.com",
@@ -773,4 +787,128 @@ export function saveAdminDemoData<T>(key: string, value: T): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function readDemoNotificationsForClient(
+  clientId: string,
+): ApiNotification[] {
+  const adminClientNotifs = loadAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    initialDemoClientNotifications,
+  ).filter((n) => n.user_id === clientId);
+
+  const clientNotifs = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  ).filter((n) => n.user_id === clientId);
+
+  const seen = new Set<string>();
+  return [...adminClientNotifs, ...clientNotifs]
+    .filter((n) => {
+      if (seen.has(n.id)) return false;
+      seen.add(n.id);
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+}
+
+export function markDemoNotificationReadForClient(
+  id: string,
+): void {
+  const nowIso = new Date().toISOString();
+  const adminClientNotifs = loadAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    initialDemoClientNotifications,
+  );
+  saveAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    adminClientNotifs.map((n) =>
+      n.id === id ? { ...n, is_read: true, read_at: n.read_at ?? nowIso } : n,
+    ),
+  );
+
+  const clientNotifs = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  );
+  saveDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    clientNotifs.map((n) =>
+      n.id === id ? { ...n, is_read: true, read_at: n.read_at ?? nowIso } : n,
+    ),
+  );
+}
+
+export function markAllDemoNotificationsReadForClient(
+  clientId: string,
+): void {
+  const nowIso = new Date().toISOString();
+  const adminClientNotifs = loadAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    initialDemoClientNotifications,
+  );
+  saveAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    adminClientNotifs.map((n) =>
+      n.user_id === clientId
+        ? { ...n, is_read: true, read_at: n.read_at ?? nowIso }
+        : n,
+    ),
+  );
+
+  const clientNotifs = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  );
+  saveDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    clientNotifs.map((n) =>
+      n.user_id === clientId
+        ? { ...n, is_read: true, read_at: n.read_at ?? nowIso }
+        : n,
+    ),
+  );
+}
+
+export function deleteDemoNotificationForClient(id: string): void {
+  const adminClientNotifs = loadAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    initialDemoClientNotifications,
+  );
+  saveAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    adminClientNotifs.filter((n) => n.id !== id),
+  );
+
+  const clientNotifs = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  );
+  saveDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    clientNotifs.filter((n) => n.id !== id),
+  );
+}
+
+export function clearDemoNotificationsForClient(clientId: string): void {
+  const adminClientNotifs = loadAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    initialDemoClientNotifications,
+  );
+  saveAdminDemoData(
+    DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+    adminClientNotifs.filter((n) => n.user_id !== clientId),
+  );
+
+  const clientNotifs = loadDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    initialDemoNotifications,
+  );
+  saveDemoItems(
+    DEMO_NOTIFICATIONS_STORAGE_KEY,
+    clientNotifs.filter((n) => n.user_id !== clientId),
+  );
 }

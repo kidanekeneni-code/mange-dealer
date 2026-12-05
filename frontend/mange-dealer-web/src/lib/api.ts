@@ -876,7 +876,7 @@ export async function getNotifications(
   const query = search.toString();
   return apiFetch<ApiNotificationsResponse>(
     query ? `/api/notifications?${query}` : "/api/notifications",
-    { method: "GET", signal: params?.signal },
+    { method: "GET", cache: "no-store", signal: params?.signal },
   );
 }
 
@@ -1472,6 +1472,52 @@ export async function getAdminChatConversationsApi(params?: {
     method: "GET",
     signal: params?.signal,
   });
+}
+
+export type ApiAdminClient = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  role: "client" | "admin";
+  preferred_language?: ApiSupportedLanguage;
+  is_active: boolean;
+  created_at: string;
+};
+
+export async function getAdminClientsApi(params?: {
+  signal?: AbortSignal;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiAdminClient[];
+}> {
+  return apiFetch("/api/admin/clients", {
+    method: "GET",
+    cache: "no-store",
+    signal: params?.signal,
+  });
+}
+
+export async function getAdminClientChatThreadApi(
+  clientId: string,
+  params?: { signal?: AbortSignal },
+): Promise<{
+  success: boolean;
+  message: string;
+  data: {
+    client: ApiChatConversation["client"];
+    messages: ApiChatMessage[];
+  };
+}> {
+  return apiFetch(
+    `/api/chat/admin/conversations/${encodeURIComponent(clientId)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+      signal: params?.signal,
+    },
+  );
 }
 
 export async function replyToClientChatApi(

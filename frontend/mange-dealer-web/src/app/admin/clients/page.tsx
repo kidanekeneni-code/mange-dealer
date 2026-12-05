@@ -14,8 +14,10 @@ import {
   type AdminClientRecord,
 } from "../../../data/adminDemo";
 import {
+  getAdminClientsApi,
   getMeetings,
   getRequests,
+  type ApiAdminClient,
   type ApiClientRequest,
   type ApiMeeting,
 } from "../../../lib/api";
@@ -27,14 +29,55 @@ const colors = {
   brightRed: "#E22227",
 };
 
+function openAdminChatForClient(client: AdminClientRecord) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("mengistu:open-chat", {
+      detail: {
+        clientId: client.id,
+        clientName: client.full_name,
+        clientEmail: client.email === "—" ? "" : client.email,
+        clientPhone: client.phone === "—" ? null : client.phone,
+      },
+    }),
+  );
+}
+
 function deriveLiveClients(
+  registeredClients: ApiAdminClient[],
   requests: ApiClientRequest[],
   meetings: ApiMeeting[],
 ): AdminClientRecord[] {
   const byKey = new Map<string, AdminClientRecord>();
+  const emailToKey = new Map<string, string>();
+  const phoneToKey = new Map<string, string>();
+
+  for (const userClient of registeredClients) {
+    const key = userClient.id.toLowerCase();
+    const record: AdminClientRecord = {
+      id: userClient.id,
+      full_name: userClient.full_name,
+      email: userClient.email || "—",
+      phone: userClient.phone || "—",
+      status: userClient.is_active === false ? "inactive" : "active",
+      created_at: userClient.created_at || new Date().toISOString(),
+    };
+    byKey.set(key, record);
+    if (userClient.email) {
+      emailToKey.set(userClient.email.trim().toLowerCase(), key);
+    }
+    if (userClient.phone) {
+      phoneToKey.set(userClient.phone.trim(), key);
+    }
+  }
 
   for (const req of requests) {
+    const emailLower = req.email?.trim().toLowerCase();
     const key = (
+      (req.user_id && byKey.has(req.user_id.toLowerCase())
+        ? req.user_id.toLowerCase()
+        : undefined) ||
+      (emailLower ? emailToKey.get(emailLower) : undefined) ||
       req.user_id ||
       req.email ||
       req.phone ||
@@ -52,13 +95,20 @@ function deriveLiveClients(
         status: "active",
         created_at: createdAt,
       });
-    } else if (new Date(createdAt).getTime() < new Date(existing.created_at).getTime()) {
+    } else if (
+      new Date(createdAt).getTime() < new Date(existing.created_at).getTime()
+    ) {
       existing.created_at = createdAt;
     }
   }
 
   for (const mtg of meetings) {
+    const phoneKey = mtg.phone ? phoneToKey.get(mtg.phone.trim()) : undefined;
     const key = (
+      (mtg.user_id && byKey.has(mtg.user_id.toLowerCase())
+        ? mtg.user_id.toLowerCase()
+        : undefined) ||
+      phoneKey ||
       mtg.user_id ||
       mtg.phone ||
       mtg.client_name
@@ -129,14 +179,19 @@ function AdminClientsContent() {
     }
 
     Promise.all([
+      getAdminClientsApi({ signal: controller.signal }),
       getRequests({ page: 1, limit: 100, signal: controller.signal }),
       getMeetings({ page: 1, limit: 100, signal: controller.signal }),
     ])
-      .then(([reqRes, mtgRes]) => {
+      .then(([clientsRes, reqRes, mtgRes]) => {
         if (controller.signal.aborted) return;
         setState({
           key: requestKey,
-          clients: deriveLiveClients(reqRes.data, mtgRes.data),
+          clients: deriveLiveClients(
+            clientsRes.data,
+            reqRes.data,
+            mtgRes.data,
+          ),
           rawError: null,
         });
       })
@@ -349,6 +404,9 @@ function AdminClientsContent() {
                         <th className="px-5 py-3.5">{copy.clientsColPhone}</th>
                         <th className="px-5 py-3.5">{copy.clientsColStatus}</th>
                         <th className="px-5 py-3.5">{copy.clientsColJoined}</th>
+                        <th className="px-5 py-3.5 text-right">
+                          {copy.chatClientBtn}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/10">
@@ -407,6 +465,31 @@ function AdminClientsContent() {
                             <td className="px-5 py-4 text-xs text-gray-400 tabular-nums">
                               {formatDateJoined(client.created_at)}
                             </td>
+                            <td className="px-5 py-4 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openAdminChatForClient(client);
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-black text-red-100 transition hover:bg-red-500/35"
+                              >
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                                </svg>
+                                <span>{copy.chatClientBtn}</span>
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -421,16 +504,17 @@ function AdminClientsContent() {
                   const isActive = client.status === "active";
                   const detailHref = `/admin/clients/${encodeURIComponent(client.id)}`;
                   return (
-                    <Link
+                    <article
                       key={client.id}
-                      href={detailHref}
-                      aria-label={`${copy.viewClientDetailsLabel}: ${client.full_name}`}
-                      className="block cursor-pointer rounded-2xl border border-white/10 bg-white/[0.05] p-5 backdrop-blur-xl transition hover:border-red-400/40 hover:bg-red-500/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70"
+                      className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 backdrop-blur-xl transition hover:border-red-400/40"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <h2 className="text-base font-black text-white">
+                        <Link
+                          href={detailHref}
+                          className="text-base font-black text-white hover:text-red-200 hover:underline"
+                        >
                           {client.full_name}
-                        </h2>
+                        </Link>
                         <span
                           className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${
                             isActive
@@ -470,7 +554,36 @@ function AdminClientsContent() {
                           </dd>
                         </div>
                       </dl>
-                    </Link>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                        <Link
+                          href={detailHref}
+                          className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                        >
+                          {copy.viewClientDetailsLabel} →
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openAdminChatForClient(client)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-black text-red-100 transition hover:bg-red-500/35"
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          >
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                          </svg>
+                          <span>{copy.chatClientBtn}</span>
+                        </button>
+                      </div>
+                    </article>
                   );
                 })}
               </div>

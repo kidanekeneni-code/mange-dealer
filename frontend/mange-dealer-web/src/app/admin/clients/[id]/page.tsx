@@ -30,8 +30,10 @@ import {
 } from "../../../../data/clientDemo";
 import { listings as staticListings } from "../../../../data/listings";
 import {
+  getAdminClientsApi,
   getMeetings,
   getRequests,
+  type ApiAdminClient,
   type ApiClientRequest,
   type ApiMeeting,
   type ApiNotification,
@@ -439,12 +441,38 @@ function readDemoClientDetail(clientId: string): ClientDetailData {
   };
 }
 
+function openAdminChatForClient(client: AdminClientRecord) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("mengistu:open-chat", {
+      detail: {
+        clientId: client.id,
+        clientName: client.full_name,
+        clientEmail: client.email === "—" ? "" : client.email,
+        clientPhone: client.phone === "—" ? null : client.phone,
+      },
+    }),
+  );
+}
+
 function deriveLiveClientDetail(
   clientId: string,
+  registeredClients: ApiAdminClient[],
   requests: ApiClientRequest[],
   meetings: ApiMeeting[],
 ): ClientDetailData {
   const byId = new Map<string, AdminClientRecord>();
+
+  for (const userClient of registeredClients) {
+    byId.set(userClient.id, {
+      id: userClient.id,
+      full_name: userClient.full_name,
+      email: userClient.email || "—",
+      phone: userClient.phone || "—",
+      status: userClient.is_active === false ? "inactive" : "active",
+      created_at: userClient.created_at || new Date().toISOString(),
+    });
+  }
 
   for (const req of requests) {
     const id = req.user_id || req.id;
@@ -555,14 +583,20 @@ function AdminClientDetailContent() {
     }
 
     Promise.all([
+      getAdminClientsApi({ signal: controller.signal }),
       getRequests({ page: 1, limit: 100, signal: controller.signal }),
       getMeetings({ page: 1, limit: 100, signal: controller.signal }),
     ])
-      .then(([reqRes, mtgRes]) => {
+      .then(([clientsRes, reqRes, mtgRes]) => {
         if (controller.signal.aborted) return;
         setState({
           key: requestKey,
-          data: deriveLiveClientDetail(clientId, reqRes.data, mtgRes.data),
+          data: deriveLiveClientDetail(
+            clientId,
+            clientsRes.data,
+            reqRes.data,
+            mtgRes.data,
+          ),
           rawError: null,
         });
       })
@@ -744,13 +778,35 @@ function AdminClientDetailContent() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setReloadTick((n) => n + 1)}
-                  className="rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
-                >
-                  {t.common.refresh}
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openAdminChatForClient(client)}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-br from-[#E22227] to-[#6C0102] px-4 py-2.5 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.3)] transition hover:brightness-110"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>{copy.chatClientBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReloadTick((n) => n + 1)}
+                    className="rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    {t.common.refresh}
+                  </button>
+                </div>
               </div>
 
               {/* Account Details */}

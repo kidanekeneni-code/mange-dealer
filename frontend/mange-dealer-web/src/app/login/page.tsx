@@ -6,10 +6,21 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PublicNavbar from "../../components/PublicNavbar";
 import {
+  DEMO_ADMIN_CLIENTS_KEY,
+  DEMO_ADMIN_NOTIFS_KEY,
+  initialDemoAdminClients,
+  initialDemoAdminNotifications,
+  loadAdminDemoData,
+  saveAdminDemoData,
+  type AdminClientRecord,
+} from "../../data/adminDemo";
+import {
   isApiConfigured,
   isUnconfiguredError,
   loginUser,
   registerUser,
+  type ApiNotification,
+  type ApiUser,
 } from "../../lib/api";
 import {
   enableDemoAdminSession,
@@ -36,6 +47,81 @@ type FieldErrors = {
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function createDemoClientSignup(input: {
+  fullName: string;
+  email: string;
+  phone: string;
+}): ApiUser {
+  const nowIso = new Date().toISOString();
+  const stamp = Date.now();
+  const clientId = `demo-client-${stamp}`;
+
+  const existingClients = loadAdminDemoData(
+    DEMO_ADMIN_CLIENTS_KEY,
+    initialDemoAdminClients,
+  );
+  const duplicateIndex = existingClients.findIndex(
+    (c) => c.email.toLowerCase() === input.email.toLowerCase(),
+  );
+
+  const effectiveId =
+    duplicateIndex >= 0 ? existingClients[duplicateIndex].id : clientId;
+
+  const clientRecord: AdminClientRecord = {
+    id: effectiveId,
+    full_name: input.fullName,
+    email: input.email,
+    phone: input.phone || "—",
+    status: "active",
+    created_at:
+      duplicateIndex >= 0
+        ? existingClients[duplicateIndex].created_at
+        : nowIso,
+  };
+
+  const nextClients =
+    duplicateIndex >= 0
+      ? existingClients.map((c, idx) =>
+          idx === duplicateIndex ? clientRecord : c,
+        )
+      : [clientRecord, ...existingClients];
+  saveAdminDemoData(DEMO_ADMIN_CLIENTS_KEY, nextClients);
+
+  const existingNotifs = loadAdminDemoData(
+    DEMO_ADMIN_NOTIFS_KEY,
+    initialDemoAdminNotifications,
+  );
+  const newMemberAlert: ApiNotification = {
+    id: `demo-anotif-member-${stamp}`,
+    user_id: "demo-preview-admin",
+    type: "new_member",
+    priority: "medium",
+    title: `New member joined: ${input.fullName}, ${input.email}`,
+    message: `${input.fullName} (${input.email}) registered a new client account.`,
+    action_href: `/admin/clients/${encodeURIComponent(effectiveId)}`,
+    is_read: false,
+    read_at: null,
+    created_at: nowIso,
+  };
+  saveAdminDemoData(DEMO_ADMIN_NOTIFS_KEY, [
+    newMemberAlert,
+    ...existingNotifs,
+  ]);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("mengistu:notifications-changed"));
+  }
+
+  return {
+    id: effectiveId,
+    full_name: input.fullName,
+    email: input.email,
+    phone: input.phone || null,
+    role: "client",
+    created_at: clientRecord.created_at,
+  };
+}
 
 function LoginContent() {
   const router = useRouter();
@@ -120,6 +206,21 @@ function LoginContent() {
     }
 
     if (!apiConfigured) {
+      if (mode === "signup") {
+        const newDemoUser = createDemoClientSignup({
+          fullName: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+        });
+        if (enableDemoSession(newDemoUser)) {
+          const explicitNext = searchParams.get("next");
+          const destination = explicitNext
+            ? sanitizeNextPath(explicitNext, "/dashboard")
+            : "/dashboard";
+          router.replace(destination);
+          return;
+        }
+      }
       setServerError(loginExtra.apiUnconfiguredError);
       return;
     }

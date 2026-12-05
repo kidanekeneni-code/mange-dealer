@@ -13,6 +13,7 @@ import { useLanguage } from "./language";
 
 export const DEMO_SESSION_KEY = "mengistuDemoSession";
 export const DEMO_ADMIN_SESSION_KEY = "mengistuDemoAdminSession";
+export const DEMO_CUSTOM_CLIENT_KEY = "mengistuDemoCustomClient";
 export const AUTH_CHANGE_EVENT = "mengistu-auth-change";
 
 const LEGACY_STORAGE_KEYS = [
@@ -128,6 +129,7 @@ export function setAuthSession(user: ApiUser): void {
     try {
       window.localStorage.removeItem(DEMO_SESSION_KEY);
       window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+      window.localStorage.removeItem(DEMO_CUSTOM_CLIENT_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -135,7 +137,34 @@ export function setAuthSession(user: ApiUser): void {
   dispatchAuthChange();
 }
 
-export function enableDemoSession(): boolean {
+function readCustomDemoClient(): ApiUser | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(DEMO_CUSTOM_CLIENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ApiUser> | null;
+    if (!parsed || typeof parsed.id !== "string" || typeof parsed.full_name !== "string") {
+      return null;
+    }
+    return {
+      id: parsed.id,
+      full_name: parsed.full_name,
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      phone: typeof parsed.phone === "string" ? parsed.phone : null,
+      role: "client",
+      created_at:
+        typeof parsed.created_at === "string"
+          ? parsed.created_at
+          : DEMO_PREVIEW_USER.created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function enableDemoSession(customUser?: ApiUser): boolean {
   if (typeof window === "undefined" || isApiConfigured()) {
     return false;
   }
@@ -145,6 +174,21 @@ export function enableDemoSession(): boolean {
   purgeLegacyAuthStorage();
   try {
     window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+    if (customUser) {
+      window.localStorage.setItem(
+        DEMO_CUSTOM_CLIENT_KEY,
+        JSON.stringify({
+          id: customUser.id,
+          full_name: customUser.full_name,
+          email: customUser.email,
+          phone: customUser.phone ?? null,
+          role: "client",
+          created_at: customUser.created_at ?? DEMO_PREVIEW_USER.created_at,
+        }),
+      );
+    } else {
+      window.localStorage.removeItem(DEMO_CUSTOM_CLIENT_KEY);
+    }
     window.localStorage.setItem(DEMO_SESSION_KEY, "1");
   } catch {
     return false;
@@ -180,6 +224,7 @@ export function clearAuthSession(): void {
     try {
       window.localStorage.removeItem(DEMO_SESSION_KEY);
       window.localStorage.removeItem(DEMO_ADMIN_SESSION_KEY);
+      window.localStorage.removeItem(DEMO_CUSTOM_CLIENT_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -414,7 +459,7 @@ export function useAuthSession(): AuthSessionResult {
   if (activeDemoClient) {
     return {
       status: "authenticated",
-      user: DEMO_PREVIEW_USER,
+      user: readCustomDemoClient() ?? DEMO_PREVIEW_USER,
       isDemoMode: true,
       roleVerifiedByServer: false,
       error: null,
