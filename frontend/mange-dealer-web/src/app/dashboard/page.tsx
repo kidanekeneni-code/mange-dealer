@@ -24,6 +24,7 @@ import {
   type ApiMeeting,
   type ApiNotification,
 } from "../../lib/api";
+import { replaceRawDeadlineCodesInText } from "../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
@@ -370,6 +371,9 @@ function DashboardOverviewContent() {
                     const listing = Array.isArray(req.listings)
                       ? req.listings[0]
                       : req.listings;
+                    const normStatus = (req.status || "pending")
+                      .trim()
+                      .toLowerCase();
                     return (
                       <li
                         key={req.id}
@@ -382,9 +386,11 @@ function DashboardOverviewContent() {
                               req.request_type}
                           </p>
                           <span
-                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${statusTone(req.status)}`}
+                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${statusTone(normStatus)}`}
                           >
-                            {copy.requestStatuses[req.status] ?? req.status}
+                            {(copy.requestStatuses as Record<string, string>)[
+                              normStatus
+                            ] ?? req.status}
                           </span>
                         </div>
                         <p className="mt-1.5 line-clamp-2 text-xs text-gray-300">
@@ -512,14 +518,20 @@ function DashboardOverviewContent() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-bold text-white">
-                          {item.title}
+                          {replaceRawDeadlineCodesInText(
+                            item.title,
+                            extra.wanted.deadlineOptions,
+                          )}
                         </p>
                         {!item.is_read && (
                           <span className="h-2 w-2 shrink-0 rounded-full bg-[#E22227]" />
                         )}
                       </div>
                       <p className="mt-1.5 line-clamp-2 text-xs text-gray-300">
-                        {item.message}
+                        {replaceRawDeadlineCodesInText(
+                          item.message,
+                          extra.wanted.deadlineOptions,
+                        )}
                       </p>
                     </li>
                   ))}

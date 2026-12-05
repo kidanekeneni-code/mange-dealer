@@ -1,8 +1,21 @@
 import type { Request } from "express";
 import { isSupabaseConfigured, supabase } from "../config/supabase";
+import {
+  extractMissingColumnName,
+  isMissingRelationError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 const SENSITIVE_KEY_PATTERN =
   /password|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|hash/i;
+
+const OPTIONAL_AUDIT_INSERT_COLUMNS = new Set([
+  "actor_id",
+  "ip_address",
+  "user_agent",
+  "metadata",
+  "entity_id",
+]);
 
 function sanitizeMetadata(value: unknown, depth = 0): unknown {
   if (depth > 4) {
@@ -44,7 +57,8 @@ export type RecordAuditLogInput = {
 
 /**
  * Persists an administrative audit event into audit_logs.
- * Automatically strips any sensitive keys (secrets, tokens, passwords) before writing.
+ * Automatically strips any sensitive keys (secrets, tokens, passwords) before writing
+ * and degrades gracefully if an older live table lacks optional columns.
  */
 export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> {
   if (!isSupabaseConfigured()) {
@@ -61,7 +75,7 @@ export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> 
       ? input.req.headers["user-agent"].slice(0, 300)
       : null;
 
-  const { error } = await supabase.from("audit_logs").insert({
+  const insertPayload: Record<string, unknown> = {
     actor_id: input.actorId,
     action: input.action,
     entity_type: input.entityType,
@@ -69,9 +83,38 @@ export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> 
     metadata: safeDetails,
     ip_address: ipAddress,
     user_agent: userAgent,
-  });
+  };
 
-  if (error) {
-    console.error("[audit] Failed to record audit log:", error.message);
+  for (
+    let attempt = 0;
+    attempt <= OPTIONAL_AUDIT_INSERT_COLUMNS.size;
+    attempt += 1
+  ) {
+    const { error } = await supabase.from("audit_logs").insert(insertPayload);
+
+    if (!error) {
+      return;
+    }
+
+    if (isMissingRelationError(error)) {
+      logSupabaseError("audit.insert.missing_table", error);
+      return;
+    }
+
+    const missingCol = extractMissingColumnName(error);
+    if (
+      missingCol &&
+      OPTIONAL_AUDIT_INSERT_COLUMNS.has(missingCol) &&
+      Object.prototype.hasOwnProperty.call(insertPayload, missingCol)
+    ) {
+      console.warn(
+        `[supabase:audit.insert] Live audit_logs table is missing column "${missingCol}". Retrying without it — run database/migrate_live_supabase.sql to sync schema.`,
+      );
+      delete insertPayload[missingCol];
+      continue;
+    }
+
+    logSupabaseError("audit.insert", error);
+    return;
   }
 }

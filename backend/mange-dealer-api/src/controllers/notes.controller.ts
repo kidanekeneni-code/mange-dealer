@@ -2,6 +2,10 @@ import { Request, Response } from "express";
 import { supabase } from "../config/supabase";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
+import {
+  isMissingRelationError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,6 +21,12 @@ export const getAdminNotes = asyncHandler(
       throw new ApiError(401, "Authentication required.");
     }
 
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate",
+    );
+    res.setHeader("Pragma", "no-cache");
+
     const { data, error } = await supabase
       .from("admin_notes")
       .select("id, admin_id, content, note_date, created_at")
@@ -25,6 +35,10 @@ export const getAdminNotes = asyncHandler(
       .limit(100);
 
     if (error) {
+      logSupabaseError("admin_notes.list", error);
+      if (isMissingRelationError(error)) {
+        throw new ApiError(503, "Admin notes storage is not ready yet.");
+      }
       throw new ApiError(500, "Could not load admin notes.");
     }
 
@@ -73,6 +87,10 @@ export const createAdminNote = asyncHandler(
       .single();
 
     if (error || !data) {
+      logSupabaseError("admin_notes.create", error);
+      if (isMissingRelationError(error)) {
+        throw new ApiError(503, "Admin notes storage is not ready yet.");
+      }
       throw new ApiError(500, "Could not save admin note.");
     }
 
@@ -101,14 +119,24 @@ export const deleteAdminNote = asyncHandler(
       throw new ApiError(400, "Invalid note ID.");
     }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from("admin_notes")
       .delete()
       .eq("id", id)
-      .eq("admin_id", adminId);
+      .eq("admin_id", adminId)
+      .select("id")
+      .maybeSingle();
 
     if (error) {
+      logSupabaseError("admin_notes.delete", error);
+      if (isMissingRelationError(error)) {
+        throw new ApiError(503, "Admin notes storage is not ready yet.");
+      }
       throw new ApiError(500, "Could not delete admin note.");
+    }
+
+    if (!deleted) {
+      throw new ApiError(404, "Admin note not found.");
     }
 
     res.status(200).json({

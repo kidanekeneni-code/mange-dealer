@@ -51,15 +51,32 @@ const STATUS_FILTERS: { value: "all" | ApiRequestStatus; label: string }[] = [
   { value: "completed", label: "Completed" },
 ];
 
-const ALLOWED_TRANSITIONS: Record<ApiRequestStatus, ApiRequestStatus[]> = {
-  pending: ["approved", "declined"],
-  approved: ["completed", "declined"],
-  declined: [],
-  completed: [],
+const ALLOWED_TRANSITIONS: Record<string, ApiRequestStatus[]> = {
+  pending: ["approved", "declined", "completed"],
+  approved: ["completed", "declined", "pending"],
+  declined: ["approved", "completed", "pending"],
+  completed: ["approved", "declined", "pending"],
+  new: ["approved", "declined", "completed", "pending"],
+  contacted: ["approved", "declined", "completed", "pending"],
+  in_progress: ["approved", "declined", "completed", "pending"],
 };
 
-function statusTone(status: ApiRequestStatus): string {
-  switch (status) {
+function normalizeStatusValue(rawStatus: unknown): ApiRequestStatus {
+  const normalized =
+    typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+  if (
+    normalized === "approved" ||
+    normalized === "declined" ||
+    normalized === "completed" ||
+    normalized === "pending"
+  ) {
+    return normalized;
+  }
+  return "pending";
+}
+
+function statusTone(status: string): string {
+  switch (normalizeStatusValue(status)) {
     case "approved":
       return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
     case "completed":
@@ -125,7 +142,9 @@ function AdminRequestsContent() {
         const filtered =
           statusFilter === "all"
             ? allDemo
-            : allDemo.filter((r) => r.status === statusFilter);
+            : allDemo.filter(
+                (r) => normalizeStatusValue(r.status) === statusFilter,
+              );
         setRecordedReplies(loadRecordedEmailReplies());
         setState({
           key: requestKey,
@@ -249,11 +268,6 @@ function AdminRequestsContent() {
     const reqItem = replyTarget?.req;
     const nextStatus: ApiRequestStatus =
       payload.decision === "approve" ? "approved" : "declined";
-    const canUpdateStatus = Boolean(
-      reqItem &&
-        (isDemoMode ||
-          (ALLOWED_TRANSITIONS[reqItem.status] ?? []).includes(nextStatus)),
-    );
 
     const noteText =
       reqItem && notesById[reqItem.id] !== undefined
@@ -268,19 +282,17 @@ function AdminRequestsContent() {
 
     if (reqItem) {
       if (isDemoMode) {
-        if (canUpdateStatus) {
-          const allDemo = loadAdminDemoData(
-            DEMO_ADMIN_REQUESTS_KEY,
-            initialDemoAdminRequests,
-          );
-          const updated = allDemo.map((item) =>
-            item.id === reqItem.id
-              ? { ...item, status: nextStatus, admin_notes: summaryNote }
-              : item,
-          );
-          saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
-          statusUpdated = true;
-        }
+        const allDemo = loadAdminDemoData(
+          DEMO_ADMIN_REQUESTS_KEY,
+          initialDemoAdminRequests,
+        );
+        const updated = allDemo.map((item) =>
+          item.id === reqItem.id
+            ? { ...item, status: nextStatus, admin_notes: summaryNote }
+            : item,
+        );
+        saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
+        statusUpdated = true;
       } else {
         const replyResponse = await replyToRequestApi(reqItem.id, {
           decision: payload.decision,
@@ -291,8 +303,29 @@ function AdminRequestsContent() {
           notificationMessage: payload.built.notificationMessage,
           adminNotes: summaryNote,
         });
-        statusUpdated = Boolean(replyResponse.statusUpdated);
+        const confirmedStatus = normalizeStatusValue(
+          replyResponse.data?.status ?? nextStatus,
+        );
+        statusUpdated =
+          Boolean(replyResponse.statusUpdated) ||
+          confirmedStatus === nextStatus;
         notificationCreated = Boolean(replyResponse.notificationCreated);
+
+        // Immediately reflect the updated status in visible state before reload completes
+        setState((prev) => ({
+          ...prev,
+          items: prev.items.map((item) =>
+            item.id === reqItem.id
+              ? {
+                  ...item,
+                  ...(replyResponse.data ?? {}),
+                  status: confirmedStatus,
+                  admin_notes:
+                    replyResponse.data?.admin_notes ?? summaryNote,
+                }
+              : item,
+          ),
+        }));
       }
     }
 
@@ -303,6 +336,7 @@ function AdminRequestsContent() {
       built: payload.built,
       isDemoMode,
       statusUpdated,
+      notificationCreated,
     });
 
     setReloadTick((n) => n + 1);
@@ -423,7 +457,13 @@ function AdminRequestsContent() {
                 const listing = Array.isArray(reqItem.listings)
                   ? reqItem.listings[0]
                   : reqItem.listings;
-                const allowedNext = ALLOWED_TRANSITIONS[reqItem.status] ?? [];
+                const normalizedStatus = normalizeStatusValue(reqItem.status);
+                const allowedNext =
+                  ALLOWED_TRANSITIONS[normalizedStatus] ?? [
+                    "approved",
+                    "declined",
+                    "completed",
+                  ];
                 const noteValue =
                   notesById[reqItem.id] !== undefined
                     ? notesById[reqItem.id]
@@ -442,9 +482,9 @@ function AdminRequestsContent() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${statusTone(reqItem.status)}`}
+                            className={`rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${statusTone(normalizedStatus)}`}
                           >
-                            {reqStatuses[reqItem.status] ?? reqItem.status}
+                            {reqStatuses[normalizedStatus] ?? reqItem.status}
                           </span>
                           <span className="rounded-md border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-200">
                             {extra.client.requestTypeOptions[
@@ -527,7 +567,7 @@ function AdminRequestsContent() {
                             {copy.viewListingBtn}
                           </Link>
                         )}
-                        {reqItem.status === "approved" && (
+                        {normalizedStatus === "approved" && (
                           <Link
                             href={`/admin/meetings?requestId=${encodeURIComponent(reqItem.id)}`}
                             className="rounded-xl border border-red-400/40 bg-red-500/20 px-3.5 py-2 text-xs font-black text-red-100 hover:bg-red-500/35"

@@ -38,6 +38,7 @@ import {
   type ApiMeeting,
   type ApiNotification,
 } from "../../../../lib/api";
+import { replaceRawDeadlineCodesInText } from "../../../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../../../lib/friendlyError";
 import { useTranslations } from "../../../../lib/i18n";
 import { useExtraTranslations } from "../../../../lib/i18nExtra";
@@ -109,7 +110,7 @@ function formatDateTime(iso: string): string {
 }
 
 function requestStatusBadgeClass(status: string): string {
-  switch (status) {
+  switch (status.trim().toLowerCase()) {
     case "approved":
       return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
     case "completed":
@@ -123,7 +124,7 @@ function requestStatusBadgeClass(status: string): string {
 }
 
 function meetingStatusBadgeClass(status: string): string {
-  switch (status) {
+  switch (status.trim().toLowerCase()) {
     case "completed":
       return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
     case "cancelled":
@@ -655,9 +656,20 @@ function AdminClientDetailContent() {
     return "border-red-400/35 bg-red-500/15 text-red-200";
   }
 
+  const meetingStatusLabels: Record<string, string> = {
+    scheduled: t.meetings.scheduled,
+    completed: t.meetings.completed,
+    cancelled: t.meetings.cancelled,
+  };
+
   function formatLastBusinessStatus(item: LastBusinessSummary): string {
     if (item.kind === "saved_listing") return copy.lastBusinessSavedStatus;
-    return item.status;
+    const norm = item.status.trim().toLowerCase();
+    if (item.kind === "meeting") {
+      return meetingStatusLabels[norm] ?? item.status;
+    }
+    const reqStatusesMap = extra.client.requestStatuses as Record<string, string>;
+    return reqStatusesMap[norm] ?? item.status;
   }
 
   return (
@@ -1210,13 +1222,19 @@ function AdminClientDetailContent() {
                                 <p className="text-sm font-black text-white">
                                   {listing?.title || copy.requestsHeadingShort}
                                 </p>
-                                <span
-                                  className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${requestStatusBadgeClass(
-                                    req.status,
-                                  )}`}
-                                >
-                                  {req.status}
-                                </span>
+                                  <span
+                                    className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${requestStatusBadgeClass(
+                                      req.status,
+                                    )}`}
+                                  >
+                                    {(
+                                      extra.client.requestStatuses as Record<
+                                        string,
+                                        string
+                                      >
+                                    )[req.status.trim().toLowerCase()] ??
+                                      req.status}
+                                  </span>
                               </div>
                               <p className="mt-1.5 text-xs text-gray-300">
                                 {req.message}
@@ -1267,7 +1285,9 @@ function AdminClientDetailContent() {
                                     mtg.status,
                                   )}`}
                                 >
-                                  {mtg.status}
+                                  {meetingStatusLabels[
+                                    mtg.status.trim().toLowerCase()
+                                  ] ?? mtg.status}
                                 </span>
                               </div>
                               <p className="mt-1.5 text-xs font-bold text-red-300 tabular-nums">
@@ -1308,7 +1328,10 @@ function AdminClientDetailContent() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <p className="text-sm font-black text-white">
-                                {notif.title}
+                                {replaceRawDeadlineCodesInText(
+                                  notif.title,
+                                  extra.wanted.deadlineOptions,
+                                )}
                               </p>
                               <span
                                 className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${
@@ -1323,7 +1346,10 @@ function AdminClientDetailContent() {
                               </span>
                             </div>
                             <p className="mt-1.5 text-xs text-gray-300">
-                              {notif.message}
+                              {replaceRawDeadlineCodesInText(
+                                notif.message,
+                                extra.wanted.deadlineOptions,
+                              )}
                             </p>
                             <p className="mt-2 text-[11px] text-gray-500 tabular-nums">
                               {formatDateTime(notif.created_at)}

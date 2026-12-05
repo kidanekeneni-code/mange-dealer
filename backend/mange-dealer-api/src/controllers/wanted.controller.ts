@@ -11,6 +11,7 @@ import {
   logSupabaseError,
 } from "../utils/supabaseErrors";
 import { normalizeSupportedLanguage } from "../utils/wantedMatching";
+import { formatDeadlineOption } from "../utils/deadlineLabel";
 
 const CANONICAL_PROPERTY_TYPES = new Set(["house", "apartment", "land", "car"]);
 const CANONICAL_LISTING_TYPES = new Set(["sale", "rent"]);
@@ -249,10 +250,11 @@ export const createWantedRequest = asyncHandler(
         : cleanDetailsText
           ? ` • ${cleanDetailsText}`
           : "";
+    const formattedDeadlineOption = formatDeadlineOption(cleanDeadlineOption);
     const deadlinePart = cleanDeadlineDate
       ? ` • By ${cleanDeadlineDate}`
-      : cleanDeadlineOption
-        ? ` • ${cleanDeadlineOption}`
+      : formattedDeadlineOption
+        ? ` • ${formattedDeadlineOption}`
         : "";
     const messageSnippet = cleanMessage ? `: "${cleanMessage.slice(0, 140)}"` : "";
 
@@ -293,7 +295,13 @@ export const createWantedRequest = asyncHandler(
 
 export const getAdminWantedRequests = asyncHandler(
   async (req: Request, res: Response) => {
-    const { page, limit, from, to } = parsePagination(req.query, 50, 100);
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate",
+    );
+    res.setHeader("Pragma", "no-cache");
+
+    const { page, limit, from, to } = parsePagination(req.query, 50, 200);
 
     const { data, error, count } = await supabase
       .from("wanted_requests")

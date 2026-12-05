@@ -22,6 +22,7 @@ import {
   type ApiNotification,
 } from "../../../lib/api";
 import { sanitizeNextPath } from "../../../lib/auth";
+import { replaceRawDeadlineCodesInText } from "../../../lib/deadlineLabel";
 import {
   getFriendlyErrorMessage,
   type FriendlyErrorContext,
@@ -449,7 +450,10 @@ function NotificationsContent() {
                             />
                           )}
                           <h2 className="text-base font-black text-white">
-                            {item.title}
+                            {replaceRawDeadlineCodesInText(
+                              item.title,
+                              extra.wanted.deadlineOptions,
+                            )}
                           </h2>
                           <span
                             className={`rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${priorityTone(item.priority)}`}
@@ -458,7 +462,10 @@ function NotificationsContent() {
                           </span>
                         </div>
                         <p className="text-sm leading-6 text-gray-200">
-                          {item.message}
+                          {replaceRawDeadlineCodesInText(
+                            item.message,
+                            extra.wanted.deadlineOptions,
+                          )}
                         </p>
                         <p className="text-xs text-gray-400">
                           {new Date(item.created_at).toLocaleString()}

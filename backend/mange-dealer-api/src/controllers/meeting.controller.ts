@@ -14,7 +14,10 @@ import {
   notifyActiveAdmins,
 } from "../services/notification.service";
 import { recordAuditLog } from "../services/audit.service";
-import { logSupabaseError } from "../utils/supabaseErrors";
+import {
+  extractMissingColumnName,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 
 const ALLOWED_MEETING_MODES = ["in_person", "phone", "video"] as const;
 const ALLOWED_MEETING_STATUSES = [
@@ -38,6 +41,17 @@ function isSafeHttpUrl(raw: string): boolean {
   }
 }
 
+function normalizeMeetingRow<T extends Record<string, unknown>>(row: T): T {
+  const normalizedStatus =
+    typeof row.status === "string" && row.status.trim()
+      ? row.status.trim().toLowerCase()
+      : "scheduled";
+  return {
+    ...row,
+    status: normalizedStatus,
+  };
+}
+
 export const getMeetings = asyncHandler(async (req: Request, res: Response) => {
   const userId = res.locals.auth?.userId;
   const userRole = res.locals.auth?.role;
@@ -46,9 +60,21 @@ export const getMeetings = asyncHandler(async (req: Request, res: Response) => {
     throw new ApiError(401, "Authentication required.");
   }
 
-  const { page, limit, from, to } = parsePagination(req.query);
+  res.setHeader(
+    "Cache-Control",
+    "no-store, no-cache, must-revalidate, proxy-revalidate",
+  );
+  res.setHeader("Pragma", "no-cache");
+
+  const { page, limit, from, to } = parsePagination(
+    req.query as Record<string, unknown>,
+    20,
+    200,
+  );
   const statusFilter =
-    typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    typeof req.query.status === "string"
+      ? req.query.status.trim().toLowerCase()
+      : undefined;
 
   if (
     statusFilter &&
@@ -84,7 +110,7 @@ export const getMeetings = asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (statusFilter) {
-    query = query.eq("status", statusFilter);
+    query = query.ilike("status", statusFilter);
   }
 
   const { data, error, count } = await query;
@@ -97,7 +123,9 @@ export const getMeetings = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     message: "Meetings retrieved successfully.",
-    data: data ?? [],
+    data: (data ?? []).map((row) =>
+      normalizeMeetingRow(row as Record<string, unknown>),
+    ),
     pagination: {
       page,
       limit,
@@ -640,9 +668,13 @@ export const updateMeetingStatus = asyncHandler(
 
     const { status } = req.body ?? {};
 
+    const normalizedNextStatus =
+      typeof status === "string" ? status.trim().toLowerCase() : "";
+
     if (
-      typeof status !== "string" ||
-      !(ALLOWED_MEETING_STATUSES as readonly string[]).includes(status)
+      !(ALLOWED_MEETING_STATUSES as readonly string[]).includes(
+        normalizedNextStatus,
+      )
     ) {
       throw new ApiError(
         400,
@@ -670,30 +702,48 @@ export const updateMeetingStatus = asyncHandler(
       throw new ApiError(403, "Access denied.");
     }
 
-    if (status === "completed" && actorRole !== "admin") {
+    if (normalizedNextStatus === "completed" && actorRole !== "admin") {
       throw new ApiError(
         403,
         "Only administrators can mark a meeting as completed.",
       );
     }
 
-    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
-    if (!allowedNext.includes(status)) {
+    const existingStatus =
+      typeof existing.status === "string" && existing.status.trim()
+        ? existing.status.trim().toLowerCase()
+        : "scheduled";
+    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existingStatus] ?? [];
+    if (!allowedNext.includes(normalizedNextStatus)) {
       throw new ApiError(
         400,
-        `Cannot change meeting status from ${existing.status} to ${status}.`,
+        `Cannot change meeting status from ${existingStatus} to ${normalizedNextStatus}.`,
       );
     }
 
-    const { data: updated, error: updateError } = await supabase
+    const statusUpdates: Record<string, unknown> = {
+      status: normalizedNextStatus,
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data: updated, error: updateError } = await supabase
       .from("meetings")
-      .update({
-        status,
-        updated_at: new Date().toISOString(),
-      })
+      .update(statusUpdates)
       .eq("id", id)
       .select("*")
       .single();
+
+    if (updateError && extractMissingColumnName(updateError) === "updated_at") {
+      delete statusUpdates.updated_at;
+      const retry = await supabase
+        .from("meetings")
+        .update(statusUpdates)
+        .eq("id", id)
+        .select("*")
+        .single();
+      updated = retry.data;
+      updateError = retry.error;
+    }
 
     if (updateError || !updated) {
       logSupabaseError("meetings.update_status", updateError);
@@ -828,29 +878,56 @@ export const replyToMeeting = asyncHandler(
       throw new ApiError(404, "Meeting not found.");
     }
 
-    const shouldCancel =
-      decision === "reject" && existing.status === "scheduled";
+    const existingStatus =
+      typeof existing.status === "string" && existing.status.trim()
+        ? existing.status.trim().toLowerCase()
+        : "scheduled";
+    const targetReplyStatus =
+      decision === "reject" && existingStatus === "scheduled"
+        ? "cancelled"
+        : decision === "approve" && existingStatus === "cancelled"
+          ? "scheduled"
+          : null;
 
-    let updatedRecord: Record<string, unknown> = existing as Record<string, unknown>;
+    let updatedRecord: Record<string, unknown> = normalizeMeetingRow(
+      existing as Record<string, unknown>,
+    );
     let statusUpdated = false;
 
-    if (shouldCancel) {
-      const { data: updated, error: updateError } = await supabase
+    if (targetReplyStatus) {
+      const replyUpdates: Record<string, unknown> = {
+        status: targetReplyStatus,
+        updated_at: new Date().toISOString(),
+      };
+
+      let { data: updated, error: updateError } = await supabase
         .from("meetings")
-        .update({
-          status: "cancelled",
-          updated_at: new Date().toISOString(),
-        })
+        .update(replyUpdates)
         .eq("id", id)
         .select("*")
         .single();
+
+      if (
+        updateError &&
+        extractMissingColumnName(updateError) === "updated_at"
+      ) {
+        delete replyUpdates.updated_at;
+        const retry = await supabase
+          .from("meetings")
+          .update(replyUpdates)
+          .eq("id", id)
+          .select("*")
+          .single();
+        updated = retry.data;
+        updateError = retry.error;
+      }
 
       if (updateError || !updated) {
         logSupabaseError("meetings.reply.update", updateError);
         throw new ApiError(500, "Could not update meeting status.");
       }
 
-      updatedRecord = updated as Record<string, unknown>;
+      updatedRecord = normalizeMeetingRow(updated as Record<string, unknown>);
       statusUpdated = true;
     }
 
@@ -889,8 +966,9 @@ export const replyToMeeting = asyncHandler(
         listingId: existing.listing_id,
         listingTitle:
           typeof listingTitle === "string" ? listingTitle.trim().slice(0, 200) : null,
+        previousStatus: existingStatus,
         statusUpdated,
-        newStatus: statusUpdated ? "cancelled" : existing.status,
+        newStatus: statusUpdated ? targetReplyStatus : existingStatus,
         notificationCreated,
       },
       req,

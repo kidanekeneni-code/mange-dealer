@@ -47,22 +47,22 @@ export function isValidTime(timeStr: string): boolean {
 }
 
 /**
- * Checks whether a YYYY-MM-DD date (and optional HH:MM[:SS] time) is not in the past.
- * Uses UTC date/time comparison when time is omitted (compares calendar date against today).
+ * Checks whether a YYYY-MM-DD date is today or in the future across active timezones
+ * (uses UTC-12 floor so valid 'today' submissions in negative offsets aren't rejected).
  */
 export function isFutureOrTodayDate(dateStr: string): boolean {
   if (!isValidCalendarDate(dateStr)) {
     return false;
   }
 
-  const today = new Date();
-  const todayStr = [
-    today.getUTCFullYear(),
-    String(today.getUTCMonth() + 1).padStart(2, "0"),
-    String(today.getUTCDate()).padStart(2, "0"),
+  const earliestActive = new Date(Date.now() - 12 * 60 * 60 * 1000);
+  const minTodayStr = [
+    earliestActive.getUTCFullYear(),
+    String(earliestActive.getUTCMonth() + 1).padStart(2, "0"),
+    String(earliestActive.getUTCDate()).padStart(2, "0"),
   ].join("-");
 
-  return dateStr >= todayStr;
+  return dateStr >= minTodayStr;
 }
 
 export function isFutureDateTime(dateStr: string, timeStr: string): boolean {

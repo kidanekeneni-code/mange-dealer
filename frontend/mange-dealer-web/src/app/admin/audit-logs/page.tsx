@@ -47,19 +47,30 @@ function sanitizeMetadataForDisplay(
 
 const KNOWN_ACTIONS = [
   "",
+  "user.registered",
   "listing.status_changed",
+  "listing.new_published_notified",
   "request.status_changed",
+  "request.replied",
   "meeting.created",
   "meeting.rescheduled",
   "meeting.status_changed",
+  "meeting.replied",
+  "wanted_request.created",
+  "chat_message.sent",
+  "chat_message.admin_started",
+  "chat_message.admin_replied",
   "contact_settings.updated",
 ];
 
 const KNOWN_ENTITIES = [
   "",
+  "app_user",
   "listing",
   "client_request",
   "meeting",
+  "wanted_request",
+  "chat_message",
   "contact_settings",
 ];
 

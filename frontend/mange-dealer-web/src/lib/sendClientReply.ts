@@ -28,9 +28,17 @@ export async function deliverClientReplyEmail(params: {
   built: BuiltClientReply;
   isDemoMode: boolean;
   statusUpdated: boolean;
+  notificationCreated?: boolean;
 }): Promise<ReplySendResult> {
-  const { target, decision, language, built, isDemoMode, statusUpdated } =
-    params;
+  const {
+    target,
+    decision,
+    language,
+    built,
+    isDemoMode,
+    statusUpdated,
+    notificationCreated,
+  } = params;
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new ApiClientError(
@@ -156,7 +164,7 @@ export async function deliverClientReplyEmail(params: {
     language,
     built,
     statusUpdated,
-    notificationCreated: isDemoMode,
+    notificationCreated: notificationCreated ?? isDemoMode,
   };
 }
 

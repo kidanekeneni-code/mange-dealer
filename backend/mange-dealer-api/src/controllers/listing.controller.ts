@@ -387,7 +387,7 @@ export const getPublicListings = asyncHandler(
   async (req: Request, res: Response) => {
     const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
     const limit = Math.min(
-      50,
+      200,
       Math.max(1, Math.floor(Number(req.query.limit) || 12)),
     );
 
@@ -477,9 +477,15 @@ export const getListingById = asyncHandler(
 
 export const getAdminListings = asyncHandler(
   async (req: Request, res: Response) => {
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate",
+    );
+    res.setHeader("Pragma", "no-cache");
+
     const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
     const limit = Math.min(
-      50,
+      200,
       Math.max(1, Math.floor(Number(req.query.limit) || 12)),
     );
 

@@ -586,6 +586,7 @@ export async function apiFetch<T>(
   try {
     response = await fetch(url, {
       ...init,
+      cache: init.cache ?? "no-store",
       signal: controller.signal,
       credentials: "include",
       headers,

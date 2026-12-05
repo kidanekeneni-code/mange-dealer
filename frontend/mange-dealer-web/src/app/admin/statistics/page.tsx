@@ -21,10 +21,12 @@ import {
   type AdminClientRecord,
 } from "../../../data/adminDemo";
 import {
+  getAdminClientsApi,
   getAdminListings,
   getMeetings,
   getNotifications,
   getRequests,
+  type ApiAdminClient,
   type ApiClientRequest,
   type ApiListing,
   type ApiMeeting,
@@ -62,12 +64,30 @@ function shortMonthDay(ms: number): string {
 }
 
 function deriveClientsFromLive(
+  registeredClients: ApiAdminClient[],
   requests: ApiClientRequest[],
   meetings: ApiMeeting[],
 ): AdminClientRecord[] {
   const map = new Map<string, AdminClientRecord>();
+  const emailToId = new Map<string, string>();
+
+  for (const c of registeredClients) {
+    const emailNorm = c.email?.trim().toLowerCase();
+    map.set(c.id, {
+      id: c.id,
+      full_name: c.full_name,
+      email: c.email || "—",
+      phone: c.phone || "—",
+      status: c.is_active === false ? "inactive" : "active",
+      created_at: c.created_at,
+    });
+    if (emailNorm) emailToId.set(emailNorm, c.id);
+  }
+
   for (const req of requests) {
-    const id = req.user_id || req.email || req.phone || req.id;
+    const emailNorm = req.email?.trim().toLowerCase();
+    const mappedByEmail = emailNorm ? emailToId.get(emailNorm) : undefined;
+    const id = req.user_id || mappedByEmail || emailNorm || req.phone || req.id;
     if (!map.has(id)) {
       map.set(id, {
         id,
@@ -79,6 +99,7 @@ function deriveClientsFromLive(
       });
     }
   }
+
   for (const mtg of meetings) {
     const id = mtg.user_id || mtg.phone || mtg.id;
     if (!map.has(id)) {
@@ -92,6 +113,7 @@ function deriveClientsFromLive(
       });
     }
   }
+
   return Array.from(map.values());
 }
 
@@ -225,12 +247,17 @@ function AdminStatisticsContent() {
     }
 
     Promise.all([
-      getAdminListings({ page: 1, limit: 100, signal: controller.signal }),
-      getRequests({ page: 1, limit: 100, signal: controller.signal }),
-      getMeetings({ page: 1, limit: 100, signal: controller.signal }),
+      getAdminListings({ page: 1, limit: 200, signal: controller.signal }),
+      getRequests({ page: 1, limit: 200, signal: controller.signal }),
+      getMeetings({ page: 1, limit: 200, signal: controller.signal }),
       getNotifications({ page: 1, limit: 10, signal: controller.signal }),
+      getAdminClientsApi({ signal: controller.signal }).catch(() => ({
+        success: true,
+        message: "",
+        data: [] as ApiAdminClient[],
+      })),
     ])
-      .then(([listingsRes, requestsRes, meetingsRes, notifsRes]) => {
+      .then(([listingsRes, requestsRes, meetingsRes, notifsRes, clientsRes]) => {
         if (controller.signal.aborted) return;
         setState({
           key: requestKey,
@@ -238,7 +265,11 @@ function AdminStatisticsContent() {
             listings: listingsRes.data,
             requests: requestsRes.data,
             meetings: meetingsRes.data,
-            clients: deriveClientsFromLive(requestsRes.data, meetingsRes.data),
+            clients: deriveClientsFromLive(
+              clientsRes.data ?? [],
+              requestsRes.data,
+              meetingsRes.data,
+            ),
             unreadNotifications: notifsRes.unreadCount ?? 0,
           },
           rawError: null,
@@ -289,12 +320,18 @@ function AdminStatisticsContent() {
       return !Number.isNaN(schedMs) && schedMs >= todayStart && schedMs < weekEnd;
     }).length;
 
-    const reqApproved = requests.filter((r) => r.status === "approved").length;
-    const reqPending = requests.filter((r) => r.status === "pending").length;
-    const reqCompleted = requests.filter(
-      (r) => r.status === "completed",
+    const reqApproved = requests.filter(
+      (r) => String(r.status || "").trim().toLowerCase() === "approved",
     ).length;
-    const reqDeclined = requests.filter((r) => r.status === "declined").length;
+    const reqPending = requests.filter(
+      (r) => String(r.status || "").trim().toLowerCase() === "pending",
+    ).length;
+    const reqCompleted = requests.filter(
+      (r) => String(r.status || "").trim().toLowerCase() === "completed",
+    ).length;
+    const reqDeclined = requests.filter(
+      (r) => String(r.status || "").trim().toLowerCase() === "declined",
+    ).length;
 
     const realEstateCount = listings.filter(
       (l) => l.category === "real_estate",

@@ -91,7 +91,35 @@ alter table public.client_requests
   add column if not exists created_at timestamptz not null default now(),
   add column if not exists updated_at timestamptz not null default now();
 
-alter table public.client_requests alter column client_email drop not null;
+do $$
+declare
+  r record;
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'client_requests'
+      and column_name = 'client_email'
+  ) then
+    alter table public.client_requests alter column client_email drop not null;
+  end if;
+
+  for r in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.client_requests'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ~* '\mstatus\M'
+  loop
+    execute format('alter table public.client_requests drop constraint if exists %I', r.conname);
+  end loop;
+end $$;
+
+update public.client_requests
+set status = lower(trim(status))
+where status is not null
+  and status <> lower(trim(status));
 
 create index if not exists idx_client_requests_status_created_at
   on public.client_requests (status, created_at desc);
@@ -105,8 +133,8 @@ create trigger trg_client_requests_updated_at
   before update on public.client_requests
   for each row execute function public.set_updated_at();
 
-alter table public.client_requests drop constraint if exists client_requests_status_check;
-alter table public.client_requests add constraint client_requests_status_check check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress'));
+alter table public.client_requests add constraint client_requests_status_check
+  check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress'));
 
 -- ============================================================================
 -- 3. meetings (create if missing + add Phase 3 columns if pre-existing)
@@ -267,6 +295,31 @@ create table if not exists public.audit_logs (
   created_at timestamptz not null default now()
 );
 
+alter table public.audit_logs
+  add column if not exists actor_id uuid,
+  add column if not exists action text,
+  add column if not exists entity_type text,
+  add column if not exists entity_id uuid,
+  add column if not exists metadata jsonb not null default '{}'::jsonb,
+  add column if not exists ip_address text,
+  add column if not exists user_agent text,
+  add column if not exists created_at timestamptz not null default now();
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'audit_logs_actor_id_fkey'
+      and conrelid = 'public.audit_logs'::regclass
+  ) then
+    alter table public.audit_logs
+      add constraint audit_logs_actor_id_fkey
+      foreign key (actor_id) references public.app_users(id) on delete set null
+      not valid;
+  end if;
+end $$;
+
 create index if not exists idx_audit_logs_entity
   on public.audit_logs (entity_type, entity_id, created_at desc);
 create index if not exists idx_audit_logs_action
@@ -281,6 +334,27 @@ create table if not exists public.admin_notes (
   note_date date not null default current_date,
   created_at timestamptz not null default now()
 );
+
+alter table public.admin_notes
+  add column if not exists admin_id uuid,
+  add column if not exists content text,
+  add column if not exists note_date date not null default current_date,
+  add column if not exists created_at timestamptz not null default now();
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'admin_notes_admin_id_fkey'
+      and conrelid = 'public.admin_notes'::regclass
+  ) then
+    alter table public.admin_notes
+      add constraint admin_notes_admin_id_fkey
+      foreign key (admin_id) references public.app_users(id) on delete cascade
+      not valid;
+  end if;
+end $$;
 
 create index if not exists idx_admin_notes_admin_created
   on public.admin_notes (admin_id, created_at desc);

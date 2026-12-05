@@ -46,6 +46,7 @@ import {
   type ApiWantedRequest,
 } from "../../lib/api";
 import { DEMO_PREVIEW_USER } from "../../lib/auth";
+import { formatDeadlineDisplay } from "../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
@@ -403,6 +404,9 @@ function AdminWorkdayContent() {
     clients: AdminClientRecord[];
     unreadNotifications: number;
     rawError: unknown | null;
+    notesLoadError: unknown | null;
+    wantedLoadError: unknown | null;
+    chatLoadError: unknown | null;
   }>({
     key: "",
     meetings: [],
@@ -412,6 +416,9 @@ function AdminWorkdayContent() {
     clients: [],
     unreadNotifications: 0,
     rawError: null,
+    notesLoadError: null,
+    wantedLoadError: null,
+    chatLoadError: null,
   });
 
   const [selectedStartChatClientId, setSelectedStartChatClientId] =
@@ -488,65 +495,75 @@ function AdminWorkdayContent() {
           clients: demoClients,
           unreadNotifications: demoNotifs.filter((n) => !n.is_read).length,
           rawError: null,
+          notesLoadError: null,
+          wantedLoadError: null,
+          chatLoadError: null,
         });
       });
       return () => controller.abort();
     }
 
+    const wrapSection = <T,>(promise: Promise<T>) =>
+      promise
+        .then((res) => ({ ok: true as const, res }))
+        .catch((err: unknown) => ({ ok: false as const, err }));
+
     Promise.all([
       getMeetings({ page: 1, limit: 50, signal: controller.signal }),
       getRequests({ page: 1, limit: 50, signal: controller.signal }),
       getNotifications({ page: 1, limit: 10, signal: controller.signal }),
-      getAdminNotesApi({ signal: controller.signal }).catch(() => ({
-        success: true,
-        message: "",
-        data: [] as ApiAdminNote[],
-      })),
-      getAdminWantedRequestsApi({ page: 1, limit: 50, signal: controller.signal }).catch(
-        () => ({
-          success: true,
-          message: "",
-          data: [] as ApiWantedRequest[],
-          pagination: {
-            page: 1,
-            limit: 50,
-            totalWantedRequests: 0,
-            totalPages: 0,
-          },
+      wrapSection(getAdminNotesApi({ signal: controller.signal })),
+      wrapSection(
+        getAdminWantedRequestsApi({
+          page: 1,
+          limit: 50,
+          signal: controller.signal,
         }),
       ),
-      getAdminChatConversationsApi({ signal: controller.signal }).catch(() => ({
-        success: true,
-        message: "",
-        data: [] as ApiChatConversation[],
-      })),
-      getAdminClientsApi({ signal: controller.signal }).catch(() => ({
-        success: true,
-        message: "",
-        data: [] as ApiAdminClient[],
-      })),
+      wrapSection(getAdminChatConversationsApi({ signal: controller.signal })),
+      wrapSection(getAdminClientsApi({ signal: controller.signal })),
     ])
-      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes, chatRes, clientsRes]) => {
-        if (controller.signal.aborted) return;
-        setNotes(notesRes.data ?? []);
-        setState({
-          key: requestKey,
-          meetings: meetingsRes.data,
-          requests: requestsRes.data,
-          wantedRequests: wantedRes.data ?? [],
-          chatConversations: chatRes.data ?? [],
-          clients: (clientsRes.data ?? []).map((client) => ({
-            id: client.id,
-            full_name: client.full_name,
-            email: client.email,
-            phone: client.phone || "—",
-            status: client.is_active === false ? "inactive" : "active",
-            created_at: client.created_at,
-          })),
-          unreadNotifications: notifsRes.unreadCount ?? 0,
-          rawError: null,
-        });
-      })
+      .then(
+        ([
+          meetingsRes,
+          requestsRes,
+          notifsRes,
+          notesResult,
+          wantedResult,
+          chatResult,
+          clientsResult,
+        ]) => {
+          if (controller.signal.aborted) return;
+          setNotes(notesResult.ok ? (notesResult.res.data ?? []) : []);
+          const clientRows = clientsResult.ok
+            ? (clientsResult.res.data ?? [])
+            : [];
+          setState({
+            key: requestKey,
+            meetings: meetingsRes.data,
+            requests: requestsRes.data,
+            wantedRequests: wantedResult.ok
+              ? (wantedResult.res.data ?? [])
+              : [],
+            chatConversations: chatResult.ok
+              ? (chatResult.res.data ?? [])
+              : [],
+            clients: clientRows.map((client) => ({
+              id: client.id,
+              full_name: client.full_name,
+              email: client.email,
+              phone: client.phone || "—",
+              status: client.is_active === false ? "inactive" : "active",
+              created_at: client.created_at,
+            })),
+            unreadNotifications: notifsRes.unreadCount ?? 0,
+            rawError: null,
+            notesLoadError: notesResult.ok ? null : notesResult.err,
+            wantedLoadError: wantedResult.ok ? null : wantedResult.err,
+            chatLoadError: chatResult.ok ? null : chatResult.err,
+          });
+        },
+      )
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setState({
@@ -558,6 +575,9 @@ function AdminWorkdayContent() {
           clients: [],
           unreadNotifications: 0,
           rawError: err,
+          notesLoadError: null,
+          wantedLoadError: null,
+          chatLoadError: null,
         });
       });
 
@@ -1123,11 +1143,24 @@ function AdminWorkdayContent() {
                   </p>
                 )}
 
-                {notes.length === 0 ? (
+                {state.notesLoadError ? (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl border border-red-400/35 bg-red-500/15 px-3.5 py-2.5 text-xs text-red-100"
+                  >
+                    {getFriendlyErrorMessage(
+                      state.notesLoadError,
+                      language,
+                      "general",
+                    )}
+                  </p>
+                ) : null}
+
+                {notes.length === 0 && !state.notesLoadError ? (
                   <p className="mt-4 rounded-xl border border-white/10 bg-black/30 px-4 py-5 text-xs text-gray-400">
                     {w.noNotesYet}
                   </p>
-                ) : (
+                ) : notes.length === 0 ? null : (
                   <ul
                     data-testid="admin-notes-list"
                     className="mt-4 divide-y divide-white/10"
@@ -1202,6 +1235,17 @@ function AdminWorkdayContent() {
                 <div className="h-20 animate-pulse rounded-xl bg-white/[0.06]" />
                 <div className="h-20 animate-pulse rounded-xl bg-white/[0.06]" />
               </div>
+            ) : state.wantedLoadError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-red-400/35 bg-red-500/15 px-4 py-4 text-sm text-red-100"
+              >
+                {getFriendlyErrorMessage(
+                  state.wantedLoadError,
+                  language,
+                  "loadWanted",
+                )}
+              </p>
             ) : state.wantedRequests.length === 0 ? (
               <p className="mt-4 rounded-xl border border-white/10 bg-black/30 px-4 py-6 text-center text-sm text-gray-300">
                 {extra.wanted.adminEmpty}
@@ -1252,19 +1296,12 @@ function AdminWorkdayContent() {
                             ? String(item.bedrooms)
                             : null;
 
-                  const deadlineDisplay = item.deadline_date?.trim()
-                    ? item.deadline_date.slice(0, 10)
-                    : item.deadline_option === "as_soon_as_possible"
-                      ? extra.wanted.deadlineOptions.asap
-                      : item.deadline_option === "within_1_month"
-                        ? extra.wanted.deadlineOptions.oneMonth
-                        : item.deadline_option === "within_3_months"
-                          ? extra.wanted.deadlineOptions.threeMonths
-                          : item.deadline_option === "no_rush"
-                            ? extra.wanted.deadlineOptions.noRush
-                            : item.deadline_option?.trim()
-                              ? item.deadline_option
-                              : extra.wanted.adminNoDeadline;
+                  const deadlineDisplay = formatDeadlineDisplay(
+                    item.deadline_date,
+                    item.deadline_option,
+                    extra.wanted.deadlineOptions,
+                    extra.wanted.adminNoDeadline,
+                  );
 
                   return (
                     <article
@@ -1468,6 +1505,17 @@ function AdminWorkdayContent() {
                 <div className="h-24 animate-pulse rounded-xl bg-white/[0.06]" />
                 <div className="h-24 animate-pulse rounded-xl bg-white/[0.06]" />
               </div>
+            ) : state.chatLoadError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-red-400/35 bg-red-500/15 px-4 py-4 text-sm text-red-100"
+              >
+                {getFriendlyErrorMessage(
+                  state.chatLoadError,
+                  language,
+                  "loadChat",
+                )}
+              </p>
             ) : state.chatConversations.length === 0 ? (
               <p className="mt-4 rounded-xl border border-white/10 bg-black/30 px-4 py-6 text-center text-sm text-gray-300">
                 {extra.chat.adminEmpty}

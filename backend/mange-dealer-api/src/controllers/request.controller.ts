@@ -45,12 +45,31 @@ const ALLOWED_CONTACT_METHODS = [
   "telegram",
 ] as const;
 
+const OPTIONAL_REQUEST_UPDATE_COLUMNS = new Set([
+  "updated_at",
+  "admin_notes",
+]);
+
 const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
-  pending: ["approved", "declined"],
-  approved: ["completed", "declined"],
-  declined: [],
-  completed: [],
+  pending: ["approved", "declined", "completed"],
+  approved: ["completed", "declined", "pending"],
+  declined: ["approved", "completed", "pending"],
+  completed: ["approved", "declined", "pending"],
+  new: ["approved", "declined", "completed", "pending"],
+  contacted: ["approved", "declined", "completed", "pending"],
+  in_progress: ["approved", "declined", "completed", "pending"],
 };
+
+function normalizeRequestRow<T extends Record<string, unknown>>(row: T): T {
+  const normalizedStatus =
+    typeof row.status === "string" && row.status.trim()
+      ? row.status.trim().toLowerCase()
+      : "pending";
+  return {
+    ...row,
+    status: normalizedStatus,
+  };
+}
 
 export const getRequests = asyncHandler(async (req: Request, res: Response) => {
   const userId = res.locals.auth?.userId;
@@ -60,9 +79,21 @@ export const getRequests = asyncHandler(async (req: Request, res: Response) => {
     throw new ApiError(401, "Authentication required.");
   }
 
-  const { page, limit, from, to } = parsePagination(req.query);
+  res.setHeader(
+    "Cache-Control",
+    "no-store, no-cache, must-revalidate, proxy-revalidate",
+  );
+  res.setHeader("Pragma", "no-cache");
+
+  const { page, limit, from, to } = parsePagination(
+    req.query as Record<string, unknown>,
+    20,
+    200,
+  );
   const statusFilter =
-    typeof req.query.status === "string" ? req.query.status.trim() : undefined;
+    typeof req.query.status === "string"
+      ? req.query.status.trim().toLowerCase()
+      : undefined;
 
   if (
     statusFilter &&
@@ -100,7 +131,7 @@ export const getRequests = asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (statusFilter) {
-    query = query.eq("status", statusFilter);
+    query = query.ilike("status", statusFilter);
   }
 
   const { data, error, count } = await query;
@@ -113,7 +144,9 @@ export const getRequests = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     message: "Client requests retrieved successfully.",
-    data: data ?? [],
+    data: (data ?? []).map((row) =>
+      normalizeRequestRow(row as Record<string, unknown>),
+    ),
     pagination: {
       page,
       limit,
@@ -346,6 +379,12 @@ export const getRequestById = asyncHandler(
       throw new ApiError(401, "Authentication required.");
     }
 
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate",
+    );
+    res.setHeader("Pragma", "no-cache");
+
     const id = getParam(req.params.id);
 
     if (!isValidUuid(id)) {
@@ -387,7 +426,7 @@ export const getRequestById = asyncHandler(
     res.status(200).json({
       success: true,
       message: "Request retrieved successfully.",
-      data: requestRow,
+      data: normalizeRequestRow(requestRow as Record<string, unknown>),
     });
   },
 );
@@ -461,9 +500,13 @@ export const updateRequestStatus = asyncHandler(
       notificationMessage,
     } = req.body ?? {};
 
+    const normalizedNextStatus =
+      typeof status === "string" ? status.trim().toLowerCase() : "";
+
     if (
-      typeof status !== "string" ||
-      !(ALLOWED_REQUEST_STATUSES as readonly string[]).includes(status)
+      !(ALLOWED_REQUEST_STATUSES as readonly string[]).includes(
+        normalizedNextStatus,
+      )
     ) {
       throw new ApiError(
         400,
@@ -494,17 +537,29 @@ export const updateRequestStatus = asyncHandler(
       throw new ApiError(404, "Request not found.");
     }
 
-    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
+    const existingStatus =
+      typeof existing.status === "string" && existing.status.trim()
+        ? existing.status.trim().toLowerCase()
+        : "pending";
+    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existingStatus] ?? [
+      "approved",
+      "declined",
+      "completed",
+      "pending",
+    ];
 
-    if (!allowedNext.includes(status)) {
+    if (
+      normalizedNextStatus !== existingStatus &&
+      !allowedNext.includes(normalizedNextStatus)
+    ) {
       throw new ApiError(
         400,
-        `Cannot change request status from ${existing.status} to ${status}.`,
+        `Cannot change request status from ${existingStatus} to ${normalizedNextStatus}.`,
       );
     }
 
     const updates: Record<string, unknown> = {
-      status,
+      status: normalizedNextStatus,
       updated_at: new Date().toISOString(),
     };
 
@@ -516,17 +571,55 @@ export const updateRequestStatus = asyncHandler(
         typeof adminNotes === "string" ? adminNotes.trim() || null : null;
     }
 
-    const { data: updated, error: updateError } = await supabase
-      .from("client_requests")
-      .update(updates)
-      .eq("id", id)
-      .select("*")
-      .single();
+    let updated: Record<string, unknown> | null = null;
+    let updateError: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null = null;
+
+    for (
+      let attempt = 0;
+      attempt <= OPTIONAL_REQUEST_UPDATE_COLUMNS.size;
+      attempt += 1
+    ) {
+      const result = await supabase
+        .from("client_requests")
+        .update(updates)
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      updated = (result.data as Record<string, unknown> | null) ?? null;
+      updateError = result.error;
+
+      if (!updateError && updated) {
+        break;
+      }
+
+      const missingCol = extractMissingColumnName(updateError);
+      if (
+        missingCol &&
+        OPTIONAL_REQUEST_UPDATE_COLUMNS.has(missingCol) &&
+        Object.prototype.hasOwnProperty.call(updates, missingCol)
+      ) {
+        console.warn(
+          `[supabase:requests.update_status] Live client_requests table is missing optional column "${missingCol}". Retrying without it — run database/migrate_live_supabase.sql to sync schema.`,
+        );
+        delete updates[missingCol];
+        continue;
+      }
+
+      break;
+    }
 
     if (updateError || !updated) {
       logSupabaseError("requests.update_status", updateError);
       throw new ApiError(500, "Could not update request status.");
     }
+
+    const normalizedUpdated = normalizeRequestRow(updated);
 
     const targetUserId = await resolveClientUserIdForRequest(
       existing as Record<string, unknown>,
@@ -539,18 +632,22 @@ export const updateRequestStatus = asyncHandler(
     const customTitle =
       typeof notificationTitle === "string" && notificationTitle.trim()
         ? notificationTitle.trim().slice(0, 200)
-        : `Request ${status}`;
+        : `Request ${normalizedNextStatus}`;
     const customMessage =
       typeof notificationMessage === "string" && notificationMessage.trim()
         ? notificationMessage.trim().slice(0, 2000)
-        : `Your ${existing.request_type} request for "${listingTitle}" was ${status}.`;
+        : `Your ${existing.request_type} request for "${listingTitle}" was ${normalizedNextStatus}.`;
 
     let notificationCreated = false;
     if (targetUserId) {
       const notifResult = await createNotification({
         userId: targetUserId,
         type: "request",
-        priority: status === "approved" || status === "declined" ? "high" : "medium",
+        priority:
+          normalizedNextStatus === "approved" ||
+          normalizedNextStatus === "declined"
+            ? "high"
+            : "medium",
         title: customTitle,
         message: customMessage,
         actionHref: "/dashboard/requests",
@@ -564,8 +661,8 @@ export const updateRequestStatus = asyncHandler(
       entityType: "client_request",
       entityId: id,
       details: {
-        previousStatus: existing.status,
-        newStatus: status,
+        previousStatus: existingStatus,
+        newStatus: normalizedNextStatus,
         listingId: existing.listing_id,
         notificationCreated,
       },
@@ -574,8 +671,8 @@ export const updateRequestStatus = asyncHandler(
 
     res.status(200).json({
       success: true,
-      message: `Request status changed to ${status} successfully.`,
-      data: updated,
+      message: `Request status changed to ${normalizedNextStatus} successfully.`,
+      data: normalizedUpdated,
       notificationCreated,
     });
   },
@@ -680,42 +777,72 @@ export const replyToRequest = asyncHandler(
       throw new ApiError(404, "Request not found.");
     }
 
+    const previousStatus =
+      typeof existing.status === "string" && existing.status.trim()
+        ? existing.status.trim().toLowerCase()
+        : "pending";
     const nextStatus = decision === "approve" ? "approved" : "declined";
-    const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
-    const canTransition = allowedNext.includes(nextStatus);
-
-    let updatedRecord: Record<string, unknown> = existing as Record<string, unknown>;
-    let statusUpdated = false;
 
     const updates: Record<string, unknown> = {
+      status: nextStatus,
       updated_at: new Date().toISOString(),
     };
-
-    if (canTransition) {
-      updates.status = nextStatus;
-    }
 
     if (adminNotes !== undefined) {
       updates.admin_notes =
         typeof adminNotes === "string" ? adminNotes.trim() || null : null;
     }
 
-    if (canTransition || adminNotes !== undefined) {
-      const { data: updated, error: updateError } = await supabase
+    let updated: Record<string, unknown> | null = null;
+    let updateError: {
+      code?: string | null;
+      message?: string | null;
+      details?: string | null;
+      hint?: string | null;
+    } | null = null;
+
+    for (
+      let attempt = 0;
+      attempt <= OPTIONAL_REQUEST_UPDATE_COLUMNS.size;
+      attempt += 1
+    ) {
+      const result = await supabase
         .from("client_requests")
         .update(updates)
         .eq("id", id)
         .select("*")
         .single();
 
-      if (updateError || !updated) {
-        logSupabaseError("requests.reply.update", updateError);
-        throw new ApiError(500, "Could not save reply status.");
+      updated = (result.data as Record<string, unknown> | null) ?? null;
+      updateError = result.error;
+
+      if (!updateError && updated) {
+        break;
       }
 
-      updatedRecord = updated as Record<string, unknown>;
-      statusUpdated = canTransition;
+      const missingCol = extractMissingColumnName(updateError);
+      if (
+        missingCol &&
+        OPTIONAL_REQUEST_UPDATE_COLUMNS.has(missingCol) &&
+        Object.prototype.hasOwnProperty.call(updates, missingCol)
+      ) {
+        console.warn(
+          `[supabase:requests.reply.update] Live client_requests table is missing optional column "${missingCol}". Retrying without it — run database/migrate_live_supabase.sql to sync schema.`,
+        );
+        delete updates[missingCol];
+        continue;
+      }
+
+      break;
     }
+
+    if (updateError || !updated) {
+      logSupabaseError("requests.reply.update", updateError);
+      throw new ApiError(500, "Could not save reply status.");
+    }
+
+    const updatedRecord = normalizeRequestRow(updated);
+    const statusUpdated = true;
 
     const targetUserId = await resolveClientUserIdForRequest(
       existing as Record<string, unknown>,
@@ -755,8 +882,9 @@ export const replyToRequest = asyncHandler(
         reason: typeof reason === "string" ? reason.trim().slice(0, 200) : null,
         listingId: existing.listing_id,
         listingTitle,
+        previousStatus,
         statusUpdated,
-        newStatus: statusUpdated ? nextStatus : existing.status,
+        newStatus: nextStatus,
         notificationCreated,
       },
       req,

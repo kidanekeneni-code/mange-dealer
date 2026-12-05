@@ -64,8 +64,8 @@ const STATUS_FILTERS: { value: "all" | ApiRequestStatus; label: string }[] = [
   { value: "completed", label: "Completed" },
 ];
 
-function statusBadgeStyle(status: ApiRequestStatus): string {
-  switch (status) {
+function statusBadgeStyle(status: string): string {
+  switch (status.trim().toLowerCase()) {
     case "approved":
       return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
     case "completed":
@@ -78,7 +78,11 @@ function statusBadgeStyle(status: ApiRequestStatus): string {
 }
 
 function getTodayDateString(): string {
-  return new Date().toISOString().slice(0, 10);
+  const dt = new Date();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 type RequestMessageKey = keyof ExtraTranslations["messages"];
@@ -865,7 +869,10 @@ function RequestsDashboardContent() {
                             <span
                               className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${statusBadgeStyle(item.status)}`}
                             >
-                              {copy.requestStatuses[item.status] ?? item.status}
+                              {(
+                                copy.requestStatuses as Record<string, string>
+                              )[(item.status || "pending").trim().toLowerCase()] ??
+                                item.status}
                             </span>
                           </div>
 
@@ -935,8 +942,11 @@ function RequestsDashboardContent() {
                         <span
                           className={`rounded-md border px-2.5 py-0.5 text-xs font-black uppercase ${statusBadgeStyle(selectedDetail.data.status)}`}
                         >
-                          {copy.requestStatuses[selectedDetail.data.status] ??
-                            selectedDetail.data.status}
+                          {(copy.requestStatuses as Record<string, string>)[
+                            (selectedDetail.data.status || "pending")
+                              .trim()
+                              .toLowerCase()
+                          ] ?? selectedDetail.data.status}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-black/30 p-3.5 text-xs">

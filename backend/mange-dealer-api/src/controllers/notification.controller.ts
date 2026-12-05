@@ -7,6 +7,7 @@ import {
   isMissingColumnError,
   logSupabaseError,
 } from "../utils/supabaseErrors";
+import { replaceRawDeadlineCodesInText } from "../utils/deadlineLabel";
 
 function normalizeNotificationRow(row: Record<string, unknown>) {
   const rawPriority = row.priority;
@@ -62,8 +63,8 @@ function normalizeNotificationRow(row: Record<string, unknown>) {
     user_id: String(row.user_id ?? ""),
     type: rawType,
     priority,
-    title: rawTitle,
-    message: rawMessage,
+    title: replaceRawDeadlineCodesInText(rawTitle),
+    message: replaceRawDeadlineCodesInText(rawMessage),
     action_href: rawHref,
     is_read: Boolean(row.is_read),
     read_at: typeof row.read_at === "string" ? row.read_at : null,

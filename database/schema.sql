@@ -211,7 +211,7 @@ create table if not exists public.client_requests (
   deadline date,
   message text not null,
   status text not null default 'pending'
-    check (status in ('pending', 'approved', 'declined', 'completed')),
+    check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress')),
   admin_notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

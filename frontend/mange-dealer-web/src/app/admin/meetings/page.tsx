@@ -90,14 +90,16 @@ function sortChronologically(list: ApiMeeting[]): ApiMeeting[] {
   });
 }
 
-function statusTone(status: ApiMeetingStatus): string {
-  switch (status) {
+function statusTone(status: string): string {
+  switch (status.trim().toLowerCase()) {
     case "scheduled":
       return "border-amber-400/35 bg-amber-500/15 text-amber-200";
     case "completed":
       return "border-emerald-400/35 bg-emerald-500/15 text-emerald-200";
     case "cancelled":
       return "border-red-400/35 bg-red-500/15 text-red-200";
+    default:
+      return "border-amber-400/35 bg-amber-500/15 text-amber-200";
   }
 }
 
@@ -626,16 +628,22 @@ function AdminMeetingsContent() {
     built: BuiltClientReply;
   }): Promise<ReplySendResult> {
     const mtg = replyTarget?.mtg;
-    const shouldCancel = Boolean(
-      mtg && mtg.status === "scheduled" && payload.decision === "reject",
-    );
+    const currentStatus = mtg
+      ? mtg.status.trim().toLowerCase()
+      : "";
+    const targetNextStatus: ApiMeetingStatus | null =
+      mtg && currentStatus === "scheduled" && payload.decision === "reject"
+        ? "cancelled"
+        : mtg && currentStatus === "cancelled" && payload.decision === "approve"
+          ? "scheduled"
+          : null;
 
     let statusUpdated = false;
     let notificationCreated = isDemoMode;
 
     if (mtg) {
       if (isDemoMode) {
-        if (shouldCancel) {
+        if (targetNextStatus) {
           const allDemo = loadAdminDemoData(
             DEMO_ADMIN_MEETINGS_KEY,
             initialDemoAdminMeetings,
@@ -643,7 +651,7 @@ function AdminMeetingsContent() {
           saveAdminDemoData(
             DEMO_ADMIN_MEETINGS_KEY,
             allDemo.map((m) =>
-              m.id === mtg.id ? { ...m, status: "cancelled" } : m,
+              m.id === mtg.id ? { ...m, status: targetNextStatus } : m,
             ),
           );
           statusUpdated = true;
@@ -659,6 +667,23 @@ function AdminMeetingsContent() {
         });
         statusUpdated = Boolean(replyResponse.statusUpdated);
         notificationCreated = Boolean(replyResponse.notificationCreated);
+
+        if (replyResponse.data) {
+          setState((prev) => ({
+            ...prev,
+            items: prev.items.map((item) =>
+              item.id === mtg.id
+                ? {
+                    ...item,
+                    ...replyResponse.data,
+                    status: (replyResponse.data.status || item.status)
+                      .trim()
+                      .toLowerCase() as ApiMeetingStatus,
+                  }
+                : item,
+            ),
+          }));
+        }
       }
     }
 
@@ -669,6 +694,7 @@ function AdminMeetingsContent() {
       built: payload.built,
       isDemoMode,
       statusUpdated,
+      notificationCreated,
     });
 
     setReloadTick((n) => n + 1);
