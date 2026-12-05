@@ -68,6 +68,14 @@ type ListingsLoadState =
       totalPages: number;
     }
   | {
+      status: "error";
+      items: Listing[];
+      rawError: unknown;
+      isFallback: false;
+      currentPage: number;
+      totalPages: number;
+    }
+  | {
       status: "fallback";
       items: Listing[];
       rawError: unknown;
@@ -130,6 +138,7 @@ export default function ExplorePage() {
     requiresAuth?: boolean;
   } | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [isRetrying, setIsRetrying] = useState(false);
   const browserSavedIdList = useBrowserSavedListingIds();
 
   useEffect(() => {
@@ -145,10 +154,20 @@ export default function ExplorePage() {
 
     const controller = new AbortController();
 
-    getListings({ page: 1, limit: 24, signal: controller.signal })
+    getListings({
+      page: 1,
+      limit: 24,
+      signal: controller.signal,
+      onRetry: () => {
+        if (!controller.signal.aborted) {
+          setIsRetrying(true);
+        }
+      },
+    })
       .then((response) => {
         if (controller.signal.aborted) return;
 
+        setIsRetrying(false);
         const mapped = (response.data ?? []).map(mapApiListingToDisplayListing);
         setLoadState({
           status: "live",
@@ -162,11 +181,12 @@ export default function ExplorePage() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
 
+        setIsRetrying(false);
         setLoadState({
-          status: "fallback",
-          items: mockFallbackListings,
+          status: "error",
+          items: [],
           rawError: err,
-          isFallback: true,
+          isFallback: false,
           currentPage: 1,
           totalPages: 1,
         });
@@ -216,6 +236,7 @@ export default function ExplorePage() {
 
   function handleRetryFetch() {
     if (!isApiConfigured()) return;
+    setIsRetrying(false);
     setLoadState({
       status: "loading",
       items: [],
@@ -702,56 +723,89 @@ export default function ExplorePage() {
             </div>
           )}
 
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-gray-200 tabular-nums">
-              {copy.showing}{" "}
-              <span className="font-bold text-white">
-                {loadState.status === "loading" ? "…" : displayedListings.length}
-              </span>{" "}
-              {loadState.status !== "loading" &&
-                filteredAndSortedListings.length > displayedListings.length && (
-                  <>
-                    {copy.of}{" "}
-                    <span className="font-bold text-white">
-                      {filteredAndSortedListings.length}
-                    </span>{" "}
-                  </>
-                )}
-              {copy.listingsWord}
-            </p>
+          {loadState.status !== "error" && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-gray-200 tabular-nums">
+                {copy.showing}{" "}
+                <span className="font-bold text-white">
+                  {loadState.status === "loading" ? "…" : displayedListings.length}
+                </span>{" "}
+                {loadState.status !== "loading" &&
+                  filteredAndSortedListings.length > displayedListings.length && (
+                    <>
+                      {copy.of}{" "}
+                      <span className="font-bold text-white">
+                        {filteredAndSortedListings.length}
+                      </span>{" "}
+                    </>
+                  )}
+                {copy.listingsWord}
+              </p>
 
-            <p className="text-xs text-gray-300 sm:text-sm">
-              {copy.noNegotiation}
-            </p>
-          </div>
+              <p className="text-xs text-gray-300 sm:text-sm">
+                {copy.noNegotiation}
+              </p>
+            </div>
+          )}
 
           {loadState.status === "loading" ? (
-            <div
-              aria-busy="true"
-              aria-label={copy.loadingLabel}
-              className="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
-            >
-              {[0, 1, 2, 3, 4, 5].map((skeleton) => (
-                <div
-                  key={skeleton}
-                  className="flex h-[470px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.05]"
+            <>
+              {isRetrying && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="mb-5 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 text-center text-xs font-semibold text-gray-200 sm:text-sm"
                 >
-                  <div className="h-60 w-full shrink-0 animate-pulse bg-white/10" />
-                  <div className="flex flex-1 flex-col justify-between p-5">
-                    <div className="space-y-3">
-                      <div className="h-4 w-36 animate-pulse rounded bg-white/10" />
-                      <div className="h-7 w-4/5 animate-pulse rounded bg-white/10" />
-                      <div className="h-8 w-36 animate-pulse rounded bg-red-500/20" />
-                      <div className="h-12 w-full animate-pulse rounded bg-white/10" />
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 pt-4">
-                      <div className="h-11 animate-pulse rounded-full bg-white/10" />
-                      <div className="h-11 animate-pulse rounded-full bg-white/10" />
-                      <div className="h-11 animate-pulse rounded-full bg-red-500/20" />
+                  {copy.stillConnecting}
+                </p>
+              )}
+              <div
+                aria-busy="true"
+                aria-label={copy.loadingLabel}
+                className="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+              >
+                {[0, 1, 2, 3, 4, 5].map((skeleton) => (
+                  <div
+                    key={skeleton}
+                    className="flex h-[470px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.05]"
+                  >
+                    <div className="h-60 w-full shrink-0 animate-pulse bg-white/10" />
+                    <div className="flex flex-1 flex-col justify-between p-5">
+                      <div className="space-y-3">
+                        <div className="h-4 w-36 animate-pulse rounded bg-white/10" />
+                        <div className="h-7 w-4/5 animate-pulse rounded bg-white/10" />
+                        <div className="h-8 w-36 animate-pulse rounded bg-red-500/20" />
+                        <div className="h-12 w-full animate-pulse rounded bg-white/10" />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-4">
+                        <div className="h-11 animate-pulse rounded-full bg-white/10" />
+                        <div className="h-11 animate-pulse rounded-full bg-white/10" />
+                        <div className="h-11 animate-pulse rounded-full bg-red-500/20" />
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+            </>
+          ) : loadState.status === "error" ? (
+            <div
+              role="alert"
+              className="mt-4 rounded-3xl border border-red-400/35 bg-white/[0.05] p-8 text-center backdrop-blur-xl"
+            >
+              <p className="text-base font-semibold text-white sm:text-lg">
+                {copy.connectionFailed}
+              </p>
+
+              <button
+                type="button"
+                onClick={handleRetryFetch}
+                className="mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white transition hover:brightness-110"
+                style={{
+                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+                }}
+              >
+                {t.common.retryLiveApi}
+              </button>
             </div>
           ) : (
             <>
@@ -895,6 +949,7 @@ export default function ExplorePage() {
           )}
 
           {loadState.status !== "loading" &&
+            loadState.status !== "error" &&
             filteredAndSortedListings.length === 0 && (
               <div className="mt-10 rounded-3xl border border-white/15 bg-white/[0.05] p-8 text-center">
                 <h2 className="font-heading text-2xl font-black text-white">
@@ -927,6 +982,7 @@ export default function ExplorePage() {
             )}
 
           {loadState.status !== "loading" &&
+            loadState.status !== "error" &&
             filteredAndSortedListings.length > 0 && (
               <WantedRequestTrigger variant="banner" nextPath="/explore" />
             )}

@@ -527,38 +527,61 @@ export function mapApiListingToDisplayListing(item: ApiListing): Listing {
 
 type ApiFetchOptions = Omit<RequestInit, "headers"> & {
   headers?: HeadersInit;
+  onRetry?: (attempt: number, maxRetries: number) => void;
 };
 
-export async function apiFetch<T>(
-  path: string,
-  options: ApiFetchOptions = {},
-): Promise<T> {
-  const baseUrl = getApiBaseUrl();
-  if (!baseUrl) {
-    throw new ApiClientError(
-      503,
-      "Live preview connection is not active.",
-      "unconfigured",
+const GET_RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
+const TRANSIENT_HTTP_STATUSES = new Set([502, 503, 504]);
+
+function isRetryableGetError(err: unknown): boolean {
+  if (!(err instanceof ApiClientError)) {
+    return false;
+  }
+  if (err.code === "network" || err.code === "timeout") {
+    return true;
+  }
+  return err.code === "http" && TRANSIENT_HTTP_STATUSES.has(err.status);
+}
+
+function waitForRetryDelay(
+  delayMs: number,
+  signal?: AbortSignal | null,
+): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(
+      signal.reason ??
+        new DOMException("The operation was aborted.", "AbortError"),
     );
   }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(
+        signal?.reason ??
+          new DOMException("The operation was aborted.", "AbortError"),
+      );
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
+async function executeSingleFetch<T>(
+  url: string,
+  init: Omit<RequestInit, "headers" | "signal">,
+  headers: Headers,
+  timeoutMs: number,
+  callerSignal?: AbortSignal | null,
+): Promise<T> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new ApiClientError(
       0,
       "You are offline. Please check your internet connection and try again.",
       "offline",
     );
-  }
-
-  const { headers: customHeaders, signal: callerSignal, ...init } = options;
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${baseUrl}${normalizedPath}`;
-
-  const headers = new Headers(customHeaders);
-  headers.set("Accept", "application/json");
-
-  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
   }
 
   const controller = new AbortController();
@@ -576,7 +599,6 @@ export async function apiFetch<T>(
     }
   }
 
-  const timeoutMs = init.body instanceof FormData ? 45000 : 15000;
   const timeoutId = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -644,6 +666,86 @@ export async function apiFetch<T>(
   return payload as T;
 }
 
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    throw new ApiClientError(
+      503,
+      "Live preview connection is not active.",
+      "unconfigured",
+    );
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new ApiClientError(
+      0,
+      "You are offline. Please check your internet connection and try again.",
+      "offline",
+    );
+  }
+
+  const {
+    headers: customHeaders,
+    signal: callerSignal,
+    onRetry,
+    ...init
+  } = options;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = `${baseUrl}${normalizedPath}`;
+
+  const headers = new Headers(customHeaders);
+  headers.set("Accept", "application/json");
+
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const method = (init.method ?? "GET").toUpperCase();
+  const isSafeGet = method === "GET" && init.body == null;
+  const timeoutMs =
+    init.body instanceof FormData ? 45000 : isSafeGet ? 30000 : 15000;
+  const maxRetries = isSafeGet ? GET_RETRY_DELAYS_MS.length : 0;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    if (callerSignal?.aborted) {
+      throw (
+        callerSignal.reason ??
+        new DOMException("The operation was aborted.", "AbortError")
+      );
+    }
+
+    try {
+      return await executeSingleFetch<T>(
+        url,
+        init,
+        headers,
+        timeoutMs,
+        callerSignal,
+      );
+    } catch (err: unknown) {
+      if (callerSignal?.aborted) {
+        throw err;
+      }
+      if (attempt < maxRetries && isSafeGet && isRetryableGetError(err)) {
+        const nextRetryNumber = attempt + 1;
+        onRetry?.(nextRetryNumber, maxRetries);
+        await waitForRetryDelay(GET_RETRY_DELAYS_MS[attempt], callerSignal);
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw new ApiClientError(
+    0,
+    "We could not connect right now. Please check your internet connection and try again.",
+    "network",
+  );
+}
+
 export async function checkApiHealth(
   signal?: AbortSignal,
 ): Promise<ApiHealthResponse> {
@@ -657,6 +759,7 @@ export async function getListings(params?: {
   page?: number;
   limit?: number;
   signal?: AbortSignal;
+  onRetry?: (attempt: number, maxRetries: number) => void;
 }): Promise<ApiListingsResponse> {
   const search = new URLSearchParams();
 
@@ -674,6 +777,7 @@ export async function getListings(params?: {
   return apiFetch<ApiListingsResponse>(path, {
     method: "GET",
     signal: params?.signal,
+    onRetry: params?.onRetry,
   });
 }
 

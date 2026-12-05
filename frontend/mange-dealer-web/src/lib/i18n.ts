@@ -130,6 +130,8 @@ export type TranslationDictionary = {
     noMatchesBody: string;
     clearFilters: string;
     retryApi: string;
+    stillConnecting: string;
+    connectionFailed: string;
     viewSaved: string;
     fallbackNoApi: string;
     fallbackWithErrorPrefix: string;
@@ -490,6 +492,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       noMatchesBody: "Try a different category, search term, or price range.",
       clearFilters: "Clear Filters",
       retryApi: "Try Again",
+      stillConnecting: "Still connecting, please wait a moment…",
+      connectionFailed: "We could not connect right now. Please try again.",
       viewSaved: "View Saved Listings",
       fallbackNoApi:
         "Showing sample listings for preview.",
@@ -1016,6 +1020,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       noMatchesBody: "Gosa, jecha barbaachaa ykn gatii biraa yaali.",
       clearFilters: "Ulaagaa Haqi",
       retryApi: "Irra Deebi’i Yaali",
+      stillConnecting: "Amma iyyuu walqunnamaa jira, maaloo yeroo muraasa eegaa…",
+      connectionFailed:
+        "Amma walqunnamuun hin danda'amne. Maaloo irra deebi'aa yaalaa.",
       viewSaved: "Kan Olkaa’aman Ilaali",
       fallbackNoApi:
         "Fakkeenya listing agarsiisaaf mul’isaa jira.",
@@ -1540,6 +1547,8 @@ export const translations: Record<Language, TranslationDictionary> = {
       noMatchesBody: "ሌላ ምድብ፣ የፍለጋ ቃል ወይም የዋጋ ክልል ይሞክሩ።",
       clearFilters: "ማጣሪያዎችን አጽዳ",
       retryApi: "እንደገና ሞክር",
+      stillConnecting: "አሁንም በመገናኘት ላይ ነው፣ እባክዎ ትንሽ ይጠብቁ…",
+      connectionFailed: "አሁን መገናኘት አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
       viewSaved: "የተቀመጡትን ይመልከቱ",
       fallbackNoApi: "የናሙና ዝርዝሮች ለቅድመ-እይታ እየታዩ ነው።",
       fallbackWithErrorPrefix:
