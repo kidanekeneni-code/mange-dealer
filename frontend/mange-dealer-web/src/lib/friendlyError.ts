@@ -42,7 +42,9 @@ export type FriendlyErrorContext =
   | "deleteNote"
   | "sendReply"
   | "loadWanted"
-  | "submitWanted";
+  | "submitWanted"
+  | "loadChat"
+  | "sendChat";
 
 type ErrorCopy = {
   offline: string;
@@ -120,6 +122,8 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
       sendReply: "Your reply could not be sent right now. Please try again.",
       loadWanted: "Wanted requests did not load right now. Please try again.",
       submitWanted: "Your request could not be sent right now. Please try again.",
+      loadChat: "Messages did not load right now. Please try again.",
+      sendChat: "Your message could not be sent right now. Please try again.",
     },
   },
   "Afaan Oromo": {
@@ -210,6 +214,8 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
         "Gaaffileen fedhii maamiltootaa amma hin fe'amne. Maaloo irra deebi'aa yaalaa.",
       submitWanted:
         "Gaaffiin keessan amma ergamuu hin dandeenye. Maaloo irra deebi'aa yaalaa.",
+      loadChat: "Ergaaleen amma hin fe'amne. Maaloo irra deebi'aa yaalaa.",
+      sendChat: "Ergaan keessan amma ergamuu hin dandeenye. Maaloo irra deebi'aa yaalaa.",
     },
   },
   አማርኛ: {
@@ -270,6 +276,8 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
       sendReply: "መልስዎ አሁን መላክ አልቻለም። እባክዎ እንደገና ይሞክሩ።",
       loadWanted: "የደንበኞች ፍላጎት ጥያቄዎች አሁን መጫን አልቻሉም። እባክዎ እንደገና ይሞክሩ።",
       submitWanted: "ጥያቄዎ አሁን መላክ አልቻለም። እባክዎ እንደገና ይሞክሩ።",
+      loadChat: "መልዕክቶች አሁን መጫን አልቻሉም። እባክዎ እንደገና ይሞክሩ።",
+      sendChat: "መልዕክትዎ አሁን መላክ አልቻለም። እባክዎ እንደገና ይሞክሩ።",
     },
   },
 };

@@ -15,6 +15,7 @@ import notificationRoutes from "./routes/notification.routes";
 import settingsRoutes from "./routes/settings.routes";
 import auditRoutes from "./routes/audit.routes";
 import wantedRoutes from "./routes/wanted.routes";
+import chatRoutes from "./routes/chat.routes";
 
 import {
   errorMiddleware,
@@ -80,6 +81,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/admin", auditRoutes);
 app.use("/api/wanted-requests", wantedRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

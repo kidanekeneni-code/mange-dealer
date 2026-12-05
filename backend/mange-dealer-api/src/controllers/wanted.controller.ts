@@ -262,7 +262,6 @@ export const createWantedRequest = asyncHandler(
       title: `New wanted request: ${typeTitle} (${saleRentLabel})`,
       message: `${user.full_name} is looking for a ${typeTitle} (${saleRentLabel})${placePart}${budgetPart}${bedroomPart}${deadlinePart}${messageSnippet}`,
       actionHref: "/admin",
-      excludeUserId: userId,
     });
 
     await recordAuditLog({

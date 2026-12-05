@@ -751,6 +751,37 @@ export type ExtraTranslations = {
     adminStatusMatched: string;
     adminStatusClosed: string;
   };
+  chat: {
+    fabLabel: string;
+    panelTitle: string;
+    panelSubtitle: string;
+    closeBtn: string;
+    signInPromptTitle: string;
+    signInPromptBody: string;
+    signInBtn: string;
+    createAccountBtn: string;
+    emptyState: string;
+    weWillReplySoon: string;
+    inputPlaceholder: string;
+    sendBtn: string;
+    sendingBtn: string;
+    youLabel: string;
+    dealerLabel: string;
+    validationEmpty: string;
+    validationTooLong: string;
+    adminLinkLabel: string;
+    adminSectionEyebrow: string;
+    adminSectionTitle: string;
+    adminSectionSubtitle: string;
+    adminEmpty: string;
+    adminCountSingle: string;
+    adminCountPlural: string;
+    adminAwaitingReplyBadge: string;
+    adminRepliedBadge: string;
+    adminReplyPlaceholder: string;
+    adminReplyBtn: string;
+    adminSendingReplyBtn: string;
+  };
 };
 
 export const extraTranslations: Record<Language, ExtraTranslations> = {
@@ -1618,6 +1649,40 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminStatusOpen: "Open",
       adminStatusMatched: "Matched",
       adminStatusClosed: "Closed",
+    },
+    chat: {
+      fabLabel: "Chat with Mengistu",
+      panelTitle: "Help & Contact Chat",
+      panelSubtitle: "Ask Mengistu a question anytime",
+      closeBtn: "Close",
+      signInPromptTitle: "Sign in to chat with Mengistu",
+      signInPromptBody:
+        "Please sign in or create an account first so Mengistu can reply to your messages here.",
+      signInBtn: "Sign In",
+      createAccountBtn: "Create Account",
+      emptyState:
+        "Have a question about a house, apartment, land, car, or viewing? Send a message below.",
+      weWillReplySoon: "We will reply soon.",
+      inputPlaceholder: "Write a message...",
+      sendBtn: "Send",
+      sendingBtn: "Sending...",
+      youLabel: "You",
+      dealerLabel: "Mengistu",
+      validationEmpty: "Please write a message before sending.",
+      validationTooLong: "Message must be 2000 characters or fewer.",
+      adminLinkLabel: "Open Admin Chat Messages",
+      adminSectionEyebrow: "Direct help chat",
+      adminSectionTitle: "Chat messages",
+      adminSectionSubtitle:
+        "Questions sent by signed-in clients from the floating chat button, newest conversations first.",
+      adminEmpty: "No client chat messages yet.",
+      adminCountSingle: "conversation",
+      adminCountPlural: "conversations",
+      adminAwaitingReplyBadge: "Needs reply",
+      adminRepliedBadge: "Replied",
+      adminReplyPlaceholder: "Write a reply to this client...",
+      adminReplyBtn: "Send reply",
+      adminSendingReplyBtn: "Sending...",
     },
   },
   "Afaan Oromo": {
@@ -2505,6 +2570,40 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminStatusMatched: "Walsime",
       adminStatusClosed: "Cufame",
     },
+    chat: {
+      fabLabel: "Mengistu waliin haasa'i",
+      panelTitle: "Haasaa Gargaarsaa fi Quunnamtii",
+      panelSubtitle: "Yeroo kamiyyuu Mengistutti gaaffii gaafadhaa",
+      closeBtn: "Cufi",
+      signInPromptTitle: "Mengistu waliin haasa'uuf seenaa",
+      signInPromptBody:
+        "Maaloo jalqaba seenaa ykn herrega haaraa banaa; Mengistuun ergaa keessaniif asitti deebii isiniif kennuu danda'a.",
+      signInBtn: "Seeni",
+      createAccountBtn: "Herrega Bani",
+      emptyState:
+        "Waa'ee manaa, apaartaamaa, lafaa, konkolaataa ykn daawwannaa gaaffii qabduu? Gadiitti ergaa barreessaa.",
+      weWillReplySoon: "Yeroo dhiyootti deebii isiniif kennina.",
+      inputPlaceholder: "Ergaa barreessaa...",
+      sendBtn: "Ergi",
+      sendingBtn: "Ergaa jira...",
+      youLabel: "Isin",
+      dealerLabel: "Mengistu",
+      validationEmpty: "Osoo hin ergiin dura maaloo ergaa barreessaa.",
+      validationTooLong: "Ergaan qubee 2000 caaluu hin qabu.",
+      adminLinkLabel: "Ergaalee Haasaa Bulchaa Bani",
+      adminSectionEyebrow: "Haasaa gargaarsaa kallattii",
+      adminSectionTitle: "Ergaalee haasaa",
+      adminSectionSubtitle:
+        "Gaaffilee maamiltoonni qabduu haasaa irraa ergan, kan dhihoo jalqabee.",
+      adminEmpty: "Hanga ammaatti ergaan haasaa maamilaa hin jiru.",
+      adminCountSingle: "haasaa",
+      adminCountPlural: "haasaalee",
+      adminAwaitingReplyBadge: "Deebii eega",
+      adminRepliedBadge: "Deebifameera",
+      adminReplyPlaceholder: "Maamila kanaaf deebii barreessaa...",
+      adminReplyBtn: "Deebii ergi",
+      adminSendingReplyBtn: "Ergaa jira...",
+    },
   },
   አማርኛ: {
     guards: {
@@ -3364,6 +3463,40 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminStatusOpen: "ክፍት",
       adminStatusMatched: "ተዛምዷል",
       adminStatusClosed: "ተዘግቷል",
+    },
+    chat: {
+      fabLabel: "ከMengistu ጋር ይነጋገሩ",
+      panelTitle: "የእርዳታ እና የመገኛ ውይይት",
+      panelSubtitle: "በማንኛውም ጊዜ ለMengistu ጥያቄ ይላኩ",
+      closeBtn: "ዝጋ",
+      signInPromptTitle: "ከMengistu ጋር ለመነጋገር ይግቡ",
+      signInPromptBody:
+        "Mengistu እዚህ መልስ እንዲሰጥዎት እባክዎ መጀመሪያ ይግቡ ወይም መለያ ይፍጠሩ።",
+      signInBtn: "ይግቡ",
+      createAccountBtn: "መለያ ይፍጠሩ",
+      emptyState:
+        "ስለ ቤት፣ አፓርታማ፣ መሬት፣ መኪና ወይም ጉብኝት ጥያቄ አለዎት? ከታች መልዕክት ይጻፉ።",
+      weWillReplySoon: "በቅርቡ መልስ እንሰጥዎታለን።",
+      inputPlaceholder: "መልዕክት ይጻፉ...",
+      sendBtn: "ላክ",
+      sendingBtn: "በመላክ ላይ...",
+      youLabel: "እርስዎ",
+      dealerLabel: "Mengistu",
+      validationEmpty: "ከመላክዎ በፊት እባክዎ መልዕክት ይጻፉ።",
+      validationTooLong: "መልዕክቱ ከ2000 ፊደላት መብለጥ የለበትም።",
+      adminLinkLabel: "የአስተዳዳሪ የውይይት መልዕክቶችን ክፈት",
+      adminSectionEyebrow: "ቀጥተኛ የእርዳታ ውይይት",
+      adminSectionTitle: "የውይይት መልዕክቶች",
+      adminSectionSubtitle:
+        "የገቡ ደንበኞች ከተንሳፋፊው የውይይት ቁልፍ የላኳቸው ጥያቄዎች፣ አዲሶቹ መጀመሪያ።",
+      adminEmpty: "እስካሁን ምንም የደንበኛ የውይይት መልዕክት የለም።",
+      adminCountSingle: "ውይይት",
+      adminCountPlural: "ውይይቶች",
+      adminAwaitingReplyBadge: "መልስ ይጠብቃል",
+      adminRepliedBadge: "መልስ ተሰጥቷል",
+      adminReplyPlaceholder: "ለዚህ ደንበኛ መልስ ይጻፉ...",
+      adminReplyBtn: "መልስ ላክ",
+      adminSendingReplyBtn: "በመላክ ላይ...",
     },
   },
 };

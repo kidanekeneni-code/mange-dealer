@@ -1401,3 +1401,89 @@ export async function getAdminWantedRequestsApi(params?: {
     { method: "GET", signal: params?.signal },
   );
 }
+
+// ============================================================================
+// Help / Contact Chat API Endpoints
+// ============================================================================
+
+export type ApiChatMessage = {
+  id: string;
+  client_user_id: string;
+  sender_user_id: string;
+  sender_role: "client" | "admin";
+  sender_name?: string | null;
+  message: string;
+  language?: ApiSupportedLanguage | string | null;
+  is_read_by_admin?: boolean | null;
+  created_at: string;
+};
+
+export type ApiChatConversation = {
+  client_user_id: string;
+  client: {
+    id: string;
+    full_name: string;
+    email: string;
+    phone?: string | null;
+    preferred_language?: ApiSupportedLanguage | string | null;
+  };
+  messages: ApiChatMessage[];
+  last_message_at: string;
+  awaiting_reply: boolean;
+  unread_count: number;
+};
+
+export async function getClientChatMessagesApi(params?: {
+  signal?: AbortSignal;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiChatMessage[];
+  awaitingReply: boolean;
+}> {
+  return apiFetch("/api/chat/messages", {
+    method: "GET",
+    signal: params?.signal,
+  });
+}
+
+export async function sendClientChatMessageApi(payload: {
+  message: string;
+  language: ApiSupportedLanguage;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiChatMessage;
+}> {
+  return apiFetch("/api/chat/messages", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAdminChatConversationsApi(params?: {
+  signal?: AbortSignal;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiChatConversation[];
+}> {
+  return apiFetch("/api/chat/admin/conversations", {
+    method: "GET",
+    signal: params?.signal,
+  });
+}
+
+export async function replyToClientChatApi(
+  clientId: string,
+  payload: { message: string },
+): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiChatMessage;
+}> {
+  return apiFetch(`/api/chat/admin/conversations/${encodeURIComponent(clientId)}/reply`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

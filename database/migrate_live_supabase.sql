@@ -361,6 +361,36 @@ alter table public.wanted_requests enable row level security;
 drop policy if exists "Public can view contact settings" on public.contact_settings;
 
 -- ============================================================================
+-- 7b. chat_messages (Floating help / contact chat between client and dealer)
+-- ============================================================================
+create table if not exists public.chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  client_user_id uuid not null references public.app_users(id) on delete cascade,
+  sender_user_id uuid not null references public.app_users(id) on delete cascade,
+  sender_role text not null
+    check (sender_role in ('client', 'admin')),
+  sender_name text,
+  message text not null,
+  language text not null default 'English'
+    check (language in ('English', 'Afaan Oromo', 'አማርኛ')),
+  is_read_by_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.chat_messages
+  add column if not exists sender_name text,
+  add column if not exists language text not null default 'English',
+  add column if not exists is_read_by_admin boolean not null default false,
+  add column if not exists created_at timestamptz not null default now();
+
+create index if not exists idx_chat_messages_client_created
+  on public.chat_messages (client_user_id, created_at asc);
+create index if not exists idx_chat_messages_created_desc
+  on public.chat_messages (created_at desc);
+
+alter table public.chat_messages enable row level security;
+
+-- ============================================================================
 -- 8. Reload PostgREST schema cache immediately
 -- ============================================================================
 notify pgrst, 'reload schema';

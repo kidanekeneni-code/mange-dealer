@@ -396,6 +396,28 @@ create trigger trg_wanted_requests_updated_at
   for each row execute function public.set_updated_at();
 
 -- ============================================================================
+-- 14. chat_messages (Floating help / contact chat between client and dealer)
+-- ============================================================================
+create table if not exists public.chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  client_user_id uuid not null references public.app_users(id) on delete cascade,
+  sender_user_id uuid not null references public.app_users(id) on delete cascade,
+  sender_role text not null
+    check (sender_role in ('client', 'admin')),
+  sender_name text,
+  message text not null,
+  language text not null default 'English'
+    check (language in ('English', 'Afaan Oromo', 'አማርኛ')),
+  is_read_by_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_chat_messages_client_created
+  on public.chat_messages (client_user_id, created_at asc);
+create index if not exists idx_chat_messages_created_desc
+  on public.chat_messages (created_at desc);
+
+-- ============================================================================
 -- Atomic RPC: set_listing_cover(p_listing_id, p_media_id)
 -- Enforces:
 --   1. No cross-listing media (media must belong to p_listing_id -> MEDIA_NOT_FOUND)
@@ -478,6 +500,7 @@ alter table public.contact_settings enable row level security;
 alter table public.audit_logs enable row level security;
 alter table public.admin_notes enable row level security;
 alter table public.wanted_requests enable row level security;
+alter table public.chat_messages enable row level security;
 
 -- Public read access ONLY for published listings and their related records
 drop policy if exists "Public can view published listings" on public.listings;

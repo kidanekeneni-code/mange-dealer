@@ -67,16 +67,13 @@ export const getNotifications = asyncHandler(
 
     let listQuery = supabase
       .from("notifications")
-      .select(
-        "id, user_id, type, priority, title, message, action_href, is_read, read_at, created_at",
-        { count: "exact" },
-      )
+      .select("*", { count: "exact" })
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .range(from, to);
 
     if (unreadOnly) {
-      listQuery = listQuery.eq("is_read", false);
+      listQuery = listQuery.or("is_read.eq.false,is_read.is.null");
     }
 
     let [
@@ -88,34 +85,30 @@ export const getNotifications = asyncHandler(
         .from("notifications")
         .select("id", { count: "exact", head: true })
         .eq("user_id", userId)
-        .eq("is_read", false),
+        .or("is_read.eq.false,is_read.is.null"),
     ]);
 
-    // Fallback when live Supabase notifications table lacks optional Phase 3 columns (priority/action_href/read_at)
+    // Fallback if live notifications table lacks is_read
     if (error && isMissingColumnError(error)) {
       logSupabaseError("notifications.list.schema_fallback", error);
-      let fallbackQuery = supabase
+      const fallbackRes = await supabase
         .from("notifications")
         .select("*", { count: "exact" })
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .range(from, to);
 
-      if (unreadOnly && !isMissingColumnError(unreadError)) {
-        fallbackQuery = fallbackQuery.eq("is_read", false);
-      }
-
-      const fallbackRes = await fallbackQuery;
-      data = (fallbackRes.data ?? []).map((row) =>
-        normalizeNotificationRow(row as Record<string, unknown>),
-      );
+      data = fallbackRes.data;
       error = fallbackRes.error;
       count = fallbackRes.count;
+    }
 
-      if (unreadError && isMissingColumnError(unreadError)) {
-        unreadCount = (data ?? []).filter((item) => !item.is_read).length;
-        unreadError = null;
-      }
+    if (unreadError && isMissingColumnError(unreadError)) {
+      logSupabaseError("notifications.unread.schema_fallback", unreadError);
+      unreadCount = (data ?? []).filter(
+        (row) => !Boolean((row as Record<string, unknown>).is_read),
+      ).length;
+      unreadError = null;
     }
 
     if (error || unreadError) {
@@ -261,7 +254,7 @@ export const markAllNotificationsRead = asyncHandler(
         read_at: now,
       })
       .eq("user_id", userId)
-      .eq("is_read", false)
+      .or("is_read.eq.false,is_read.is.null")
       .select("id");
 
     if (error && isMissingColumnError(error)) {
@@ -270,7 +263,7 @@ export const markAllNotificationsRead = asyncHandler(
         .from("notifications")
         .update({ is_read: true })
         .eq("user_id", userId)
-        .eq("is_read", false)
+        .or("is_read.eq.false,is_read.is.null")
         .select("id");
       data = fallbackRes.data;
       error = fallbackRes.error;
@@ -328,7 +321,7 @@ export const deleteNotification = asyncHandler(
       .from("notifications")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
-      .eq("is_read", false);
+      .or("is_read.eq.false,is_read.is.null");
 
     if (countError && !isMissingColumnError(countError)) {
       logSupabaseError("notifications.delete_one.unread_count", countError);

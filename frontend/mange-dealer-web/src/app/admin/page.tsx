@@ -5,15 +5,21 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import AdminAuthGuard, { useAdminAuth } from "../../components/AdminAuthGuard";
 import AdminNavbar from "../../components/AdminNavbar";
 import {
+  DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+  DEMO_ADMIN_CLIENTS_KEY,
   DEMO_ADMIN_MEETINGS_KEY,
   DEMO_ADMIN_NOTIFS_KEY,
   DEMO_ADMIN_NOTES_KEY,
   DEMO_ADMIN_REQUESTS_KEY,
   DEMO_ADMIN_WANTED_KEY,
+  DEMO_CHAT_MESSAGES_KEY,
+  initialDemoAdminClients,
   initialDemoAdminMeetings,
   initialDemoAdminNotes,
   initialDemoAdminNotifications,
   initialDemoAdminRequests,
+  initialDemoChatMessages,
+  initialDemoClientNotifications,
   initialDemoWantedRequests,
   loadAdminDemoData,
   saveAdminDemoData,
@@ -21,16 +27,22 @@ import {
 import {
   createAdminNoteApi,
   deleteAdminNoteApi,
+  getAdminChatConversationsApi,
   getAdminNotesApi,
   getAdminWantedRequestsApi,
   getMeetings,
   getNotifications,
   getRequests,
+  replyToClientChatApi,
   type ApiAdminNote,
+  type ApiChatConversation,
+  type ApiChatMessage,
   type ApiClientRequest,
   type ApiMeeting,
+  type ApiNotification,
   type ApiWantedRequest,
 } from "../../lib/api";
+import { DEMO_PREVIEW_USER } from "../../lib/auth";
 import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
@@ -76,6 +88,116 @@ function getLocalDateString(daysOffset = 0): string {
   const m = String(dt.getMonth() + 1).padStart(2, "0");
   const d = String(dt.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+const CHAT_CHANGE_EVENT = "mengistu:chat-changed";
+
+function buildDemoChatConversations(
+  messages: ApiChatMessage[],
+): ApiChatConversation[] {
+  const clients = loadAdminDemoData(
+    DEMO_ADMIN_CLIENTS_KEY,
+    initialDemoAdminClients,
+  );
+  const clientById = new Map<
+    string,
+    { id: string; full_name: string; email: string; phone?: string | null }
+  >();
+  clientById.set(DEMO_PREVIEW_USER.id, {
+    id: DEMO_PREVIEW_USER.id,
+    full_name: DEMO_PREVIEW_USER.full_name,
+    email: DEMO_PREVIEW_USER.email,
+    phone: DEMO_PREVIEW_USER.phone ?? null,
+  });
+  for (const c of clients) {
+    clientById.set(c.id, {
+      id: c.id,
+      full_name: c.full_name,
+      email: c.email,
+      phone: c.phone,
+    });
+  }
+
+  const grouped = new Map<string, ApiChatMessage[]>();
+  for (const msg of messages) {
+    const existing = grouped.get(msg.client_user_id) ?? [];
+    existing.push(msg);
+    grouped.set(msg.client_user_id, existing);
+  }
+
+  const conversations: ApiChatConversation[] = [];
+  for (const [clientId, thread] of grouped.entries()) {
+    const sorted = [...thread].sort(
+      (a, b) =>
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    );
+    const latest = sorted[sorted.length - 1];
+    const firstClientMsg = sorted.find((m) => m.sender_role === "client");
+    const knownClient = clientById.get(clientId);
+
+    conversations.push({
+      client_user_id: clientId,
+      client: {
+        id: clientId,
+        full_name:
+          knownClient?.full_name || firstClientMsg?.sender_name || "Client",
+        email: knownClient?.email || "",
+        phone: knownClient?.phone ?? null,
+      },
+      messages: sorted,
+      last_message_at: latest?.created_at ?? "",
+      awaiting_reply: latest?.sender_role === "client",
+      unread_count: sorted.filter(
+        (m) => m.sender_role === "client" && !m.is_read_by_admin,
+      ).length,
+    });
+  }
+
+  conversations.sort(
+    (a, b) =>
+      new Date(b.last_message_at).getTime() -
+      new Date(a.last_message_at).getTime(),
+  );
+  return conversations;
+}
+
+function buildDemoAdminChatReply(input: {
+  clientId: string;
+  adminId: string;
+  adminName: string;
+  message: string;
+  language: string;
+}): { reply: ApiChatMessage; clientNotif: ApiNotification } {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  return {
+    reply: {
+      id: `demo-chat-reply-${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
+      client_user_id: input.clientId,
+      sender_user_id: input.adminId,
+      sender_role: "admin",
+      sender_name: input.adminName,
+      message: input.message,
+      language: input.language,
+      is_read_by_admin: true,
+      created_at: nowIso,
+    },
+    clientNotif: {
+      id: `demo-cnotif-chat-${nowMs}`,
+      user_id: input.clientId,
+      type: "chat_reply",
+      priority: "medium",
+      title: "New reply from Mengistu",
+      message:
+        input.message.length > 140
+          ? `${input.message.slice(0, 137)}...`
+          : input.message,
+      action_href: "/dashboard",
+      is_read: false,
+      read_at: null,
+      created_at: nowIso,
+    },
+  };
 }
 
 function classifyMeetingKind(meetingType: string): WorkJobKind {
@@ -274,6 +396,7 @@ function AdminWorkdayContent() {
     meetings: ApiMeeting[];
     requests: ApiClientRequest[];
     wantedRequests: ApiWantedRequest[];
+    chatConversations: ApiChatConversation[];
     unreadNotifications: number;
     rawError: unknown | null;
   }>({
@@ -281,9 +404,21 @@ function AdminWorkdayContent() {
     meetings: [],
     requests: [],
     wantedRequests: [],
+    chatConversations: [],
     unreadNotifications: 0,
     rawError: null,
   });
+
+  const [chatReplyDrafts, setChatReplyDrafts] = useState<Record<string, string>>(
+    {},
+  );
+  const [replyingChatClientId, setReplyingChatClientId] = useState<
+    string | null
+  >(null);
+  const [chatErrorState, setChatErrorState] = useState<{
+    clientId: string;
+    error: unknown;
+  } | null>(null);
 
   const [notes, setNotes] = useState<ApiAdminNote[]>([]);
   const [noteInput, setNoteInput] = useState("");
@@ -293,6 +428,14 @@ function AdminWorkdayContent() {
     error: unknown;
     context: "saveNote" | "deleteNote";
   } | null>(null);
+
+  useEffect(() => {
+    function onChatChanged() {
+      setReloadTick((n) => n + 1);
+    }
+    window.addEventListener(CHAT_CHANGE_EVENT, onChatChanged);
+    return () => window.removeEventListener(CHAT_CHANGE_EVENT, onChatChanged);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -320,12 +463,17 @@ function AdminWorkdayContent() {
           DEMO_ADMIN_WANTED_KEY,
           initialDemoWantedRequests,
         );
+        const demoChatMsgs = loadAdminDemoData(
+          DEMO_CHAT_MESSAGES_KEY,
+          initialDemoChatMessages,
+        );
         setNotes(demoNotes);
         setState({
           key: requestKey,
           meetings: demoMeetings,
           requests: demoRequests,
           wantedRequests: demoWanted,
+          chatConversations: buildDemoChatConversations(demoChatMsgs),
           unreadNotifications: demoNotifs.filter((n) => !n.is_read).length,
           rawError: null,
         });
@@ -355,8 +503,13 @@ function AdminWorkdayContent() {
           },
         }),
       ),
+      getAdminChatConversationsApi({ signal: controller.signal }).catch(() => ({
+        success: true,
+        message: "",
+        data: [] as ApiChatConversation[],
+      })),
     ])
-      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes]) => {
+      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes, chatRes]) => {
         if (controller.signal.aborted) return;
         setNotes(notesRes.data ?? []);
         setState({
@@ -364,6 +517,7 @@ function AdminWorkdayContent() {
           meetings: meetingsRes.data,
           requests: requestsRes.data,
           wantedRequests: wantedRes.data ?? [],
+          chatConversations: chatRes.data ?? [],
           unreadNotifications: notifsRes.unreadCount ?? 0,
           rawError: null,
         });
@@ -375,6 +529,7 @@ function AdminWorkdayContent() {
           meetings: [],
           requests: [],
           wantedRequests: [],
+          chatConversations: [],
           unreadNotifications: 0,
           rawError: err,
         });
@@ -514,6 +669,90 @@ function AdminWorkdayContent() {
       setNoteErrorState({ error: err, context: "deleteNote" });
     } finally {
       setDeletingNoteId(null);
+    }
+  }
+
+  async function handleSendChatReply(
+    event: FormEvent<HTMLFormElement>,
+    clientId: string,
+  ) {
+    event.preventDefault();
+    const message = (chatReplyDrafts[clientId] ?? "").trim();
+    if (!message || replyingChatClientId) return;
+
+    setChatErrorState(null);
+    setReplyingChatClientId(clientId);
+
+    if (isDemoMode) {
+      const existingMsgs = loadAdminDemoData(
+        DEMO_CHAT_MESSAGES_KEY,
+        initialDemoChatMessages,
+      );
+      const { reply, clientNotif } = buildDemoAdminChatReply({
+        clientId,
+        adminId: user.id,
+        adminName: user.full_name || extra.chat.dealerLabel,
+        message,
+        language,
+      });
+
+      const updatedMsgs = [
+        ...existingMsgs.map((m) =>
+          m.client_user_id === clientId ? { ...m, is_read_by_admin: true } : m,
+        ),
+        reply,
+      ];
+      saveAdminDemoData(DEMO_CHAT_MESSAGES_KEY, updatedMsgs);
+
+      const existingClientNotifs = loadAdminDemoData(
+        DEMO_ADMIN_CLIENT_NOTIFS_KEY,
+        initialDemoClientNotifications,
+      );
+      saveAdminDemoData(DEMO_ADMIN_CLIENT_NOTIFS_KEY, [
+        clientNotif,
+        ...existingClientNotifs,
+      ]);
+
+      setState((prev) => ({
+        ...prev,
+        chatConversations: buildDemoChatConversations(updatedMsgs),
+      }));
+      setChatReplyDrafts((prev) => ({ ...prev, [clientId]: "" }));
+      setReplyingChatClientId(null);
+      window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+      return;
+    }
+
+    try {
+      const res = await replyToClientChatApi(clientId, { message });
+      setState((prev) => {
+        const updatedConvs = prev.chatConversations.map((conv) => {
+          if (conv.client_user_id !== clientId) return conv;
+          const nextMsgs = [
+            ...conv.messages.map((m) => ({ ...m, is_read_by_admin: true })),
+            res.data,
+          ];
+          return {
+            ...conv,
+            messages: nextMsgs,
+            last_message_at: res.data.created_at,
+            awaiting_reply: false,
+            unread_count: 0,
+          };
+        });
+        updatedConvs.sort(
+          (a, b) =>
+            new Date(b.last_message_at).getTime() -
+            new Date(a.last_message_at).getTime(),
+        );
+        return { ...prev, chatConversations: updatedConvs };
+      });
+      setChatReplyDrafts((prev) => ({ ...prev, [clientId]: "" }));
+      window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+    } catch (err: unknown) {
+      setChatErrorState({ clientId, error: err });
+    } finally {
+      setReplyingChatClientId(null);
     }
   }
 
@@ -1098,6 +1337,188 @@ function AdminWorkdayContent() {
                           {item.language}
                         </span>
                       </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 5. CHAT MESSAGES — Direct help/contact conversations with clients (newest first) */}
+          <section
+            id="chat-messages"
+            aria-labelledby="admin-chat-messages-heading"
+            className="mt-6 rounded-2xl border border-white/10 bg-[#111319]/90 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <p
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: colors.brightRed }}
+                >
+                  {extra.chat.adminSectionEyebrow}
+                </p>
+                <h2
+                  id="admin-chat-messages-heading"
+                  className="font-heading mt-1 text-xl font-black text-white sm:text-2xl"
+                >
+                  {extra.chat.adminSectionTitle}
+                </h2>
+                <p className="mt-1 text-xs text-gray-300">
+                  {extra.chat.adminSectionSubtitle}
+                </p>
+              </div>
+
+              <span className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-1.5 text-xs font-bold tabular-nums text-white">
+                {loading
+                  ? "—"
+                  : `${state.chatConversations.length} ${
+                      state.chatConversations.length === 1
+                        ? extra.chat.adminCountSingle
+                        : extra.chat.adminCountPlural
+                    }`}
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="mt-4 space-y-3">
+                <div className="h-24 animate-pulse rounded-xl bg-white/[0.06]" />
+                <div className="h-24 animate-pulse rounded-xl bg-white/[0.06]" />
+              </div>
+            ) : state.chatConversations.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-white/10 bg-black/30 px-4 py-6 text-center text-sm text-gray-300">
+                {extra.chat.adminEmpty}
+              </p>
+            ) : (
+              <div
+                data-testid="admin-chat-conversations-list"
+                className="mt-4 grid gap-4 md:grid-cols-2"
+              >
+                {state.chatConversations.map((conv) => {
+                  const clientName = conv.client?.full_name || "Client";
+                  const clientEmail = conv.client?.email || "";
+                  const clientPhone = conv.client?.phone || "";
+                  const draftValue =
+                    chatReplyDrafts[conv.client_user_id] ?? "";
+                  const isReplyingHere =
+                    replyingChatClientId === conv.client_user_id;
+                  const threadError =
+                    chatErrorState?.clientId === conv.client_user_id
+                      ? getFriendlyErrorMessage(
+                          chatErrorState.error,
+                          language,
+                          "sendChat",
+                        )
+                      : null;
+
+                  return (
+                    <article
+                      key={conv.client_user_id}
+                      className="flex flex-col justify-between rounded-xl border border-white/10 bg-black/35 p-4 transition hover:border-white/20"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-bold text-white">
+                              {clientName}
+                            </h3>
+                            <p className="mt-0.5 truncate text-xs text-gray-400">
+                              {[clientPhone, clientEmail]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                                conv.awaiting_reply
+                                  ? "bg-[#E22227]/25 text-red-200"
+                                  : "bg-emerald-500/20 text-emerald-200"
+                              }`}
+                            >
+                              {conv.awaiting_reply
+                                ? extra.chat.adminAwaitingReplyBadge
+                                : extra.chat.adminRepliedBadge}
+                            </span>
+                            <span className="font-mono text-[11px] text-gray-400 tabular-nums">
+                              {conv.last_message_at.slice(0, 10)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
+                          {conv.messages.map((msg) => {
+                            const fromClient = msg.sender_role === "client";
+                            return (
+                              <div
+                                key={msg.id}
+                                className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                                  fromClient
+                                    ? "border border-white/10 bg-white/[0.04] text-gray-100"
+                                    : "border border-[#E22227]/35 bg-[#E22227]/15 text-white"
+                                }`}
+                              >
+                                <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-gray-400">
+                                  <span className="font-bold tracking-wide text-gray-200 uppercase">
+                                    {fromClient
+                                      ? clientName
+                                      : msg.sender_name ||
+                                        extra.chat.dealerLabel}
+                                  </span>
+                                  <span className="tabular-nums">
+                                    {msg.created_at.slice(0, 16).replace("T", " ")}
+                                  </span>
+                                </div>
+                                <p className="break-words whitespace-pre-wrap">
+                                  {msg.message}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <form
+                        onSubmit={(e) =>
+                          handleSendChatReply(e, conv.client_user_id)
+                        }
+                        className="mt-3 border-t border-white/10 pt-3"
+                      >
+                        {threadError && (
+                          <p
+                            role="alert"
+                            className="mb-2 rounded-lg border border-red-400/35 bg-red-500/15 px-3 py-1.5 text-xs text-red-100"
+                          >
+                            {threadError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={2000}
+                            value={draftValue}
+                            onChange={(e) =>
+                              setChatReplyDrafts((prev) => ({
+                                ...prev,
+                                [conv.client_user_id]: e.target.value,
+                              }))
+                            }
+                            placeholder={extra.chat.adminReplyPlaceholder}
+                            aria-label={extra.chat.adminReplyPlaceholder}
+                            className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder-gray-400 focus:border-[#E22227] focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isReplyingHere || !draftValue.trim()}
+                            className="min-h-[40px] shrink-0 cursor-pointer rounded-xl bg-gradient-to-r from-[#E22227] to-[#C7080C] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55"
+                          >
+                            {isReplyingHere
+                              ? extra.chat.adminSendingReplyBtn
+                              : extra.chat.adminReplyBtn}
+                          </button>
+                        </div>
+                      </form>
                     </article>
                   );
                 })}

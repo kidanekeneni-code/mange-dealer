@@ -2,6 +2,7 @@ import type {
   ApiAdminContactSettingsRecord,
   ApiAdminNote,
   ApiAuditLog,
+  ApiChatMessage,
   ApiClientRequest,
   ApiListing,
   ApiMeeting,
@@ -26,6 +27,7 @@ export const DEMO_ADMIN_CLIENT_NOTIFS_KEY = "mengistuDemoAdminClientNotifs";
 export const DEMO_ADMIN_EMAIL_REPLIES_KEY = "mengistuDemoAdminEmailReplies";
 export const DEMO_ADMIN_NOTES_KEY = "mengistuDemoAdminNotes";
 export const DEMO_ADMIN_WANTED_KEY = "mengistuDemoWantedRequests";
+export const DEMO_CHAT_MESSAGES_KEY = "mengistuDemoChatMessages";
 
 function formatDemoDateOffset(daysFromToday: number): string {
   const dt = new Date();
@@ -652,6 +654,33 @@ export const initialDemoWantedRequests: ApiWantedRequest[] = [
       email: "sara.demo@example.com",
       phone: "+251 922 000 222",
     },
+  },
+];
+
+export const initialDemoChatMessages: ApiChatMessage[] = [
+  {
+    id: "demo-chat-001",
+    client_user_id: "demo-preview-client",
+    sender_user_id: "demo-preview-client",
+    sender_role: "client",
+    sender_name: "Demo Preview Client",
+    message:
+      "Hello Mengistu, could you tell me if the 3-bedroom villa in Bole is still available for viewing this week?",
+    language: "English",
+    is_read_by_admin: true,
+    created_at: formatDemoIsoOffset(-4),
+  },
+  {
+    id: "demo-chat-002",
+    client_user_id: "demo-preview-client",
+    sender_user_id: "demo-preview-admin",
+    sender_role: "admin",
+    sender_name: "Mengistu",
+    message:
+      "Yes, it is available! Let me know which day works best for you or send a viewing request from the listing page.",
+    language: "English",
+    is_read_by_admin: true,
+    created_at: formatDemoIsoOffset(-2),
   },
 ];
 
