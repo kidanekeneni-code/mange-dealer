@@ -11,11 +11,32 @@ const SENSITIVE_KEY_PATTERN =
 
 const OPTIONAL_AUDIT_INSERT_COLUMNS = new Set([
   "actor_id",
+  "actor_user_id",
   "ip_address",
   "user_agent",
   "metadata",
+  "details",
   "entity_id",
 ]);
+
+const unsupportedAuditColumns = new Set<string>();
+
+function normalizeIpForStorage(rawIp: string | undefined): string | null {
+  if (!rawIp || typeof rawIp !== "string") return null;
+  const first = rawIp.split(",")[0]?.trim() ?? "";
+  if (!first) return null;
+  const withoutZone = first.split("%")[0]?.trim() ?? "";
+  // Strip IPv4 port suffix like 1.2.3.4:5678
+  const ipv4PortMatch = withoutZone.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+  const candidate = ipv4PortMatch ? ipv4PortMatch[1] : withoutZone;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(candidate)) {
+    return candidate;
+  }
+  if (/^[0-9a-fA-F:]+$/.test(candidate) && candidate.includes(":")) {
+    return candidate;
+  }
+  return null;
+}
 
 function sanitizeMetadata(value: unknown, depth = 0): unknown {
   if (depth > 4) {
@@ -57,8 +78,9 @@ export type RecordAuditLogInput = {
 
 /**
  * Persists an administrative audit event into audit_logs.
- * Automatically strips any sensitive keys (secrets, tokens, passwords) before writing
- * and degrades gracefully if an older live table lacks optional columns.
+ * Populates both `actor_id` and legacy `actor_user_id` (plus `metadata` and legacy `details`)
+ * so both old and new readers see consistent records, strips sensitive keys, and
+ * degrades gracefully if an environment lacks optional columns.
  */
 export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> {
   if (!isSupabaseConfigured()) {
@@ -69,7 +91,7 @@ export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> 
     ? (sanitizeMetadata(input.details) as Record<string, unknown>)
     : {};
 
-  const ipAddress = input.req?.ip || null;
+  const ipAddress = normalizeIpForStorage(input.req?.ip);
   const userAgent =
     typeof input.req?.headers["user-agent"] === "string"
       ? input.req.headers["user-agent"].slice(0, 300)
@@ -77,17 +99,23 @@ export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> 
 
   const insertPayload: Record<string, unknown> = {
     actor_id: input.actorId,
+    actor_user_id: input.actorId,
     action: input.action,
     entity_type: input.entityType,
     entity_id: input.entityId ?? null,
     metadata: safeDetails,
+    details: safeDetails,
     ip_address: ipAddress,
     user_agent: userAgent,
   };
 
+  for (const col of unsupportedAuditColumns) {
+    delete insertPayload[col];
+  }
+
   for (
     let attempt = 0;
-    attempt <= OPTIONAL_AUDIT_INSERT_COLUMNS.size;
+    attempt <= OPTIONAL_AUDIT_INSERT_COLUMNS.size + 1;
     attempt += 1
   ) {
     const { error } = await supabase.from("audit_logs").insert(insertPayload);
@@ -107,10 +135,17 @@ export async function recordAuditLog(input: RecordAuditLogInput): Promise<void> 
       OPTIONAL_AUDIT_INSERT_COLUMNS.has(missingCol) &&
       Object.prototype.hasOwnProperty.call(insertPayload, missingCol)
     ) {
-      console.warn(
-        `[supabase:audit.insert] Live audit_logs table is missing column "${missingCol}". Retrying without it — run database/migrate_live_supabase.sql to sync schema.`,
-      );
+      unsupportedAuditColumns.add(missingCol);
       delete insertPayload[missingCol];
+      continue;
+    }
+
+    if (
+      error.code === "22P02" &&
+      /inet/i.test(String(error.message ?? "")) &&
+      insertPayload.ip_address !== null
+    ) {
+      insertPayload.ip_address = null;
       continue;
     }
 

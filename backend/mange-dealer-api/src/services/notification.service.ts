@@ -43,7 +43,18 @@ const OPTIONAL_NOTIFICATION_COLUMNS = new Set([
   "content",
   "link",
   "url",
+  "subject",
+  "heading",
+  "recipient_id",
+  "target_user_id",
+  "status",
 ]);
+
+// Cache schema quirks learned at runtime so every insert after startup succeeds on the first attempt.
+// Include `notification_type` by default because the live Supabase `notifications` table requires it NOT NULL.
+const unsupportedNotificationColumns = new Set<string>();
+const learnedLegacyRequiredColumns = new Set<string>(["notification_type"]);
+let omitPriorityOnCheckViolation = false;
 
 function fillLegacyNotNullColumn(
   row: Record<string, unknown>,
@@ -87,6 +98,42 @@ function fillLegacyNotNullColumn(
   return false;
 }
 
+function buildNotificationRow(input: {
+  userId: string;
+  type: string;
+  priority: NotificationPriority;
+  title: string;
+  message: string;
+  actionHref: string | null;
+}): Record<string, unknown> {
+  const safeType = input.type || "system";
+  const row: Record<string, unknown> = {
+    user_id: input.userId,
+    type: safeType,
+    priority: input.priority,
+    title: input.title.trim().slice(0, 200),
+    message: input.message.trim().slice(0, 2000),
+    action_href: input.actionHref,
+    is_read: false,
+  };
+
+  for (const col of learnedLegacyRequiredColumns) {
+    if (!unsupportedNotificationColumns.has(col)) {
+      fillLegacyNotNullColumn(row, col);
+    }
+  }
+
+  for (const col of unsupportedNotificationColumns) {
+    delete row[col];
+  }
+
+  if (omitPriorityOnCheckViolation) {
+    delete row.priority;
+  }
+
+  return row;
+}
+
 async function insertNotificationRows(
   rows: Record<string, unknown>[],
   context: string,
@@ -102,7 +149,7 @@ async function insertNotificationRows(
 
     lastErrorMessage = error.message || "Could not insert notification.";
 
-    // 1) Missing optional column on an older live Supabase table -> strip & retry
+    // 1) Missing optional column on an environment lacking it -> cache & strip & retry
     const missingCol = extractMissingColumnName(error);
     if (
       missingCol &&
@@ -111,9 +158,8 @@ async function insertNotificationRows(
         Object.prototype.hasOwnProperty.call(row, missingCol),
       )
     ) {
-      console.warn(
-        `[supabase:${context}] Live notifications table is missing column "${missingCol}". Retrying without it.`,
-      );
+      unsupportedNotificationColumns.add(missingCol);
+      learnedLegacyRequiredColumns.delete(missingCol);
       workingRows = workingRows.map((row) => {
         const copy = { ...row };
         delete copy[missingCol];
@@ -122,7 +168,7 @@ async function insertNotificationRows(
       continue;
     }
 
-    // 2) Legacy NOT NULL column on an older live Supabase table (23502) -> populate & retry
+    // 2) Legacy NOT NULL column on an older live Supabase table (23502) -> cache, populate & retry
     const notNullCol = extractNotNullColumnName(error);
     if (notNullCol) {
       let populated = false;
@@ -134,6 +180,7 @@ async function insertNotificationRows(
         return copy;
       });
       if (populated) {
+        learnedLegacyRequiredColumns.add(notNullCol);
         console.warn(
           `[supabase:${context}] Live notifications table requires legacy NOT NULL column "${notNullCol}". Retrying with mapped value.`,
         );
@@ -150,6 +197,7 @@ async function insertNotificationRows(
           Object.prototype.hasOwnProperty.call(row, "priority"),
         )
       ) {
+        omitPriorityOnCheckViolation = true;
         workingRows = workingRows.map((row) => {
           const copy = { ...row };
           delete copy.priority;
@@ -159,7 +207,12 @@ async function insertNotificationRows(
       }
       if (
         msg.includes("type") &&
-        workingRows.some((row) => row.type !== "system")
+        workingRows.some(
+          (row) =>
+            row.type !== "system" ||
+            (Object.prototype.hasOwnProperty.call(row, "notification_type") &&
+              row.notification_type !== "system"),
+        )
       ) {
         workingRows = workingRows.map((row) => ({
           ...row,
@@ -195,15 +248,14 @@ export async function createNotification(
 
   return insertNotificationRows(
     [
-      {
-        user_id: input.userId,
+      buildNotificationRow({
+        userId: input.userId,
         type: input.type || "system",
         priority: input.priority ?? "medium",
-        title: input.title.trim().slice(0, 200),
-        message: input.message.trim().slice(0, 2000),
-        action_href: input.actionHref ?? null,
-        is_read: false,
-      },
+        title: input.title,
+        message: input.message,
+        actionHref: input.actionHref ?? null,
+      }),
     ],
     "notifications.create",
   );
@@ -231,15 +283,16 @@ export async function notifyActiveAdmins(
 
   const rows = admins
     .filter((admin) => admin.id !== input.excludeUserId)
-    .map((admin) => ({
-      user_id: admin.id,
-      type: input.type || "system",
-      priority: input.priority ?? "medium",
-      title: input.title.trim().slice(0, 200),
-      message: input.message.trim().slice(0, 2000),
-      action_href: input.actionHref ?? null,
-      is_read: false,
-    }));
+    .map((admin) =>
+      buildNotificationRow({
+        userId: admin.id,
+        type: input.type || "system",
+        priority: input.priority ?? "medium",
+        title: input.title,
+        message: input.message,
+        actionHref: input.actionHref ?? null,
+      }),
+    );
 
   if (rows.length === 0) {
     return;
@@ -468,15 +521,16 @@ export async function notifyClientsOnNewListingPublish(
       isMatch,
     );
 
-    rows.push({
-      user_id: client.id,
-      type: isMatch ? "wanted_match" : "new_listing",
-      priority: isMatch ? "high" : "medium",
-      title: copy.title.trim().slice(0, 200),
-      message: copy.message.trim().slice(0, 2000),
-      action_href: actionHref,
-      is_read: false,
-    });
+    rows.push(
+      buildNotificationRow({
+        userId: client.id,
+        type: isMatch ? "wanted_match" : "new_listing",
+        priority: isMatch ? "high" : "medium",
+        title: copy.title,
+        message: copy.message,
+        actionHref,
+      }),
+    );
   }
 
   if (rows.length === 0) {

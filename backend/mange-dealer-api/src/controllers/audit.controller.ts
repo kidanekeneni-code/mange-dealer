@@ -13,14 +13,20 @@ function isMissingRelationshipError(
   error: { code?: string | null; message?: string | null } | null | undefined,
 ): boolean {
   if (!error) return false;
-  if (error.code === "PGRST200") return true;
+  if (error.code === "PGRST200" || error.code === "PGRST201") return true;
   const msg = String(error.message ?? "");
-  return /could not find a relationship/i.test(msg);
+  return /could not find a relationship|more than one relationship/i.test(msg);
 }
 
 /**
  * GET /api/admin/audit-logs
  * Admin only: paginated audit log viewer filterable by action, entityType/entity, entityId, actorId.
+ *
+ * Note: Fetches audit_logs rows directly (without PostgREST relationship embedding)
+ * and resolves actor profiles via a separate batched query on app_users. This prevents
+ * PGRST201 ambiguous-relationship errors when live tables carry both `actor_id` and
+ * legacy `actor_user_id` foreign keys, and cleanly handles mixed schemas (`bigint` vs
+ * `uuid` id, `metadata` vs `details` jsonb).
  */
 export const getAuditLogs = asyncHandler(
   async (req: Request, res: Response) => {
@@ -57,132 +63,48 @@ export const getAuditLogs = asyncHandler(
       throw new ApiError(400, "actorId filter must be a valid UUID.");
     }
 
-    const buildPrimaryQuery = () => {
+    const buildQuery = (actorColumn: "actor_id" | "actor_user_id" | null) => {
       let q = supabase
         .from("audit_logs")
-        .select(
-          `
-            id,
-            actor_id,
-            action,
-            entity_type,
-            entity_id,
-            metadata,
-            ip_address,
-            user_agent,
-            created_at,
-            app_users (
-              id,
-              full_name,
-              email,
-              role
-            )
-          `,
-          { count: "exact" },
-        )
+        .select("*", { count: "exact" })
         .order("created_at", { ascending: false })
         .range(from, to);
 
       if (action) q = q.eq("action", action);
       if (entityTypeRaw) q = q.eq("entity_type", entityTypeRaw);
       if (entityId) q = q.eq("entity_id", entityId);
-      if (actorId) q = q.eq("actor_id", actorId);
+      if (actorColumn && actorId) q = q.eq(actorColumn, actorId);
       return q;
     };
 
-    const primaryRes = await buildPrimaryQuery();
-    let rows: Record<string, unknown>[] =
-      (primaryRes.data as Record<string, unknown>[] | null) ?? [];
-    let count = primaryRes.count ?? 0;
-    let queryError = primaryRes.error;
+    let result = await buildQuery(actorId ? "actor_id" : null);
+    let rawRows: Record<string, unknown>[] =
+      (result.data as Record<string, unknown>[] | null) ?? [];
+    let count = result.count ?? 0;
+    let queryError = result.error;
 
+    // Defensive fallback if actor_id column does not exist yet on an unmigrated DB
     if (
       queryError &&
-      (isMissingRelationshipError(queryError) ||
-        isMissingColumnError(queryError))
+      actorId &&
+      (isMissingColumnError(queryError) ||
+        isMissingRelationshipError(queryError))
     ) {
-      logSupabaseError("audit_logs.list.schema_fallback", queryError);
+      logSupabaseError("audit_logs.list.actor_fallback", queryError);
+      const legacyActorRes = await buildQuery("actor_user_id");
 
-      let fallbackQuery = supabase
-        .from("audit_logs")
-        .select("*", { count: "exact" })
-        .order("created_at", { ascending: false })
-        .range(from, to);
-
-      if (action) fallbackQuery = fallbackQuery.eq("action", action);
-      if (entityTypeRaw)
-        fallbackQuery = fallbackQuery.eq("entity_type", entityTypeRaw);
-      if (entityId) fallbackQuery = fallbackQuery.eq("entity_id", entityId);
-      if (actorId) fallbackQuery = fallbackQuery.eq("actor_id", actorId);
-
-      const fallbackRes = await fallbackQuery;
-
-      // If live table is missing actor_id and caller passed actorId
-      if (fallbackRes.error && isMissingColumnError(fallbackRes.error) && actorId) {
+      if (!legacyActorRes.error) {
+        result = legacyActorRes;
+        rawRows =
+          (legacyActorRes.data as Record<string, unknown>[] | null) ?? [];
+        count = legacyActorRes.count ?? 0;
         queryError = null;
+      } else if (isMissingColumnError(legacyActorRes.error)) {
+        rawRows = [];
         count = 0;
-        rows = [];
-      } else if (fallbackRes.error) {
-        queryError = fallbackRes.error;
-      } else {
         queryError = null;
-        count = fallbackRes.count ?? 0;
-        const rawRows =
-          (fallbackRes.data as Record<string, unknown>[] | null) ?? [];
-
-        const actorIds = Array.from(
-          new Set(
-            rawRows
-              .map((row) =>
-                typeof row.actor_id === "string" && isValidUuid(row.actor_id)
-                  ? row.actor_id
-                  : null,
-              )
-              .filter((val): val is string => Boolean(val)),
-          ),
-        );
-
-        const userMap = new Map<
-          string,
-          { id: string; full_name: string; email: string; role: string }
-        >();
-
-        if (actorIds.length > 0) {
-          const { data: users } = await supabase
-            .from("app_users")
-            .select("id, full_name, email, role")
-            .in("id", actorIds);
-          for (const u of users ?? []) {
-            userMap.set(String(u.id), {
-              id: String(u.id),
-              full_name: String(u.full_name ?? ""),
-              email: String(u.email ?? ""),
-              role: String(u.role ?? "client"),
-            });
-          }
-        }
-
-        rows = rawRows.map((row) => {
-          const aid =
-            typeof row.actor_id === "string" ? row.actor_id : null;
-          return {
-            id: row.id,
-            actor_id: aid,
-            action: row.action ?? "",
-            entity_type: row.entity_type ?? "",
-            entity_id: row.entity_id ?? null,
-            metadata:
-              row.metadata && typeof row.metadata === "object"
-                ? row.metadata
-                : {},
-            ip_address:
-              typeof row.ip_address === "string" ? row.ip_address : null,
-            user_agent:
-              typeof row.user_agent === "string" ? row.user_agent : null,
-            created_at: row.created_at ?? new Date().toISOString(),
-            app_users: aid ? userMap.get(aid) ?? null : null,
-          };
-        });
+      } else {
+        queryError = legacyActorRes.error;
       }
     }
 
@@ -193,6 +115,94 @@ export const getAuditLogs = asyncHandler(
       }
       throw new ApiError(500, "Could not retrieve audit logs.");
     }
+
+    const resolveEffectiveActorId = (
+      row: Record<string, unknown>,
+    ): string | null => {
+      if (typeof row.actor_id === "string" && isValidUuid(row.actor_id)) {
+        return row.actor_id;
+      }
+      if (
+        typeof row.actor_user_id === "string" &&
+        isValidUuid(row.actor_user_id)
+      ) {
+        return row.actor_user_id;
+      }
+      return null;
+    };
+
+    const actorIds = Array.from(
+      new Set(
+        rawRows
+          .map((row) => resolveEffectiveActorId(row))
+          .filter((val): val is string => Boolean(val)),
+      ),
+    );
+
+    const userMap = new Map<
+      string,
+      { id: string; full_name: string; email: string; role: string }
+    >();
+
+    if (actorIds.length > 0) {
+      const { data: users, error: usersError } = await supabase
+        .from("app_users")
+        .select("id, full_name, email, role")
+        .in("id", actorIds);
+
+      if (usersError) {
+        logSupabaseError("audit_logs.list.actors", usersError);
+      } else {
+        for (const u of users ?? []) {
+          userMap.set(String(u.id), {
+            id: String(u.id),
+            full_name: String(u.full_name ?? ""),
+            email: String(u.email ?? ""),
+            role: String(u.role ?? "client"),
+          });
+        }
+      }
+    }
+
+    const rows = rawRows.map((row) => {
+      const aid = resolveEffectiveActorId(row);
+      const rawDetails =
+        row.details &&
+        typeof row.details === "object" &&
+        !Array.isArray(row.details)
+          ? (row.details as Record<string, unknown>)
+          : {};
+      const rawMetadata =
+        row.metadata &&
+        typeof row.metadata === "object" &&
+        !Array.isArray(row.metadata)
+          ? (row.metadata as Record<string, unknown>)
+          : {};
+      const mergedMetadata = { ...rawDetails, ...rawMetadata };
+
+      return {
+        id:
+          row.id !== null && row.id !== undefined ? String(row.id) : "",
+        actor_id: aid,
+        action: typeof row.action === "string" ? row.action : "",
+        entity_type:
+          typeof row.entity_type === "string" ? row.entity_type : "",
+        entity_id:
+          row.entity_id !== null && row.entity_id !== undefined
+            ? String(row.entity_id)
+            : null,
+        metadata: mergedMetadata,
+        ip_address:
+          typeof row.ip_address === "string" ? row.ip_address : null,
+        user_agent:
+          typeof row.user_agent === "string" ? row.user_agent : null,
+        created_at:
+          typeof row.created_at === "string"
+            ? row.created_at
+            : new Date().toISOString(),
+        app_users: aid ? (userMap.get(aid) ?? null) : null,
+      };
+    });
 
     res.status(200).json({
       success: true,
