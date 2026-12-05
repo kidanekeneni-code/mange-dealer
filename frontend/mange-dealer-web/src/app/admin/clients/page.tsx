@@ -14,12 +14,12 @@ import {
   type AdminClientRecord,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   getMeetings,
   getRequests,
   type ApiClientRequest,
   type ApiMeeting,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
@@ -94,7 +94,7 @@ function formatDateJoined(iso: string): string {
 function AdminClientsContent() {
   const router = useRouter();
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
 
@@ -106,8 +106,8 @@ function AdminClientsContent() {
   const [state, setState] = useState<{
     key: string;
     clients: AdminClientRecord[];
-    error: string | null;
-  }>({ key: "", clients: [], error: null });
+    rawError: unknown | null;
+  }>({ key: "", clients: [], rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +122,7 @@ function AdminClientsContent() {
         setState({
           key: requestKey,
           clients: demoClients,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -137,7 +137,7 @@ function AdminClientsContent() {
         setState({
           key: requestKey,
           clients: deriveLiveClients(reqRes.data, mtgRes.data),
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -145,12 +145,7 @@ function AdminClientsContent() {
         setState({
           key: requestKey,
           clients: [],
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load clients."
-                : err.message
-              : "Could not load clients.",
+          rawError: err,
         });
       });
 
@@ -158,6 +153,9 @@ function AdminClientsContent() {
   }, [isDemoMode, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadClients")
+    : null;
 
   const filteredClients = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -291,12 +289,12 @@ function AdminClientsContent() {
             </div>
           </div>
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

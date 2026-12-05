@@ -5,6 +5,7 @@ import {
   login,
   logout,
   getCurrentUser,
+  updatePreferredLanguage,
 } from "../controllers/auth.controller";
 
 import { authenticate } from "../middleware/authMiddleware";
@@ -24,5 +25,8 @@ router.post("/logout", logout);
 
 // Get the currently logged-in user's profile
 router.get("/me", authenticate, getCurrentUser);
+
+// Update preferred notification/app language for the signed-in user
+router.patch("/language", authenticate, updatePreferredLanguage);
 
 export default router;

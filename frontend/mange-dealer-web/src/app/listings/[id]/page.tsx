@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import LocationMap from "../../../components/LocationMap";
 import PublicNavbar from "../../../components/PublicNavbar";
+import WantedRequestTrigger from "../../../components/WantedRequestTrigger";
 import {
   listings as mockFallbackListings,
   type Listing,
@@ -15,11 +16,13 @@ import {
   getListing,
   getSavedListings,
   isApiConfigured,
+  isOfflineError,
   mapApiListingToDisplayListing,
   saveListingApi,
   unsaveListingApi,
 } from "../../../lib/api";
 import { useAuthSession } from "../../../lib/auth";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import {
   readBrowserSavedListingIds,
@@ -35,7 +38,7 @@ const colors = {
 type ListingDetailState = {
   status: "loading" | "ready" | "not_found" | "error";
   listing: Listing | null;
-  error: string | null;
+  rawError: unknown;
   isFallback: boolean;
 };
 
@@ -49,7 +52,7 @@ function getInitialDetailState(id: string): ListingDetailState {
     return {
       status: fallbackListing ? "ready" : "not_found",
       listing: fallbackListing,
-      error: null,
+      rawError: null,
       isFallback: true,
     };
   }
@@ -57,7 +60,7 @@ function getInitialDetailState(id: string): ListingDetailState {
   return {
     status: "loading",
     listing: null,
-    error: null,
+    rawError: null,
     isFallback: false,
   };
 }
@@ -85,7 +88,7 @@ function buildGalleryItems(listing: Listing): ListingMediaItem[] {
 export default function ListingDetailsPage() {
   const params = useParams();
   const id = params.id as string;
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const copy = t.listingDetail;
 
   const session = useAuthSession();
@@ -127,7 +130,7 @@ export default function ListingDetailsPage() {
         setDetailState({
           status: "ready",
           listing: mapApiListingToDisplayListing(response.data),
-          error: null,
+          rawError: null,
           isFallback: false,
         });
       })
@@ -138,16 +141,11 @@ export default function ListingDetailsPage() {
           setDetailState({
             status: "not_found",
             listing: null,
-            error: null,
+            rawError: null,
             isFallback: false,
           });
           return;
         }
-
-        const reason =
-          err instanceof Error
-            ? err.message
-            : "Could not load listing details from the API.";
 
         const fallbackListing = findMockFallbackListing(id);
         if (fallbackListing) {
@@ -156,7 +154,7 @@ export default function ListingDetailsPage() {
           setDetailState({
             status: "ready",
             listing: fallbackListing,
-            error: reason,
+            rawError: err,
             isFallback: true,
           });
           return;
@@ -165,7 +163,7 @@ export default function ListingDetailsPage() {
         setDetailState({
           status: "error",
           listing: null,
-          error: reason,
+          rawError: err,
           isFallback: false,
         });
       });
@@ -214,7 +212,7 @@ export default function ListingDetailsPage() {
     setDetailState({
       status: "loading",
       listing: null,
-      error: null,
+      rawError: null,
       isFallback: false,
     });
     setRetryCount((count) => count + 1);
@@ -282,14 +280,9 @@ export default function ListingDetailsPage() {
           return;
         }
         const isAuthError = err instanceof ApiClientError && err.status === 401;
-        const msg =
-          err instanceof ApiClientError
-            ? isAuthError
-              ? copy.signInToSave
-              : err.message
-            : isSaved
-              ? copy.unsaveFailed
-              : copy.saveFailed;
+        const msg = isAuthError
+          ? copy.signInToSave
+          : getFriendlyErrorMessage(err, language, isSaved ? "unsave" : "save");
         showSavedToast(msg, "error", 5000, isAuthError);
       } finally {
         setTogglingSave(false);
@@ -355,7 +348,13 @@ export default function ListingDetailsPage() {
             </h1>
 
             <p className="mt-3 text-sm text-gray-200 sm:text-base">
-              {detailState.error || copy.errorFallbackBody}
+              {detailState.rawError
+                ? getFriendlyErrorMessage(
+                    detailState.rawError,
+                    language,
+                    "loadListing",
+                  )
+                : copy.errorFallbackBody}
             </p>
 
             <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -493,8 +492,14 @@ export default function ListingDetailsPage() {
               className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-950/50 px-5 py-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
             >
               <p>
-                {detailState.error
-                  ? `${copy.fallbackWithErrorPrefix} (${detailState.error}).`
+                {detailState.rawError
+                  ? isOfflineError(detailState.rawError)
+                    ? getFriendlyErrorMessage(
+                        detailState.rawError,
+                        language,
+                        "loadListing",
+                      )
+                    : `${copy.fallbackWithErrorPrefix}.`
                   : copy.fallbackNoApi}
               </p>
 
@@ -785,6 +790,11 @@ export default function ListingDetailsPage() {
                 {copy.createAccountToBook}
               </Link>
             )}
+
+            <WantedRequestTrigger
+              variant="sidebar"
+              nextPath={`/listings/${listing.id}`}
+            />
           </aside>
         </div>
       </section>

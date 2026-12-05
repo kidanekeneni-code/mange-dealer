@@ -564,6 +564,193 @@ export type ExtraTranslations = {
     noDataYet: string;
     backToWorkday: string;
   };
+  messages: {
+    selectListingRequired: string;
+    vehiclesSaleOnlyError: string;
+    messageTooShort: string;
+    messageTooLong: string;
+    pastDateNotAllowed: string;
+    requestSavedDemo: string;
+    requestSentSuccess: string;
+    requestNotFoundDemo: string;
+    invalidMeetingLocation: string;
+    meetingRescheduledDemo: string;
+    meetingRescheduledSuccess: string;
+    meetingCancelledDemo: string;
+    meetingCancelledSuccess: string;
+    listingTitleRange: string;
+    listingDescTooShort: string;
+    listingPriceInvalid: string;
+    listingCityRequired: string;
+    listingVehiclesSaleOnly: string;
+    listingPropertyTypeRequired: string;
+    listingVehicleMakeModelRequired: string;
+    listingUpdatedDemo: string;
+    listingCreatedDemo: string;
+    listingUpdatedSuccess: string;
+    listingCreatedSuccess: string;
+    unsupportedFileType: string;
+    mediaUploadPreviewOnly: string;
+    mediaUploadedSuccess: string;
+    coverUpdatedDemo: string;
+    coverUpdatedSuccess: string;
+    mediaOrderSaved: string;
+    mediaRemovedDemo: string;
+    mediaDeletedSuccess: string;
+    meetingSelectRequestOrListing: string;
+    meetingLocationRequired: string;
+    meetingMapLinkInvalid: string;
+    meetingDeadlinePast: string;
+    meetingScheduledDemo: string;
+    meetingScheduledSuccess: string;
+    meetingRescheduledAdmin: string;
+    listingStatusUpdatedDemo: string;
+    listingStatusUpdatedSuccess: string;
+    imageTooLarge: string;
+    videoTooLarge: string;
+    maxImagesReached: string;
+    maxVideosReached: string;
+    requestStatusDemo: string;
+    requestStatusSuccess: string;
+    meetingStatusDemo: string;
+    meetingStatusSuccess: string;
+    settingsUpdatedDemo: string;
+    settingsUpdatedSuccess: string;
+    demoClientFallback: string;
+  };
+  wanted: {
+    ctaHeading: string;
+    ctaSubtitle: string;
+    openFormBtn: string;
+    signInTitle: string;
+    signInBody: string;
+    signInBtn: string;
+    createAccountBtn: string;
+    modalEyebrow: string;
+    modalTitle: string;
+    closeBtn: string;
+    stepWord: string;
+    ofWord: string;
+    reviewBadge: string;
+    backBtn: string;
+    nextBtn: string;
+    reviewBtn: string;
+    otherOption: string;
+    otherInputPlaceholder: string;
+    typeLabel: string;
+    types: {
+      house: string;
+      apartment: string;
+      land: string;
+      car: string;
+      other: string;
+    };
+    listingTypeLabel: string;
+    saleLabel: string;
+    buySaleLabel: string;
+    rentLabel: string;
+    placeLabel: string;
+    placePlaceholder: string;
+    places: {
+      addisAbaba: string;
+      harar: string;
+      direDawa: string;
+      adama: string;
+      hawassa: string;
+      otherPlace: string;
+    };
+    budgetLabel: string;
+    budgetPlaceholder: string;
+    budgetRanges: {
+      saleUnder5M: string;
+      sale5to15M: string;
+      sale15to30M: string;
+      saleOver30M: string;
+      rentUnder25K: string;
+      rent25to60K: string;
+      rent60to120K: string;
+      rentOver120K: string;
+    };
+    bedroomsLabel: string;
+    bedroomsPlaceholder: string;
+    bedroomOptions: {
+      one: string;
+      two: string;
+      three: string;
+      four: string;
+      fivePlus: string;
+      notImportant: string;
+      other: string;
+    };
+    step1Question: string;
+    step2Question: string;
+    step3Question: string;
+    step4Question: string;
+    step4CustomAmountLabel: string;
+    step4CustomAmountPlaceholder: string;
+    step5Question: string;
+    step5NotImportantHint: string;
+    step6Question: string;
+    step6DateLabel: string;
+    step6ClearDateBtn: string;
+    step6QuickLabel: string;
+    deadlineOptions: {
+      asap: string;
+      oneMonth: string;
+      threeMonths: string;
+      noRush: string;
+      other: string;
+    };
+    step7Question: string;
+    step7OptionalHint: string;
+    messageLabel: string;
+    messagePlaceholder: string;
+    reviewHeading: string;
+    reviewSubtitle: string;
+    reviewNone: string;
+    reviewLabels: {
+      type: string;
+      purpose: string;
+      place: string;
+      budget: string;
+      details: string;
+      deadline: string;
+      message: string;
+    };
+    submitBtn: string;
+    submittingBtn: string;
+    cancelBtn: string;
+    sendAnotherBtn: string;
+    validationSelectOption: string;
+    validationOtherRequired: string;
+    validationBudgetInvalid: string;
+    validationDeadlineRequired: string;
+    validationDeadlineDateInvalid: string;
+    validationPlaceTooLong: string;
+    validationMessageTooLong: string;
+    confirmationMessage: string;
+    adminSectionEyebrow: string;
+    adminSectionTitle: string;
+    adminSectionSubtitle: string;
+    adminEmpty: string;
+    adminCountSingle: string;
+    adminCountPlural: string;
+    adminColType: string;
+    adminColPurpose: string;
+    adminColPlace: string;
+    adminColBudget: string;
+    adminColBedrooms: string;
+    adminColDeadline: string;
+    adminColMessage: string;
+    adminColUser: string;
+    adminColDate: string;
+    adminAnyBudget: string;
+    adminNoPlace: string;
+    adminNoDeadline: string;
+    adminStatusOpen: string;
+    adminStatusMatched: string;
+    adminStatusClosed: string;
+  };
 };
 
 export const extraTranslations: Record<Language, ExtraTranslations> = {
@@ -571,23 +758,23 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
     guards: {
       verifyingClientSession: "Verifying Client Session...",
       redirectingSignIn: "Redirecting to Sign In...",
-      clientAreaRequiresAuth: "Your client area requires an authenticated session.",
+      clientAreaRequiresAuth: "Please sign in to open your client area.",
       demoPreviewMode: "Demo Preview Mode",
       demoPreviewClientNote:
-        "Backend API is not configured. Showing clearly marked local preview data.",
+        "Preview Mode is active. Showing clearly marked sample data.",
       exitDemo: "Exit Demo",
       loadingClientArea: "Loading client area...",
       verifyingAdminAccess: "Verifying Administrator Access...",
       adminRoleNote:
-        "Administrator role is verified directly with the backend before loading control panel data.",
+        "Your administrator access is checked before opening the control panel.",
       verificationRequired: "Verification Required",
-      couldNotVerifyAdmin: "Could not verify administrator role.",
+      couldNotVerifyAdmin: "We could not verify your access.",
       adminVerifyFallbackError:
-        "The backend /api/auth/me endpoint could not be reached to confirm your administrator privileges. Admin data is hidden until verification succeeds.",
+        "We could not confirm your administrator access right now. Please check your internet connection and try again.",
       retryVerification: "Retry Verification",
       signOut: "Sign Out",
-      adminOnlyBadge: "403 — Admin Access Only",
-      adminPrivilegesRequired: "Administrator privileges required.",
+      adminOnlyBadge: "Admin Access Only",
+      adminPrivilegesRequired: "Administrator access required.",
       signedInAsPrefix: "You are signed in as",
       withRoleMiddle: "with role",
       restrictedToAdminsSuffix:
@@ -596,21 +783,21 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       browsePublicListings: "Browse Public Listings",
       adminDemoPreviewMode: "Admin Demo Preview Mode",
       demoPreviewAdminNote:
-        "Backend API is not configured. Showing local demo data — changes stay in your browser only.",
+        "Preview Mode is active. Showing sample data — changes stay in your browser only.",
       loadingAdminPanel: "Loading administrator panel...",
     },
     loginExtra: {
-      demoHeading: "Demo Preview Mode (API Unconfigured)",
+      demoHeading: "Preview Mode",
       demoBodySuffix:
-        "is not set in this preview. You can inspect the client or admin dashboard layout with clearly marked sample data, or connect the backend API to sign in with real accounts.",
+        "Preview Mode is active here. You can explore the client or admin dashboard using clearly marked sample data.",
       clientDemoButton: "Client Demo Preview",
       adminDemoButton: "Admin Demo Preview",
       apiUnconfiguredError:
-        "The backend API URL (NEXT_PUBLIC_API_URL) is not configured in this preview environment. Configure the API to authenticate with real accounts, or use the Demo Preview Mode button below.",
+        "Live sign-in is not active in this preview. Use Demo Preview Mode below to explore.",
       serviceUnavailable503:
-        "Authentication service is temporarily unavailable because the database is not connected yet (503).",
+        "Sign-in is not available right now. Please try again in a moment.",
       networkError:
-        "Could not reach the authentication server. Check that the backend API is running and try again.",
+        "We could not connect right now. Please check your internet connection and try again.",
       loadingSignIn: "Loading sign-in page...",
     },
     book: {
@@ -954,7 +1141,7 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       settingsSubtitlePrefix:
         "Control exactly which contact fields are published to visitors on",
       settingsSubtitleSuffix:
-        "Unchecked fields are hidden from the public API response.",
+        "Unchecked fields are hidden from visitors.",
       reloadBtn: "Reload",
       publishedEditorHeading: "Published Fields Editor",
       publishedEditorHint:
@@ -1139,8 +1326,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       cancelBtn: "Cancel",
       sentLiveTitle: "Email sent to client",
       sentLiveBody: "The reply email was delivered to the client's registered email address.",
-      previewModeTitle: "Email preview — not sent live yet, no email key configured",
-      previewModeBody: "Simulated send complete and recorded as a preview. Add RESEND_API_KEY on the server to send live emails.",
+      previewModeTitle: "Email preview — saved without sending an email",
+      previewModeBody: "Preview saved. Email delivery is currently in preview mode, so no live email was sent.",
       notifCreatedNote: "In-app notification created for the client in the same language.",
       statusUpdatedNote: "Status updated to match your decision.",
       repliedBadge: "Reply sent",
@@ -1223,28 +1410,237 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       noDataYet: "No data recorded yet.",
       backToWorkday: "Back to Overview",
     },
+    messages: {
+      selectListingRequired: "Please select a listing for your request.",
+      vehiclesSaleOnlyError:
+        "Vehicles on Mengistu are for sale only. Please choose Viewing, Purchase, or Enquiry instead.",
+      messageTooShort: "Please enter a short message (at least 5 characters).",
+      messageTooLong: "Please keep your message under 2,000 characters.",
+      pastDateNotAllowed: "Please choose today or a future date.",
+      requestSavedDemo:
+        "Request saved in Preview Mode. Sign in with a live account to send a real request.",
+      requestSentSuccess:
+        "Your request has been sent to Mengistu. You will receive a notification when it is reviewed.",
+      requestNotFoundDemo: "We could not find this request.",
+      invalidMeetingLocation: "Please enter a valid meeting location.",
+      meetingRescheduledDemo: "Meeting rescheduled in Preview Mode.",
+      meetingRescheduledSuccess: "Your meeting has been rescheduled.",
+      meetingCancelledDemo: "Meeting cancelled in Preview Mode.",
+      meetingCancelledSuccess: "Your meeting has been cancelled.",
+      listingTitleRange: "Title must be between 3 and 150 characters.",
+      listingDescTooShort: "Description must be at least 10 characters.",
+      listingPriceInvalid: "Please enter a valid price.",
+      listingCityRequired: "Please enter a city.",
+      listingVehiclesSaleOnly:
+        "Vehicles can only be listed for sale. Rental listings are for real estate only.",
+      listingPropertyTypeRequired: "Please enter a property type.",
+      listingVehicleMakeModelRequired:
+        "Please enter the vehicle make and model.",
+      listingUpdatedDemo: "Listing updated in Preview Mode.",
+      listingCreatedDemo: "Draft listing saved in Preview Mode.",
+      listingUpdatedSuccess: "Listing updated.",
+      listingCreatedSuccess: "Listing saved as a draft. Publish it when ready.",
+      unsupportedFileType:
+        "Please choose a JPEG, PNG, or WebP photo, or an MP4, WebM, or MOV video.",
+      mediaUploadPreviewOnly:
+        "Uploading photos or videos requires a live account and is not available in Preview Mode.",
+      mediaUploadedSuccess: "Photo or video uploaded.",
+      coverUpdatedDemo: "Cover photo updated in Preview Mode.",
+      coverUpdatedSuccess: "Cover photo updated.",
+      mediaOrderSaved: "Photo order updated.",
+      mediaRemovedDemo: "Photo or video removed in Preview Mode.",
+      mediaDeletedSuccess: "Photo or video removed.",
+      meetingSelectRequestOrListing:
+        "Please select a client request or listing first.",
+      meetingLocationRequired:
+        "Please enter a location for an in-person meeting.",
+      meetingMapLinkInvalid: "Map link must start with http:// or https://.",
+      meetingDeadlinePast: "Deal deadline cannot be in the past.",
+      meetingScheduledDemo: "Meeting scheduled in Preview Mode.",
+      meetingScheduledSuccess: "Meeting scheduled and the client was notified.",
+      meetingRescheduledAdmin:
+        "Meeting rescheduled and the client was notified.",
+      listingStatusUpdatedDemo: "Listing status updated in Preview Mode.",
+      listingStatusUpdatedSuccess: "Listing status updated.",
+      imageTooLarge:
+        "This photo is too large. Please choose a photo up to 5 MB.",
+      videoTooLarge:
+        "This video is too large. Please choose a video up to 50 MB.",
+      maxImagesReached: "You can upload up to 20 photos per listing.",
+      maxVideosReached: "You can upload up to 5 videos per listing.",
+      requestStatusDemo: "Request status updated in Preview Mode.",
+      requestStatusSuccess: "Request updated and the client was notified.",
+      meetingStatusDemo: "Meeting status updated in Preview Mode.",
+      meetingStatusSuccess: "Meeting updated and the client was notified.",
+      settingsUpdatedDemo: "Contact settings updated in Preview Mode.",
+      settingsUpdatedSuccess:
+        "Contact settings saved and published to the Contact page.",
+      demoClientFallback: "Preview Client",
+    },
+    wanted: {
+      ctaHeading: "Can't find what you're looking for?",
+      ctaSubtitle:
+        "Tell Mengistu the house, apartment, land, or car you want. You will be notified if a matching listing is published.",
+      openFormBtn: "Can't find what you're looking for?",
+      signInTitle: "Sign in to submit your request",
+      signInBody:
+        "Please sign in or create an account so Mengistu can follow up with you and send a notification when a matching property is listed.",
+      signInBtn: "Sign In",
+      createAccountBtn: "Create Account",
+      modalEyebrow: "Special Property & Vehicle Request",
+      modalTitle: "Can't find what you're looking for?",
+      closeBtn: "Close",
+      stepWord: "Step",
+      ofWord: "of",
+      reviewBadge: "Review & Send",
+      backBtn: "Back",
+      nextBtn: "Next",
+      reviewBtn: "Review",
+      otherOption: "Other",
+      otherInputPlaceholder: "Write your own answer here...",
+      typeLabel: "Type",
+      types: {
+        house: "House",
+        apartment: "Apartment",
+        land: "Land",
+        car: "Car",
+        other: "Other",
+      },
+      listingTypeLabel: "Sale or Rent",
+      saleLabel: "For Sale",
+      buySaleLabel: "Buy / Sale",
+      rentLabel: "Rent",
+      placeLabel: "Place",
+      placePlaceholder: "Write the city or area you want...",
+      places: {
+        addisAbaba: "Addis Ababa",
+        harar: "Harar",
+        direDawa: "Dire Dawa",
+        adama: "Adama",
+        hawassa: "Hawassa",
+        otherPlace: "Other place",
+      },
+      budgetLabel: "Budget (ETB)",
+      budgetPlaceholder: "e.g. 15000000",
+      budgetRanges: {
+        saleUnder5M: "Under ETB 5,000,000",
+        sale5to15M: "ETB 5,000,000 – 15,000,000",
+        sale15to30M: "ETB 15,000,000 – 30,000,000",
+        saleOver30M: "Over ETB 30,000,000",
+        rentUnder25K: "Under ETB 25,000 / month",
+        rent25to60K: "ETB 25,000 – 60,000 / month",
+        rent60to120K: "ETB 60,000 – 120,000 / month",
+        rentOver120K: "Over ETB 120,000 / month",
+      },
+      bedroomsLabel: "Bedrooms / details",
+      bedroomsPlaceholder: "Write your details here...",
+      bedroomOptions: {
+        one: "1",
+        two: "2",
+        three: "3",
+        four: "4",
+        fivePlus: "5+ bedrooms",
+        notImportant: "Not important",
+        other: "Other",
+      },
+      step1Question: "What type are you looking for?",
+      step2Question: "Sale or Rent?",
+      step3Question: "Where?",
+      step4Question: "What is your budget (ETB)?",
+      step4CustomAmountLabel: "Or type a custom amount in ETB",
+      step4CustomAmountPlaceholder: "e.g. 12500000",
+      step5Question: "Bedrooms / details?",
+      step5NotImportantHint:
+        'Tap "Not important" if bedrooms do not apply to what you are looking for.',
+      step6Question: "By when do you need it?",
+      step6DateLabel: "Pick a target date",
+      step6ClearDateBtn: "Clear date",
+      step6QuickLabel: "Or choose a timeframe",
+      deadlineOptions: {
+        asap: "As soon as possible",
+        oneMonth: "Within 1 month",
+        threeMonths: "Within 3 months",
+        noRush: "No rush / no deadline",
+        other: "Other",
+      },
+      step7Question: "Any extra message for Mengistu?",
+      step7OptionalHint:
+        "Optional — you can leave this blank and go straight to Review.",
+      messageLabel: "Short message",
+      messagePlaceholder:
+        "Add preferred neighborhood, features, condition, or anything else (optional)...",
+      reviewHeading: "Review your choices",
+      reviewSubtitle:
+        "Check everything below before sending your request to Mengistu.",
+      reviewNone: "None / Skipped",
+      reviewLabels: {
+        type: "Type",
+        purpose: "Sale or Rent",
+        place: "Place",
+        budget: "Budget",
+        details: "Bedrooms / details",
+        deadline: "By when needed",
+        message: "Short message",
+      },
+      submitBtn: "Send",
+      submittingBtn: "Sending...",
+      cancelBtn: "Cancel",
+      sendAnotherBtn: "Send another request",
+      validationSelectOption: "Please choose an option to continue.",
+      validationOtherRequired: "Please write your answer before continuing.",
+      validationBudgetInvalid: "Please enter a valid budget amount in ETB.",
+      validationDeadlineRequired:
+        "Please pick a date, choose a timeframe, or write your own deadline.",
+      validationDeadlineDateInvalid: "Please pick a valid date.",
+      validationPlaceTooLong: "Place must be 120 characters or fewer.",
+      validationMessageTooLong: "Message must be 2000 characters or fewer.",
+      confirmationMessage:
+        "Thank you. Mangistu will review this and contact you. If this property is listed in the future, we will send you a notification.",
+      adminSectionEyebrow: "Wanted requests",
+      adminSectionTitle: "What clients are looking for",
+      adminSectionSubtitle:
+        "Requests submitted when clients could not find a matching property or car on the site.",
+      adminEmpty: "No wanted requests have been submitted yet.",
+      adminCountSingle: "wanted request",
+      adminCountPlural: "wanted requests",
+      adminColType: "Type",
+      adminColPurpose: "Sale / Rent",
+      adminColPlace: "Place",
+      adminColBudget: "Budget",
+      adminColBedrooms: "Bedrooms / Details",
+      adminColDeadline: "Deadline",
+      adminColMessage: "Message",
+      adminColUser: "User",
+      adminColDate: "Date",
+      adminAnyBudget: "Not specified",
+      adminNoPlace: "Any location",
+      adminNoDeadline: "Not specified",
+      adminStatusOpen: "Open",
+      adminStatusMatched: "Matched",
+      adminStatusClosed: "Closed",
+    },
   },
   "Afaan Oromo": {
     guards: {
       verifyingClientSession: "Seensa Maamilaa Mirkaneessaa Jira...",
       redirectingSignIn: "Gara Seensaatti Ce'aa Jira...",
       clientAreaRequiresAuth:
-        "Iddoon maamilaa seensa mirkanaa'e barbaada.",
+        "Iddoo maamilaa banuuf maaloo jalqaba seenaa.",
       demoPreviewMode: "Haala Agarsiisa Yaalii",
       demoPreviewClientNote:
-        "API duubaa hin qophoofne. Daataa agarsiisa naannoo qofatu mul'ata.",
+        "Haalli agarsiisa yaalii banaadha. Daataan fakkeenyaa mul'ataa jira.",
       exitDemo: "Yaalii Keessaa Ba'i",
       loadingClientArea: "Iddoo maamilaa fe'aa jira...",
       verifyingAdminAccess: "Hayyama Bulchaa Mirkaneessaa Jira...",
       adminRoleNote:
-        "Gaheen bulchaa daataan too'annoo osoo hin fe'amin kallattiin sarvara irratti mirkanaa'a.",
+        "Paanaaliin too'annoo osoo hin banamin hayyamni bulchaa keessanii ni mirkanaa'a.",
       verificationRequired: "Mirkaneessuun Barbaachisaadha",
-      couldNotVerifyAdmin: "Gahee bulchaa mirkaneessuun hin danda'amne.",
+      couldNotVerifyAdmin: "Hayyama keessan mirkaneessuun hin danda'amne.",
       adminVerifyFallbackError:
-        "Hayyama bulchaa kee mirkaneessuuf /api/auth/me qaqqabuun hin danda'amne. Hanga mirkanaa'utti daataan bulchaa dhokfama.",
+        "Amma hayyama bulchaa keessan mirkaneessuun hin danda'amne. Maaloo walqunnamtii intarneetii keessan mirkaneeffadhaatii irra deebi'aa yaalaa.",
       retryVerification: "Mirkaneessuu Irra Deebi'i",
       signOut: "Ba'i",
-      adminOnlyBadge: "403 — Bulchaa Qofaaf",
+      adminOnlyBadge: "Bulchaa Qofaaf",
       adminPrivilegesRequired: "Hayyamni bulchaa barbaachisaadha.",
       signedInAsPrefix: "Akka kanaatti seentetta:",
       withRoleMiddle: "gahee",
@@ -1254,21 +1650,21 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       browsePublicListings: "Tarreeffamoota Uummataa Sakatta'i",
       adminDemoPreviewMode: "Haala Yaalii Bulchaa",
       demoPreviewAdminNote:
-        "API duubaa hin qophoofne. Daataa yaalii naannootu mul'ata — jijjiiramni biraawuzara kee qofa keessatti hafa.",
+        "Haalli agarsiisa yaalii banaadha. Daataa fakkeenyaatu mul'ata — jijjiiramni biraawuzara keessan qofa keessatti hafa.",
       loadingAdminPanel: "Paanaalii bulchaa fe'aa jira...",
     },
     loginExtra: {
-      demoHeading: "Haala Agarsiisa Yaalii (API Hin Qophoofne)",
+      demoHeading: "Haala Agarsiisa Yaalii",
       demoBodySuffix:
-        "naannoo agarsiisaa kana keessatti hin qophoofne. Daataa fakkeenyaa ifatti mallatteeffameen daashboordii maamilaa ykn bulchaa ilaaluu dandeessa, ykn herrega dhugaatiin seenuuf API walqunnamsiisi.",
+        "Haalli agarsiisa yaalii asitti banaadha. Daataa fakkeenyaa ifatti mallatteeffameen daashboordii maamilaa ykn bulchaa ilaaluu dandeessa.",
       clientDemoButton: "Agarsiisa Maamilaa",
       adminDemoButton: "Agarsiisa Bulchaa",
       apiUnconfiguredError:
-        "Teessoon API duubaa (NEXT_PUBLIC_API_URL) hin qophoofne. Herrega dhugaatiin seenuuf API qopheessi, ykn qabduu Haala Agarsiisa Yaalii gadii fayyadami.",
+        "Seensi kallattii agarsiisa kana keessatti hin banamne. Ilaaluuf qabduu Haala Agarsiisa Yaalii gadii fayyadami.",
       serviceUnavailable503:
-        "Tajaajilli seensaa yeroof hin argamu sababni isaas kuusaan deetaa amma hin walqunnamne (503).",
+        "Seenuun amma hin danda'amu. Maaloo yeroo muraasa booda irra deebi'ii yaali.",
       networkError:
-        "Sarvara mirkaneessaa qaqqabuun hin danda'amne. API duubaa hojjechaa jiraachuu mirkaneeffadhuutii irra deebi'ii yaali.",
+        "Amma walqunnamuun hin danda'amne. Maaloo walqunnamtii intarneetii keessan mirkaneeffadhaatii irra deebi'aa yaalaa.",
       loadingSignIn: "Fuula seensaa fe'aa jira...",
     },
     book: {
@@ -1612,7 +2008,7 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       settingsSubtitlePrefix:
         "Dirreewwan quunnamtii daawwattootaaf fuula kana irratti mul'atan too'adhu:",
       settingsSubtitleSuffix:
-        "Dirreewwan hin filatamne deebii API uummataa irraa dhokfamu.",
+        "Dirreewwan hin filatamne daawwattoota jalaa dhokfamu.",
       reloadBtn: "Irra Deebi'ii Fe'i",
       publishedEditorHeading: "Gulaalaa Dirreewwan Maxxanfamanii",
       publishedEditorHint:
@@ -1800,8 +2196,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       cancelBtn: "Haqi",
       sentLiveTitle: "Imeeliin maamilaaf ergameera",
       sentLiveBody: "Imeeliin deebii teessoo imeelii maamilaa galmaa'etti ergameera.",
-      previewModeTitle: "Agarsiisa imeelii — ammaatti kallattiin hin ergamne, furtuun imeelii hin qophoofne",
-      previewModeBody: "Yaaliin erguu xumuramee akka agarsiisaatti galmaa'eera. Kallattiin erguuf RESEND_API_KEY sarvara irratti dabali.",
+      previewModeTitle: "Agarsiisa imeelii — imeeliin osoo hin ergamin olkaa'ame",
+      previewModeBody: "Agarsiisni olkaa'ameera. Ergaan imeelii ammaaf haala agarsiisaa keessa waan jiruuf imeeliin kallattii hin ergamne.",
       notifCreatedNote: "Beeksisni appii keessaa afaanuma sanaan maamilaaf uumameera.",
       statusUpdatedNote: "Haalli murtii keetiin walsimuun haaromfameera.",
       repliedBadge: "Deebiin ergameera",
@@ -1884,27 +2280,252 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       noDataYet: "Daataan galmaa'e ammaaf hin jiru.",
       backToWorkday: "Gara Cuunfaatti Deebi'i",
     },
+    messages: {
+      selectListingRequired: "Maaloo gaaffii keessaniif tarree tokko filadhaa.",
+      vehiclesSaleOnlyError:
+        "Konkolaattonni Mengistu irratti gurgurtaa qofaaf dhiyaatu. Daawwannaa, Bittaa, ykn Gaaffii filadhaa.",
+      messageTooShort:
+        "Maaloo ergaa gabaabaa barreessaa (yoo xiqqaate qubee 5).",
+      messageTooLong: "Maaloo ergaa keessan qubee 2,000 gadi godhaa.",
+      pastDateNotAllowed: "Maaloo har'a ykn guyyaa gara fuulduraa filadhaa.",
+      requestSavedDemo:
+        "Gaaffiin Haala Agarsiisaa keessatti olkaa'ameera. Gaaffii dhugaa erguuf herrega dhugaatiin seenaa.",
+      requestSentSuccess:
+        "Gaaffiin keessan Mengistuuf ergameera. Yeroo ilaalamu beeksisni isiniif dhufa.",
+      requestNotFoundDemo: "Gaaffiin kun argamuu hin dandeenye.",
+      invalidMeetingLocation: "Maaloo bakka wal-argii sirrii galchaa.",
+      meetingRescheduledDemo:
+        "Wal-argiin Haala Agarsiisaa keessatti yeroo biraatti jijjiirameera.",
+      meetingRescheduledSuccess: "Wal-argiin keessan yeroo biraatti jijjiirameera.",
+      meetingCancelledDemo:
+        "Wal-argiin Haala Agarsiisaa keessatti haqameera.",
+      meetingCancelledSuccess: "Wal-argiin keessan haqameera.",
+      listingTitleRange: "Mata-dureen qubee 3 hanga 150 gidduutti ta'uu qaba.",
+      listingDescTooShort: "Ibsi yoo xiqqaate qubee 10 ta'uu qaba.",
+      listingPriceInvalid: "Maaloo gatii sirrii galchaa.",
+      listingCityRequired: "Maaloo magaalaa galchaa.",
+      listingVehiclesSaleOnly:
+        "Konkolaattonni gurgurtaa qofaaf tarreeffamuu danda'u. Kiraan manaa fi lafa qofaaf.",
+      listingPropertyTypeRequired: "Maaloo gosa qabeenyaa galchaa.",
+      listingVehicleMakeModelRequired:
+        "Maaloo maqaa fi moodeela konkolaataa galchaa.",
+      listingUpdatedDemo: "Tarreen Haala Agarsiisaa keessatti haaromfameera.",
+      listingCreatedDemo:
+        "Wixineen tarree Haala Agarsiisaa keessatti olkaa'ameera.",
+      listingUpdatedSuccess: "Tarreen haaromfameera.",
+      listingCreatedSuccess:
+        "Tarreen akka wixineetti olkaa'ameera. Yeroo qophaa'u maxxansaa.",
+      unsupportedFileType:
+        "Maaloo suuraa JPEG, PNG, ykn WebP, ykn viidiyoo MP4, WebM, ykn MOV filadhaa.",
+      mediaUploadPreviewOnly:
+        "Suuraa ykn viidiyoo fe'uun herrega dhugaa barbaada; Haala Agarsiisaa keessatti hin hojjetu.",
+      mediaUploadedSuccess: "Suuraan ykn viidiyoon fe'ameera.",
+      coverUpdatedDemo:
+        "Suuraan qolaa Haala Agarsiisaa keessatti haaromfameera.",
+      coverUpdatedSuccess: "Suuraan qolaa haaromfameera.",
+      mediaOrderSaved: "Tartiibni suuraa olkaa'ameera.",
+      mediaRemovedDemo:
+        "Suuraan ykn viidiyoon Haala Agarsiisaa keessatti haqameera.",
+      mediaDeletedSuccess: "Suuraan ykn viidiyoon haqameera.",
+      meetingSelectRequestOrListing:
+        "Maaloo dura gaaffii maamilaa ykn tarree filadhaa.",
+      meetingLocationRequired:
+        "Wal-argii qaamaatiif bakki wal-argii barbaachisaadha.",
+      meetingMapLinkInvalid:
+        "Liinkiin kaartaa http:// ykn https:// tiin jalqabuu qaba.",
+      meetingDeadlinePast: "Guyyaan dhumaa darbee ta'uu hin danda'u.",
+      meetingScheduledDemo:
+        "Wal-argiin Haala Agarsiisaa keessatti qophaa'eera.",
+      meetingScheduledSuccess:
+        "Wal-argiin qophaa'ee maamilatti himameera.",
+      meetingRescheduledAdmin:
+        "Wal-argiin yeroo biraatti jijjiiramee maamilatti himameera.",
+      listingStatusUpdatedDemo:
+        "Haalli tarree Haala Agarsiisaa keessatti haaromfameera.",
+      listingStatusUpdatedSuccess: "Haalli tarree haaromfameera.",
+      imageTooLarge:
+        "Suuraan kun baay'ee guddaadha. Maaloo suuraa hanga 5 MB ta'u filadhaa.",
+      videoTooLarge:
+        "Viidiyoon kun baay'ee guddaadha. Maaloo viidiyoo hanga 50 MB ta'u filadhaa.",
+      maxImagesReached:
+        "Tarree tokkoof suuraa hanga 20 ol fe'uu dandeessu.",
+      maxVideosReached:
+        "Tarree tokkoof viidiyoo hanga 5 ol fe'uu dandeessu.",
+      requestStatusDemo:
+        "Haalli gaaffichaa Haala Agarsiisaa keessatti haaromfameera.",
+      requestStatusSuccess: "Gaaffiin haaromfamee maamilatti himameera.",
+      meetingStatusDemo:
+        "Haalli wal-argii Haala Agarsiisaa keessatti haaromfameera.",
+      meetingStatusSuccess: "Wal-argiin haaromfamee maamilatti himameera.",
+      settingsUpdatedDemo:
+        "Qindaa'inni quunnamtii Haala Agarsiisaa keessatti haaromfameera.",
+      settingsUpdatedSuccess:
+        "Qindaa'inni quunnamtii ol-kaa'amee fuula Quunnamtii irratti maxxanfameera.",
+      demoClientFallback: "Maamila Yaalii",
+    },
+    wanted: {
+      ctaHeading: "Waan barbaaddan hin argannee?",
+      ctaSubtitle:
+        "Mana, apaartaamaa, lafa ykn konkolaataa barbaaddan Mengistutti himaa. Yoo tarreeffamni walsimu maxxanfame beeksisni isiniif ergama.",
+      openFormBtn: "Waan barbaaddan hin argannee?",
+      signInTitle: "Gaaffii keessan erguuf seenaa",
+      signInBody:
+        "Maaloo seenaa ykn herrega haaraa banaa; yeroo qabeenyi walsimu maxxanfamu Mengistuun isin quunnamuu fi beeksisa isiniif erguu danda'a.",
+      signInBtn: "Seeni",
+      createAccountBtn: "Herrega Bani",
+      modalEyebrow: "Gaaffii Addaa Qabeenyaa fi Konkolaataa",
+      modalTitle: "Waan barbaaddan hin argannee?",
+      closeBtn: "Cufi",
+      stepWord: "Tarkaanfii",
+      ofWord: "keessaa",
+      reviewBadge: "Irra deebi'ii ilaali & Ergi",
+      backBtn: "Duubatti",
+      nextBtn: "Itti aanu",
+      reviewBtn: "Irra deebi'ii ilaali",
+      otherOption: "Kan biraa",
+      otherInputPlaceholder: "Deebii keessan asitti barreessaa...",
+      typeLabel: "Gosa",
+      types: {
+        house: "Mana",
+        apartment: "Apaartaamaa",
+        land: "Lafa",
+        car: "Konkolaataa",
+        other: "Kan biraa",
+      },
+      listingTypeLabel: "Gurgurtaa ykn Kiraa",
+      saleLabel: "Gurgurtaaf",
+      buySaleLabel: "Bittaa / Gurgurtaa",
+      rentLabel: "Kiraa",
+      placeLabel: "Bakka",
+      placePlaceholder: "Magaalaa ykn naannoo barbaaddan barreessaa...",
+      places: {
+        addisAbaba: "Finfinnee (Addis Ababa)",
+        harar: "Harar",
+        direDawa: "Dirree Dhawaa",
+        adama: "Adaamaa",
+        hawassa: "Hawaasaa",
+        otherPlace: "Bakka biraa",
+      },
+      budgetLabel: "Baajata (ETB)",
+      budgetPlaceholder: "Fkn: 15000000",
+      budgetRanges: {
+        saleUnder5M: "ETB 5,000,000 gadi",
+        sale5to15M: "ETB 5,000,000 – 15,000,000",
+        sale15to30M: "ETB 15,000,000 – 30,000,000",
+        saleOver30M: "ETB 30,000,000 ol",
+        rentUnder25K: "Ji'atti ETB 25,000 gadi",
+        rent25to60K: "Ji'atti ETB 25,000 – 60,000",
+        rent60to120K: "Ji'atti ETB 60,000 – 120,000",
+        rentOver120K: "Ji'atti ETB 120,000 ol",
+      },
+      bedroomsLabel: "Kutaa ciisichaa / ibsa",
+      bedroomsPlaceholder: "Ibsa keessan asitti barreessaa...",
+      bedroomOptions: {
+        one: "1",
+        two: "2",
+        three: "3",
+        four: "4",
+        fivePlus: "Kutaa ciisichaa 5+",
+        notImportant: "Barbaachisaa miti",
+        other: "Kan biraa",
+      },
+      step1Question: "Gosa akkamii barbaaddu?",
+      step2Question: "Gurgurtaa moo Kiraa?",
+      step3Question: "Eessatti?",
+      step4Question: "Baajatni keessan meeqa (ETB)?",
+      step4CustomAmountLabel: "Ykn maallaqa barbaaddan ETB dhaan barreessaa",
+      step4CustomAmountPlaceholder: "Fkn: 12500000",
+      step5Question: "Kutaa ciisichaa / ibsa dabalataa?",
+      step5NotImportantHint:
+        'Yoo lakkoofsi kutaa ciisichaa hin barbaachisne "Barbaachisaa miti" tuqaa.',
+      step6Question: "Yoomitti isin barbaachisa?",
+      step6DateLabel: "Guyyaa barbaaddan filadhaa",
+      step6ClearDateBtn: "Guyyaa haqi",
+      step6QuickLabel: "Ykn yeroo gabaabaa keessaa filadhaa",
+      deadlineOptions: {
+        asap: "Akkuma danda'ametti dafee",
+        oneMonth: "Ji'a 1 keessatti",
+        threeMonths: "Ji'a 3 keessatti",
+        noRush: "Ariifachiisaa miti / yeroon hin daangeffamne",
+        other: "Kan biraa",
+      },
+      step7Question: "Mengistuuf ergaa dabalataa qabduu?",
+      step7OptionalHint:
+        "Dirqama miti — duwwaa dhiistanii gara Irra deebi'ii ilaaluutti darbuu dandeessu.",
+      messageLabel: "Ergaa gabaabaa",
+      messagePlaceholder:
+        "Naannoo filatamaa, haala ykn wanta biraa dabaluu barbaaddan barreessaa (dirqama miti)...",
+      reviewHeading: "Filannoo keessan irra deebi'aa ilaalaa",
+      reviewSubtitle:
+        "Osoo Mengistutti hin ergiin dura qabxiilee armaan gadii mirkaneeffadhaa.",
+      reviewNone: "Hin jiru / Darbameera",
+      reviewLabels: {
+        type: "Gosa",
+        purpose: "Gurgurtaa / Kiraa",
+        place: "Bakka",
+        budget: "Baajata",
+        details: "Kutaa ciisichaa / ibsa",
+        deadline: "Yoomitti barbaachisa",
+        message: "Ergaa gabaabaa",
+      },
+      submitBtn: "Ergi",
+      submittingBtn: "Ergaa jira...",
+      cancelBtn: "Haqi",
+      sendAnotherBtn: "Gaaffii biraa ergi",
+      validationSelectOption: "Itti fufuuf maaloo filannoo tokko filadhaa.",
+      validationOtherRequired: "Itti fufuuf maaloo deebii keessan barreessaa.",
+      validationBudgetInvalid: "Maaloo baajata sirrii ETB dhaan galchaa.",
+      validationDeadlineRequired:
+        "Maaloo guyyaa filadhaa, yeroo filadhaa, ykn yeroo keessan barreessaa.",
+      validationDeadlineDateInvalid: "Maaloo guyyaa sirrii filadhaa.",
+      validationPlaceTooLong: "Bakki qubee 120 caaluu hin qabu.",
+      validationMessageTooLong: "Ergaan qubee 2000 caaluu hin qabu.",
+      confirmationMessage:
+        "Galatoomaa. Mangistuun kana ilaalee isin quunnama. Yoo qabeenyi kun gara fuulduraatti tarreeffame, beeksisa isiniif ergina.",
+      adminSectionEyebrow: "Gaaffilee Fedhii",
+      adminSectionTitle: "Waan maamiltoonni barbaadaa jiran",
+      adminSectionSubtitle:
+        "Gaaffilee maamiltoonni yeroo tarreeffamni walsimu hin argamnetti ergan.",
+      adminEmpty: "Hanga ammaatti gaaffiin fedhii hin ergamne.",
+      adminCountSingle: "gaaffii fedhii",
+      adminCountPlural: "gaaffilee fedhii",
+      adminColType: "Gosa",
+      adminColPurpose: "Gurgurtaa / Kiraa",
+      adminColPlace: "Bakka",
+      adminColBudget: "Baajata",
+      adminColBedrooms: "Kutaa ciisichaa / Ibsa",
+      adminColDeadline: "Yeroo dhumaa",
+      adminColMessage: "Ergaa",
+      adminColUser: "Fayyadamaa",
+      adminColDate: "Guyyaa",
+      adminAnyBudget: "Hin ibsamne",
+      adminNoPlace: "Bakka kamiyyuu",
+      adminNoDeadline: "Hin ibsamne",
+      adminStatusOpen: "Banaa",
+      adminStatusMatched: "Walsime",
+      adminStatusClosed: "Cufame",
+    },
   },
   አማርኛ: {
     guards: {
       verifyingClientSession: "የደንበኛ መግቢያ በማረጋገጥ ላይ...",
       redirectingSignIn: "ወደ መግቢያ ገጽ በመውሰድ ላይ...",
-      clientAreaRequiresAuth: "የደንበኛ ቦታ የተረጋገጠ መለያ ይፈልጋል።",
+      clientAreaRequiresAuth: "የደንበኛ ቦታውን ለመክፈት እባክዎ ይግቡ።",
       demoPreviewMode: "የሙከራ ቅድመ-እይታ ሁነታ",
       demoPreviewClientNote:
-        "የኋላ API አልተዋቀረም። በግልጽ ምልክት የተደረገበት የአካባቢ የሙከራ ዳታ እየታየ ነው።",
+        "የቅድመ-እይታ ሁነታ ነቅቷል። የናሙና መረጃ እየታየ ነው።",
       exitDemo: "ከሙከራ ውጣ",
       loadingClientArea: "የደንበኛ ቦታ በመጫን ላይ...",
       verifyingAdminAccess: "የአስተዳዳሪ ፈቃድ በማረጋገጥ ላይ...",
       adminRoleNote:
-        "የመቆጣጠሪያ ዳታ ከመጫኑ በፊት የአስተዳዳሪ ሚና በቀጥታ ከሰርቨር ይረጋገጣል።",
+        "የመቆጣጠሪያ ገጹ ከመከፈቱ በፊት የአስተዳዳሪ ፈቃድዎ ይረጋገጣል።",
       verificationRequired: "ማረጋገጫ ያስፈልጋል",
-      couldNotVerifyAdmin: "የአስተዳዳሪ ሚናን ማረጋገጥ አልተቻለም።",
+      couldNotVerifyAdmin: "ፈቃድዎን ማረጋገጥ አልተቻለም።",
       adminVerifyFallbackError:
-        "የአስተዳዳሪ ፈቃድዎን ለማረጋገጥ /api/auth/me ላይ መድረስ አልተቻለም። ማረጋገጫ እስኪሳካ ድረስ የአስተዳዳሪ ዳታ ተደብቋል።",
+        "የአስተዳዳሪ ፈቃድዎን አሁን ማረጋገጥ አልተቻለም። እባክዎ የኢንተርኔት ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
       retryVerification: "ማረጋገጫ ዳግም ሞክር",
       signOut: "ውጣ",
-      adminOnlyBadge: "403 — ለአስተዳዳሪዎች ብቻ",
+      adminOnlyBadge: "ለአስተዳዳሪዎች ብቻ",
       adminPrivilegesRequired: "የአስተዳዳሪ ፈቃድ ያስፈልጋል።",
       signedInAsPrefix: "የገቡት በ",
       withRoleMiddle: "ሚና",
@@ -1914,21 +2535,21 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       browsePublicListings: "የሕዝብ ዝርዝሮችን አስስ",
       adminDemoPreviewMode: "የአስተዳዳሪ ሙከራ ቅድመ-እይታ",
       demoPreviewAdminNote:
-        "የኋላ API አልተዋቀረም። የአካባቢ የሙከራ ዳታ እየታየ ነው — ለውጦች በብራውዘርዎ ውስጥ ብቻ ይቀመጣሉ።",
+        "የቅድመ-እይታ ሁነታ ነቅቷል። የናሙና መረጃ እየታየ ነው — ለውጦች በብራውዘርዎ ውስጥ ብቻ ይቀመጣሉ።",
       loadingAdminPanel: "የአስተዳዳሪ ፓነል በመጫን ላይ...",
     },
     loginExtra: {
-      demoHeading: "የሙከራ ቅድመ-እይታ ሁነታ (API አልተዋቀረም)",
+      demoHeading: "የቅድመ-እይታ ሁነታ",
       demoBodySuffix:
-        "በዚህ ቅድመ-እይታ ውስጥ አልተዋቀረም። በግልጽ በተሰየመ የናሙና ዳታ የደንበኛውን ወይም የአስተዳዳሪውን ዳሽቦርድ መመልከት ይችላሉ፣ ወይም በእውነተኛ መለያዎች ለመግባት የኋላ API ያገናኙ።",
+        "የቅድመ-እይታ ሁነታ እዚህ ነቅቷል። በግልጽ በተሰየመ የናሙና ዳታ የደንበኛውን ወይም የአስተዳዳሪውን ዳሽቦርድ መመልከት ይችላሉ።",
       clientDemoButton: "የደንበኛ ሙከራ እይታ",
       adminDemoButton: "የአስተዳዳሪ ሙከራ እይታ",
       apiUnconfiguredError:
-        "የኋላ API አድራሻ (NEXT_PUBLIC_API_URL) በዚህ ቅድመ-እይታ ውስጥ አልተዋቀረም። በእውነተኛ መለያ ለመግባት API ያዋቅሩ ወይም ከታች ያለውን የሙከራ ቅድመ-እይታ ይጠቀሙ።",
+        "ቀጥታ መግቢያ በዚህ ቅድመ-እይታ ውስጥ አልነቃም። ለመመልከት ከታች ያለውን የሙከራ ቅድመ-እይታ ይጠቀሙ።",
       serviceUnavailable503:
-        "የዳታቤዝ ግንኙነት ስላልተዘጋጀ የመግቢያ አገልግሎት ለጊዜው አይገኝም (503)።",
+        "መግባት አሁን አይቻልም። እባክዎ ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።",
       networkError:
-        "ወደ ማረጋገጫ ሰርቨሩ መድረስ አልተቻለም። የኋላ API እየሰራ መሆኑን ያረጋግጡና እንደገና ይሞክሩ።",
+        "አሁን መገናኘት አልተቻለም። እባክዎ የኢንተርኔት ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
       loadingSignIn: "የመግቢያ ገጽ በመጫን ላይ...",
     },
     book: {
@@ -2272,7 +2893,7 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       settingsSubtitlePrefix:
         "ለጎብኚዎች የሚታተሙትን የመገናኛ መስኮች በትክክል ይቆጣጠሩ በ",
       settingsSubtitleSuffix:
-        "ያልተመረጡ መስኮች ከሕዝብ API ምላሽ ይደበቃሉ።",
+        "ያልተመረጡ መስኮች ከጎብኚዎች ይደበቃሉ።",
       reloadBtn: "ዳግም ጫን",
       publishedEditorHeading: "የታተሙ መስኮች አርታዒ",
       publishedEditorHint:
@@ -2458,8 +3079,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       cancelBtn: "ሰርዝ",
       sentLiveTitle: "ኢሜይሉ ለደንበኛው ተልኳል",
       sentLiveBody: "የመልስ ኢሜይሉ ወደ ተመዘገበው የደንበኛው ኢሜይል አድራሻ ደርሷል።",
-      previewModeTitle: "የኢሜይል ቅድመ-እይታ — ገና በቀጥታ አልተላከም፣ የኢሜይል ቁልፍ አልተዋቀረም",
-      previewModeBody: "የሙከራ መላክ ተጠናቅቆ እንደ ቅድመ-እይታ ተመዝግቧል። በቀጥታ ለመላክ በሰርቨር ላይ RESEND_API_KEY ያክሉ።",
+      previewModeTitle: "የኢሜይል ቅድመ-እይታ — ኢሜይል ሳይላክ ተቀምጧል",
+      previewModeBody: "ቅድመ-እይታው ተቀምጧል። የኢሜይል መላክ አሁን በቅድመ-እይታ ሁነታ ላይ ስለሆነ ቀጥታ ኢሜይል አልተላከም።",
       notifCreatedNote: "ለደንበኛው በተመሳሳይ ቋንቋ የአፕሊኬሽን ማሳወቂያ ተፈጥሯል።",
       statusUpdatedNote: "ሁኔታው ከውሳኔዎ ጋር እንዲዛመድ ተዘምኗል።",
       repliedBadge: "መልስ ተልኳል",
@@ -2541,6 +3162,208 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       totalLabel: "ጠቅላላ",
       noDataYet: "ገና የተመዘገበ መረጃ የለም።",
       backToWorkday: "ወደ ዋናው ገጽ ተመለስ",
+    },
+    messages: {
+      selectListingRequired: "እባክዎ ለጥያቄዎ ዝርዝር ይምረጡ።",
+      vehiclesSaleOnlyError:
+        "በMengistu ላይ ተሽከርካሪዎች ለሽያጭ ብቻ ናቸው። እባክዎ ጉብኝት፣ ግዢ ወይም አጠቃላይ ጥያቄ ይምረጡ።",
+      messageTooShort: "እባክዎ አጭር መልዕክት ይጻፉ (ቢያንስ 5 ፊደላት)።",
+      messageTooLong: "እባክዎ መልዕክትዎን ከ2,000 ፊደላት በታች ያድርጉ።",
+      pastDateNotAllowed: "እባክዎ ዛሬን ወይም ወደፊት ያለ ቀን ይምረጡ።",
+      requestSavedDemo:
+        "ጥያቄው በቅድመ-እይታ ሁነታ ተቀምጧል። እውነተኛ ጥያቄ ለመላክ በቀጥታ መለያ ይግቡ።",
+      requestSentSuccess:
+        "ጥያቄዎ ለMengistu ተልኳል። ሲታይ ማሳወቂያ ይደርስዎታል።",
+      requestNotFoundDemo: "ይህ ጥያቄ ሊገኝ አልቻለም።",
+      invalidMeetingLocation: "እባክዎ ትክክለኛ የቀጠሮ ቦታ ያስገቡ።",
+      meetingRescheduledDemo: "ቀጠሮው በቅድመ-እይታ ሁነታ ተላልፏል።",
+      meetingRescheduledSuccess: "ቀጠሮዎ ተላልፏል።",
+      meetingCancelledDemo: "ቀጠሮው በቅድመ-እይታ ሁነታ ተሰርዟል።",
+      meetingCancelledSuccess: "ቀጠሮዎ ተሰርዟል።",
+      listingTitleRange: "ርዕሱ ከ3 እስከ 150 ፊደላት መሆን አለበት።",
+      listingDescTooShort: "መግለጫው ቢያንስ 10 ፊደላት መሆን አለበት።",
+      listingPriceInvalid: "እባክዎ ትክክለኛ ዋጋ ያስገቡ።",
+      listingCityRequired: "እባክዎ ከተማ ያስገቡ።",
+      listingVehiclesSaleOnly:
+        "ተሽከርካሪዎች ለሽያጭ ብቻ ሊዘረዘሩ ይችላሉ። ኪራይ ለሪል እስቴት ብቻ ነው።",
+      listingPropertyTypeRequired: "እባክዎ የንብረት ዓይነት ያስገቡ።",
+      listingVehicleMakeModelRequired: "እባክዎ የተሽከርካሪውን ዓይነት እና ሞዴል ያስገቡ።",
+      listingUpdatedDemo: "ዝርዝሩ በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      listingCreatedDemo: "ረቂቅ ዝርዝር በቅድመ-እይታ ሁነታ ተቀምጧል።",
+      listingUpdatedSuccess: "ዝርዝሩ ተዘምኗል።",
+      listingCreatedSuccess: "ዝርዝሩ እንደ ረቂቅ ተቀምጧል። ሲዘጋጁ ያትሙት።",
+      unsupportedFileType:
+        "እባክዎ JPEG፣ PNG ወይም WebP ፎቶ፣ ወይም MP4፣ WebM ወይም MOV ቪዲዮ ይምረጡ።",
+      mediaUploadPreviewOnly:
+        "ፎቶ ወይም ቪዲዮ መጫን ቀጥታ መለያ ይፈልጋል እና በቅድመ-እይታ ሁነታ አይገኝም።",
+      mediaUploadedSuccess: "ፎቶው ወይም ቪዲዮው ተጭኗል።",
+      coverUpdatedDemo: "የሽፋን ፎቶው በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      coverUpdatedSuccess: "የሽፋን ፎቶው ተዘምኗል።",
+      mediaOrderSaved: "የፎቶ ቅደም ተከተል ተቀምጧል።",
+      mediaRemovedDemo: "ፎቶው ወይም ቪዲዮው በቅድመ-እይታ ሁነታ ተወግዷል።",
+      mediaDeletedSuccess: "ፎቶው ወይም ቪዲዮው ተወግዷል።",
+      meetingSelectRequestOrListing: "እባክዎ መጀመሪያ የደንበኛ ጥያቄ ወይም ዝርዝር ይምረጡ።",
+      meetingLocationRequired: "በአካል ለሚደረግ ቀጠሮ ቦታ ማስገባት ያስፈልጋል።",
+      meetingMapLinkInvalid: "የካርታ አገናኝ በhttp:// ወይም https:// መጀመር አለበት።",
+      meetingDeadlinePast: "የስምምነት የመጨረሻ ቀን ያለፈ ሊሆን አይችልም።",
+      meetingScheduledDemo: "ቀጠሮው በቅድመ-እይታ ሁነታ ተይዟል።",
+      meetingScheduledSuccess: "ቀጠሮው ተይዞ ለደንበኛው ማሳወቂያ ተልኳል።",
+      meetingRescheduledAdmin: "ቀጠሮው ተላልፎ ለደንበኛው ማሳወቂያ ተልኳል።",
+      listingStatusUpdatedDemo: "የዝርዝሩ ሁኔታ በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      listingStatusUpdatedSuccess: "የዝርዝሩ ሁኔታ ተዘምኗል።",
+      imageTooLarge: "ይህ ፎቶ በጣም ትልቅ ነው። እባክዎ እስከ 5 MB የሚሆን ፎቶ ይምረጡ።",
+      videoTooLarge: "ይህ ቪዲዮ በጣም ትልቅ ነው። እባክዎ እስከ 50 MB የሚሆን ቪዲዮ ይምረጡ።",
+      maxImagesReached: "ለአንድ ዝርዝር እስከ 20 ፎቶዎች መጫን ይችላሉ።",
+      maxVideosReached: "ለአንድ ዝርዝር እስከ 5 ቪዲዮዎች መጫን ይችላሉ።",
+      requestStatusDemo: "የጥያቄው ሁኔታ በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      requestStatusSuccess: "ጥያቄው ተዘምኖ ለደንበኛው ማሳወቂያ ተልኳል።",
+      meetingStatusDemo: "የቀጠሮው ሁኔታ በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      meetingStatusSuccess: "ቀጠሮው ተዘምኖ ለደንበኛው ማሳወቂያ ተልኳል።",
+      settingsUpdatedDemo: "የመገኛ መረጃ በቅድመ-እይታ ሁነታ ተዘምኗል።",
+      settingsUpdatedSuccess: "የመገኛ መረጃ ተቀምጦ በመገኛ ገጹ ላይ ታትሟል።",
+      demoClientFallback: "የሙከራ ደንበኛ",
+    },
+    wanted: {
+      ctaHeading: "የሚፈልጉትን አላገኙም?",
+      ctaSubtitle:
+        "የሚፈልጉትን ቤት፣ አፓርታማ፣ መሬት ወይም መኪና ለMengistu ይንገሩ። ተመሳሳይ ዝርዝር ሲወጣ ማሳወቂያ ይደርስዎታል።",
+      openFormBtn: "የሚፈልጉትን አላገኙም?",
+      signInTitle: "ጥያቄዎን ለመላክ ይግቡ",
+      signInBody:
+        "Mengistu እርስዎን እንዲያገኝዎት እና ተመሳሳይ ንብረት ሲዘረዘር ማሳወቂያ እንዲልክልዎ እባክዎ ይግቡ ወይም መለያ ይፍጠሩ።",
+      signInBtn: "ይግቡ",
+      createAccountBtn: "መለያ ይፍጠሩ",
+      modalEyebrow: "ልዩ የንብረት እና የተሽከርካሪ ጥያቄ",
+      modalTitle: "የሚፈልጉትን አላገኙም?",
+      closeBtn: "ዝጋ",
+      stepWord: "ደረጃ",
+      ofWord: "ከ",
+      reviewBadge: "ክለሳ እና መላክ",
+      backBtn: "ተመለስ",
+      nextBtn: "ቀጣይ",
+      reviewBtn: "ክለሳ",
+      otherOption: "ሌላ",
+      otherInputPlaceholder: "መልስዎን እዚህ ይጻፉ...",
+      typeLabel: "ዓይነት",
+      types: {
+        house: "ቤት",
+        apartment: "አፓርታማ",
+        land: "መሬት",
+        car: "መኪና",
+        other: "ሌላ",
+      },
+      listingTypeLabel: "ሽያጭ ወይም ኪራይ",
+      saleLabel: "ለሽያጭ",
+      buySaleLabel: "ግዢ / ሽያጭ",
+      rentLabel: "ኪራይ",
+      placeLabel: "ቦታ",
+      placePlaceholder: "የሚፈልጉትን ከተማ ወይም አካባቢ ይጻፉ...",
+      places: {
+        addisAbaba: "አዲስ አበባ",
+        harar: "ሀረር",
+        direDawa: "ድሬዳዋ",
+        adama: "አዳማ",
+        hawassa: "ሀዋሳ",
+        otherPlace: "ሌላ ቦታ",
+      },
+      budgetLabel: "በጀት (ETB)",
+      budgetPlaceholder: "ምሳሌ: 15000000",
+      budgetRanges: {
+        saleUnder5M: "ከETB 5,000,000 በታች",
+        sale5to15M: "ETB 5,000,000 – 15,000,000",
+        sale15to30M: "ETB 15,000,000 – 30,000,000",
+        saleOver30M: "ከETB 30,000,000 በላይ",
+        rentUnder25K: "በወር ከETB 25,000 በታች",
+        rent25to60K: "በወር ETB 25,000 – 60,000",
+        rent60to120K: "በወር ETB 60,000 – 120,000",
+        rentOver120K: "በወር ከETB 120,000 በላይ",
+      },
+      bedroomsLabel: "መኝታ ቤቶች / ዝርዝሮች",
+      bedroomsPlaceholder: "ዝርዝሩን እዚህ ይጻፉ...",
+      bedroomOptions: {
+        one: "1",
+        two: "2",
+        three: "3",
+        four: "4",
+        fivePlus: "5+ መኝታ ቤቶች",
+        notImportant: "አስፈላጊ አይደለም",
+        other: "ሌላ",
+      },
+      step1Question: "ምን ዓይነት ነገር እየፈለጉ ነው?",
+      step2Question: "ሽያጭ ወይም ኪራይ?",
+      step3Question: "የት አካባቢ?",
+      step4Question: "በጀትዎ ስንት ነው (ETB)?",
+      step4CustomAmountLabel: "ወይም የሚፈልጉትን መጠን በETB ይጻፉ",
+      step4CustomAmountPlaceholder: "ምሳሌ: 12500000",
+      step5Question: "መኝታ ቤቶች / ዝርዝሮች?",
+      step5NotImportantHint:
+        'የመኝታ ቤት ቁጥር ካላስፈለገ «አስፈላጊ አይደለም» የሚለውን ይንኩ።',
+      step6Question: "እስከ መቼ ይፈልጉታል?",
+      step6DateLabel: "ቀን ይምረጡ",
+      step6ClearDateBtn: "ቀኑን አጽዳ",
+      step6QuickLabel: "ወይም ፈጣን አማራጭ ይምረጡ",
+      deadlineOptions: {
+        asap: "በተቻለ ፍጥነት",
+        oneMonth: "በ1 ወር ውስጥ",
+        threeMonths: "በ3 ወራት ውስጥ",
+        noRush: "ችግር የለም / የጊዜ ገደብ የለውም",
+        other: "ሌላ",
+      },
+      step7Question: "ለMengistu ተጨማሪ መልዕክት አለዎት?",
+      step7OptionalHint:
+        "አማራጭ — ባዶ ትተው በቀጥታ ወደ ክለሳ መሄድ ይችላሉ።",
+      messageLabel: "አጭር መልዕክት",
+      messagePlaceholder:
+        "የሚመርጡትን ሰፈር፣ ሁኔታ ወይም ሌላ መረጃ ይጻፉ (አማራጭ)...",
+      reviewHeading: "ምርጫዎችዎን ይከልሱ",
+      reviewSubtitle:
+        "ወደ Mengistu ከመላክዎ በፊት ከታች ያሉትን መረጃዎች ያረጋግጡ።",
+      reviewNone: "የለም / ታልፏል",
+      reviewLabels: {
+        type: "ዓይነት",
+        purpose: "ሽያጭ ወይም ኪራይ",
+        place: "ቦታ",
+        budget: "በጀት",
+        details: "መኝታ ቤቶች / ዝርዝሮች",
+        deadline: "የሚፈለግበት ጊዜ",
+        message: "አጭር መልዕክት",
+      },
+      submitBtn: "ላክ",
+      submittingBtn: "በመላክ ላይ...",
+      cancelBtn: "ሰርዝ",
+      sendAnotherBtn: "ሌላ ጥያቄ ላክ",
+      validationSelectOption: "ለመቀጠል እባክዎ አንድ አማራጭ ይምረጡ።",
+      validationOtherRequired: "ለመቀጠል እባክዎ መልስዎን ይጻፉ።",
+      validationBudgetInvalid: "እባክዎ ትክክለኛ የበጀት መጠን በETB ያስገቡ።",
+      validationDeadlineRequired:
+        "እባክዎ ቀን ይምረጡ፣ አማራጭ ይምረጡ ወይም የራስዎን ጊዜ ይጻፉ።",
+      validationDeadlineDateInvalid: "እባክዎ ትክክለኛ ቀን ይምረጡ።",
+      validationPlaceTooLong: "የቦታ ስም ከ120 ፊደላት መብለጥ የለበትም።",
+      validationMessageTooLong: "መልዕክቱ ከ2000 ፊደላት መብለጥ የለበትም።",
+      confirmationMessage:
+        "እናመሰግናለን። ማንግስቱ ይህንን አይቶ ያገኝዎታል። ይህ ንብረት ወደፊት ከተዘረዘረ ማሳወቂያ እንልክልዎታለን።",
+      adminSectionEyebrow: "የደንበኞች ፍላጎት",
+      adminSectionTitle: "ደንበኞች የሚፈልጉት",
+      adminSectionSubtitle:
+        "ደንበኞች የሚፈልጉትን ንብረት ወይም መኪና ሳያገኙ ሲቀሩ የላኳቸው ጥያቄዎች።",
+      adminEmpty: "እስካሁን ምንም የፍላጎት ጥያቄ አልተላከም።",
+      adminCountSingle: "የፍላጎት ጥያቄ",
+      adminCountPlural: "የፍላጎት ጥያቄዎች",
+      adminColType: "ዓይነት",
+      adminColPurpose: "ሽያጭ / ኪራይ",
+      adminColPlace: "ቦታ",
+      adminColBudget: "በጀት",
+      adminColBedrooms: "መኝታ ቤቶች / ዝርዝሮች",
+      adminColDeadline: "የጊዜ ገደብ",
+      adminColMessage: "መልዕክት",
+      adminColUser: "ተጠቃሚ",
+      adminColDate: "ቀን",
+      adminAnyBudget: "አልተገለጸም",
+      adminNoPlace: "ማንኛውም ቦታ",
+      adminNoDeadline: "አልተገለጸም",
+      adminStatusOpen: "ክፍት",
+      adminStatusMatched: "ተዛምዷል",
+      adminStatusClosed: "ተዘግቷል",
     },
   },
 };

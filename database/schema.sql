@@ -38,6 +38,8 @@ create table if not exists public.app_users (
   password_hash text not null,
   role text not null default 'client'
     check (role in ('client', 'admin')),
+  preferred_language text not null default 'English'
+    check (preferred_language in ('English', 'Afaan Oromo', 'አማርኛ')),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -75,6 +77,7 @@ create table if not exists public.listings (
   status text not null default 'draft'
     check (status in ('draft', 'published', 'reserved', 'sold', 'rented', 'archived')),
   featured boolean not null default false,
+  new_listing_notified boolean not null default false,
   created_by uuid not null references public.app_users(id) on delete restrict,
   published_at timestamptz,
   created_at timestamptz not null default now(),
@@ -354,6 +357,45 @@ create index if not exists idx_admin_notes_admin_created
   on public.admin_notes (admin_id, created_at desc);
 
 -- ============================================================================
+-- 13. wanted_requests ("Can't find what you're looking for?" client requests)
+-- ============================================================================
+create table if not exists public.wanted_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.app_users(id) on delete cascade,
+  property_type text not null,
+  listing_type text not null default 'sale',
+  place text not null,
+  budget numeric(14, 2)
+    check (budget is null or budget >= 0),
+  budget_text text,
+  bedrooms integer
+    check (bedrooms is null or bedrooms >= 0),
+  details_text text,
+  deadline_date date,
+  deadline_option text,
+  message text not null default '',
+  language text not null default 'English'
+    check (language in ('English', 'Afaan Oromo', 'አማርኛ')),
+  client_name text,
+  client_email text,
+  client_phone text,
+  status text not null default 'open'
+    check (status in ('open', 'matched', 'closed')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_wanted_requests_status_type_created
+  on public.wanted_requests (status, property_type, created_at desc);
+create index if not exists idx_wanted_requests_user_id
+  on public.wanted_requests (user_id, created_at desc);
+
+drop trigger if exists trg_wanted_requests_updated_at on public.wanted_requests;
+create trigger trg_wanted_requests_updated_at
+  before update on public.wanted_requests
+  for each row execute function public.set_updated_at();
+
+-- ============================================================================
 -- Atomic RPC: set_listing_cover(p_listing_id, p_media_id)
 -- Enforces:
 --   1. No cross-listing media (media must belong to p_listing_id -> MEDIA_NOT_FOUND)
@@ -435,6 +477,7 @@ alter table public.notifications enable row level security;
 alter table public.contact_settings enable row level security;
 alter table public.audit_logs enable row level security;
 alter table public.admin_notes enable row level security;
+alter table public.wanted_requests enable row level security;
 
 -- Public read access ONLY for published listings and their related records
 drop policy if exists "Public can view published listings" on public.listings;

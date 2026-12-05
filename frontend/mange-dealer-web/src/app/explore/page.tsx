@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import PublicNavbar from "../../components/PublicNavbar";
+import WantedRequestTrigger from "../../components/WantedRequestTrigger";
 import {
   listings as mockFallbackListings,
   type Listing,
@@ -14,11 +15,13 @@ import {
   getListings,
   getSavedListings,
   isApiConfigured,
+  isOfflineError,
   mapApiListingToDisplayListing,
   saveListingApi,
   unsaveListingApi,
 } from "../../lib/api";
 import { useAuthSession } from "../../lib/auth";
+import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import {
   readBrowserSavedListingIds,
@@ -51,7 +54,7 @@ type ListingsLoadState =
   | {
       status: "loading";
       items: Listing[];
-      error: string | null;
+      rawError: unknown;
       isFallback: boolean;
       currentPage: number;
       totalPages: number;
@@ -59,7 +62,7 @@ type ListingsLoadState =
   | {
       status: "live";
       items: Listing[];
-      error: null;
+      rawError: null;
       isFallback: false;
       currentPage: number;
       totalPages: number;
@@ -67,7 +70,7 @@ type ListingsLoadState =
   | {
       status: "fallback";
       items: Listing[];
-      error: string | null;
+      rawError: unknown;
       isFallback: true;
       currentPage: number;
       totalPages: number;
@@ -78,7 +81,7 @@ function getInitialListingsState(): ListingsLoadState {
     return {
       status: "fallback",
       items: mockFallbackListings,
-      error: null,
+      rawError: null,
       isFallback: true,
       currentPage: 1,
       totalPages: 1,
@@ -88,7 +91,7 @@ function getInitialListingsState(): ListingsLoadState {
   return {
     status: "loading",
     items: [],
-    error: null,
+    rawError: null,
     isFallback: false,
     currentPage: 1,
     totalPages: 1,
@@ -100,7 +103,7 @@ export default function ExplorePage() {
   const savedMessageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const copy = t.explore;
   const session = useAuthSession();
 
@@ -150,7 +153,7 @@ export default function ExplorePage() {
         setLoadState({
           status: "live",
           items: mapped,
-          error: null,
+          rawError: null,
           isFallback: false,
           currentPage: response.pagination?.page ?? 1,
           totalPages: response.pagination?.totalPages ?? 1,
@@ -159,15 +162,10 @@ export default function ExplorePage() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
 
-        const reason =
-          err instanceof Error
-            ? err.message
-            : "Could not reach the listings service.";
-
         setLoadState({
           status: "fallback",
           items: mockFallbackListings,
-          error: reason,
+          rawError: err,
           isFallback: true,
           currentPage: 1,
           totalPages: 1,
@@ -221,7 +219,7 @@ export default function ExplorePage() {
     setLoadState({
       status: "loading",
       items: [],
-      error: null,
+      rawError: null,
       isFallback: false,
       currentPage: 1,
       totalPages: 1,
@@ -317,8 +315,11 @@ export default function ExplorePage() {
           };
         });
         setVisibleCount((prev) => prev + PAGE_SIZE);
-      } catch {
-        // Keep currently loaded listings intact if next page fails
+      } catch (err: unknown) {
+        showSavedToast(
+          getFriendlyErrorMessage(err, language, "loadListings"),
+          "error",
+        );
       } finally {
         setLoadingMore(false);
       }
@@ -399,14 +400,13 @@ export default function ExplorePage() {
           return;
         }
         const isAuthError = err instanceof ApiClientError && err.status === 401;
-        const msg =
-          err instanceof ApiClientError
-            ? isAuthError
-              ? `${listingTitle}: ${copy.signInToSave}`
-              : err.message
-            : currentlySaved
-              ? copy.unsaveFailed
-              : copy.saveFailed;
+        const msg = isAuthError
+          ? `${listingTitle}: ${copy.signInToSave}`
+          : getFriendlyErrorMessage(
+              err,
+              language,
+              currentlySaved ? "unsave" : "save",
+            );
         showSavedToast(msg, "error", 5000, isAuthError);
       } finally {
         setTogglingId(null);
@@ -679,8 +679,14 @@ export default function ExplorePage() {
               className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-950/50 px-5 py-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
             >
               <p>
-                {loadState.error
-                  ? `${copy.fallbackWithErrorPrefix} (${loadState.error}).`
+                {loadState.rawError
+                  ? isOfflineError(loadState.rawError)
+                    ? getFriendlyErrorMessage(
+                        loadState.rawError,
+                        language,
+                        "loadListings",
+                      )
+                    : `${copy.fallbackWithErrorPrefix}.`
                   : copy.fallbackNoApi}
               </p>
 
@@ -915,7 +921,14 @@ export default function ExplorePage() {
                     {copy.clearFilters}
                   </button>
                 )}
+
+                <WantedRequestTrigger variant="empty" nextPath="/explore" />
               </div>
+            )}
+
+          {loadState.status !== "loading" &&
+            filteredAndSortedListings.length > 0 && (
+              <WantedRequestTrigger variant="banner" nextPath="/explore" />
             )}
         </div>
       </section>

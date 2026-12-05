@@ -3,8 +3,18 @@ import {
   extractMissingColumnName,
   extractNotNullColumnName,
   isCheckConstraintError,
+  isMissingColumnError,
+  isMissingRelationError,
   logSupabaseError,
 } from "../utils/supabaseErrors";
+import {
+  doesWantedRequestMatchListing,
+  normalizeListingTypeToWantedType,
+  normalizeSupportedLanguage,
+  type PublishListingMatchInput,
+  type SupportedLanguage,
+  type WantedRequestMatchInput,
+} from "../utils/wantedMatching";
 
 export type NotificationPriority = "low" | "medium" | "high";
 
@@ -236,4 +246,252 @@ export async function notifyActiveAdmins(
   }
 
   await insertNotificationRows(rows, "notifications.notify_admins");
+}
+
+function localizedTypeLabel(
+  normalizedType: string,
+  listingType: "sale" | "rent",
+  language: SupportedLanguage,
+): string {
+  const typeNames: Record<SupportedLanguage, Record<string, string>> = {
+    English: {
+      house: "House",
+      apartment: "Apartment",
+      land: "Land",
+      car: "Car",
+      hall: "Hall",
+      "guest house": "Guest House",
+    },
+    "Afaan Oromo": {
+      house: "Mana",
+      apartment: "Apaartimaantii",
+      land: "Lafa",
+      car: "Konkolaataa",
+      hall: "Galma",
+      "guest house": "Mana Keessummootaa",
+    },
+    አማርኛ: {
+      house: "ቤት",
+      apartment: "አፓርታማ",
+      land: "መሬት",
+      car: "መኪና",
+      hall: "አዳራሽ",
+      "guest house": "የእንግዳ ማረፊያ",
+    },
+  };
+
+  const saleRentNames: Record<SupportedLanguage, Record<"sale" | "rent", string>> = {
+    English: { sale: "For Sale", rent: "For Rent" },
+    "Afaan Oromo": { sale: "Gurgurtaaf", rent: "Kiraaf" },
+    አማርኛ: { sale: "ለሽያጭ", rent: "ለኪራይ" },
+  };
+
+  const key = normalizedType.toLowerCase();
+  const baseName =
+    typeNames[language]?.[key] ??
+    (key ? key.charAt(0).toUpperCase() + key.slice(1) : "Property");
+  const modeLabel = saleRentNames[language]?.[listingType] ?? listingType;
+  return `${baseName} (${modeLabel})`;
+}
+
+function formatLocalizedPrice(
+  price: number,
+  currency: string,
+  listingType: "sale" | "rent",
+  language: SupportedLanguage,
+): string {
+  const safeCurrency = (currency || "ETB").trim() || "ETB";
+  const amount = Number(price || 0).toLocaleString("en-US");
+  const base = `${safeCurrency} ${amount}`;
+  if (listingType !== "rent") return base;
+  if (language === "Afaan Oromo") return `${base} / ji'aan`;
+  if (language === "አማርኛ") return `${base} / በወር`;
+  return `${base} / month`;
+}
+
+function buildNewListingNotificationCopy(
+  listing: PublishListingMatchInput,
+  language: SupportedLanguage,
+  isWantedMatch: boolean,
+): { title: string; message: string } {
+  const normalizedType = normalizeListingTypeToWantedType(
+    listing.category,
+    listing.propertyType,
+  );
+  const typeLabel = localizedTypeLabel(
+    normalizedType,
+    listing.listingType,
+    language,
+  );
+  const place = [listing.city, listing.region]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .join(", ");
+  const priceLabel = formatLocalizedPrice(
+    listing.price,
+    listing.currency,
+    listing.listingType,
+    language,
+  );
+
+  if (language === "Afaan Oromo") {
+    if (isWantedMatch) {
+      return {
+        title: `Tarreen haaraan gaaffii keessaniin wal-simu baheera: ${listing.title}`,
+        message: `Qabeenyi haaraan gaaffii keessaniin wal-simu maxxanfameera: ${listing.title} — ${typeLabel}, Iddoo: ${place}, Gatii: ${priceLabel}.`,
+      };
+    }
+    return {
+      title: `Qabeenyi haaraan maxxanfameera: ${listing.title}`,
+      message: `Qabeenyi haaraan maxxanfameera: ${listing.title} — ${typeLabel}, Iddoo: ${place}, Gatii: ${priceLabel}.`,
+    };
+  }
+
+  if (language === "አማርኛ") {
+    if (isWantedMatch) {
+      return {
+        title: `ከጠየቁት ጋር የሚመሳሰል አዲስ ንብረት ታትሟል: ${listing.title}`,
+        message: `ከጠየቁት ጋር የሚመሳሰል አዲስ ንብረት ታትሟል: ${listing.title} — ${typeLabel}፣ ቦታ: ${place}፣ ዋጋ: ${priceLabel}።`,
+      };
+    }
+    return {
+      title: `አዲስ ንብረት ታትሟል: ${listing.title}`,
+      message: `አዲስ ንብረት ታትሟል: ${listing.title} — ${typeLabel}፣ ቦታ: ${place}፣ ዋጋ: ${priceLabel}።`,
+    };
+  }
+
+  if (isWantedMatch) {
+    return {
+      title: `New listing matches what you asked for: ${listing.title}`,
+      message: `A new property was listed and matches what you asked for: ${listing.title} — ${typeLabel}, Place: ${place}, Price: ${priceLabel}.`,
+    };
+  }
+
+  return {
+    title: `New property listed: ${listing.title}`,
+    message: `A new property was listed: ${listing.title} — ${typeLabel}, Place: ${place}, Price: ${priceLabel}.`,
+  };
+}
+
+export async function notifyClientsOnNewListingPublish(
+  listing: PublishListingMatchInput & { excludeUserId?: string | null },
+): Promise<{ notifiedCount: number; matchedClientCount: number }> {
+  if (!isSupabaseConfigured()) {
+    return { notifiedCount: 0, matchedClientCount: 0 };
+  }
+
+  // 1) Load active wanted requests to detect client matches (resilient if table not migrated yet)
+  const matchedUsers = new Map<string, SupportedLanguage>();
+  const { data: wantedRows, error: wantedError } = await supabase
+    .from("wanted_requests")
+    .select(
+      "id, user_id, property_type, listing_type, place, budget, bedrooms, language",
+    )
+    .eq("status", "open");
+
+  if (wantedError) {
+    if (!isMissingRelationError(wantedError)) {
+      logSupabaseError("notifications.wanted_match_lookup", wantedError);
+    }
+  } else if (Array.isArray(wantedRows)) {
+    for (const rawRow of wantedRows) {
+      const wanted = rawRow as WantedRequestMatchInput;
+      if (!wanted.user_id || wanted.user_id === listing.excludeUserId) {
+        continue;
+      }
+      if (doesWantedRequestMatchListing(wanted, listing)) {
+        if (!matchedUsers.has(wanted.user_id)) {
+          matchedUsers.set(
+            wanted.user_id,
+            normalizeSupportedLanguage(wanted.language),
+          );
+        }
+      }
+    }
+  }
+
+  // 2) Load all active client users (role = 'client' — never admins)
+  type ClientRow = { id: string; preferred_language?: string | null };
+  let clients: ClientRow[] = [];
+
+  const { data: clientsWithLang, error: clientsError } = await supabase
+    .from("app_users")
+    .select("id, preferred_language")
+    .eq("role", "client")
+    .eq("is_active", true);
+
+  if (clientsError && isMissingColumnError(clientsError)) {
+    const { data: basicClients, error: basicError } = await supabase
+      .from("app_users")
+      .select("id")
+      .eq("role", "client")
+      .eq("is_active", true);
+
+    if (basicError) {
+      logSupabaseError("notifications.lookup_clients", basicError);
+      return { notifiedCount: 0, matchedClientCount: 0 };
+    }
+    clients = (basicClients ?? []) as ClientRow[];
+  } else if (clientsError) {
+    logSupabaseError("notifications.lookup_clients", clientsError);
+    return { notifiedCount: 0, matchedClientCount: 0 };
+  } else {
+    clients = (clientsWithLang ?? []) as ClientRow[];
+  }
+
+  if (clients.length === 0) {
+    return { notifiedCount: 0, matchedClientCount: 0 };
+  }
+
+  const actionHref = `/listings/${listing.listingId}`;
+  const seenClientIds = new Set<string>();
+  const rows: Record<string, unknown>[] = [];
+  let matchedClientCount = 0;
+
+  for (const client of clients) {
+    if (!client.id || client.id === listing.excludeUserId) continue;
+    if (seenClientIds.has(client.id)) continue;
+    seenClientIds.add(client.id);
+
+    const matchedLang = matchedUsers.get(client.id);
+    const isMatch = Boolean(matchedLang);
+    if (isMatch) {
+      matchedClientCount += 1;
+    }
+
+    const effectiveLanguage = client.preferred_language
+      ? normalizeSupportedLanguage(client.preferred_language)
+      : matchedLang ?? "English";
+
+    const copy = buildNewListingNotificationCopy(
+      listing,
+      effectiveLanguage,
+      isMatch,
+    );
+
+    rows.push({
+      user_id: client.id,
+      type: isMatch ? "wanted_match" : "new_listing",
+      priority: isMatch ? "high" : "medium",
+      title: copy.title.trim().slice(0, 200),
+      message: copy.message.trim().slice(0, 2000),
+      action_href: actionHref,
+      is_read: false,
+    });
+  }
+
+  if (rows.length === 0) {
+    return { notifiedCount: 0, matchedClientCount: 0 };
+  }
+
+  let notifiedCount = 0;
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + CHUNK_SIZE);
+    const res = await insertNotificationRows(chunk, "notifications.new_listing");
+    if (res.created) {
+      notifiedCount += chunk.length;
+    }
+  }
+
+  return { notifiedCount, matchedClientCount };
 }

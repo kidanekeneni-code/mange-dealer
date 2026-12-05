@@ -11,10 +11,10 @@ import {
   loadAdminDemoData,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   getAuditLogsApi,
   type ApiAuditLog,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
@@ -65,7 +65,7 @@ const KNOWN_ENTITIES = [
 
 function AdminAuditLogsContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
   const [page, setPage] = useState(1);
@@ -79,8 +79,8 @@ function AdminAuditLogsContent() {
     items: ApiAuditLog[];
     total: number;
     totalPages: number;
-    error: string | null;
-  }>({ key: "", items: [], total: 0, totalPages: 1, error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], total: 0, totalPages: 1, rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,7 +103,7 @@ function AdminAuditLogsContent() {
           items: demoLogs,
           total: demoLogs.length,
           totalPages: 1,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -123,7 +123,7 @@ function AdminAuditLogsContent() {
           items: res.data,
           total: res.pagination?.total ?? res.data.length,
           totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -133,12 +133,7 @@ function AdminAuditLogsContent() {
           items: [],
           total: 0,
           totalPages: 1,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load audit logs."
-                : err.message
-              : "Could not load audit logs.",
+          rawError: err,
         });
       });
 
@@ -146,6 +141,9 @@ function AdminAuditLogsContent() {
   }, [isDemoMode, page, actionFilter, entityFilter, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadAuditLogs")
+    : null;
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
@@ -262,12 +260,12 @@ function AdminAuditLogsContent() {
             </div>
           </div>
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

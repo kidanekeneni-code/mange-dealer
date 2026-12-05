@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import OfflineBanner from "../components/OfflineBanner";
 import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import ThemeLanguageSync from "../components/ThemeLanguageSync";
 import { LanguageProvider } from "../lib/language";
@@ -81,6 +82,7 @@ export default function RootLayout({
         <LanguageProvider>
           <ThemeLanguageSync />
           <ServiceWorkerRegister />
+          <OfflineBanner />
           {children}
         </LanguageProvider>
       </body>

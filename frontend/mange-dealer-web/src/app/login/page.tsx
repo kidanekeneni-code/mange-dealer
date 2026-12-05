@@ -6,8 +6,8 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PublicNavbar from "../../components/PublicNavbar";
 import {
-  ApiClientError,
   isApiConfigured,
+  isUnconfiguredError,
   loginUser,
   registerUser,
 } from "../../lib/api";
@@ -18,6 +18,7 @@ import {
   setAuthSession,
   useAuthSession,
 } from "../../lib/auth";
+import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
@@ -40,7 +41,7 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const session = useAuthSession();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = t.login;
   const loginExtra = extra.loginExtra;
@@ -136,6 +137,7 @@ function LoginContent() {
               email: email.trim().toLowerCase(),
               password,
               phone: phone.trim() || undefined,
+              language,
             });
 
       setAuthSession(response.user);
@@ -150,14 +152,16 @@ function LoginContent() {
           : "/dashboard";
       router.replace(destination);
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        if (err.status === 503) {
-          setServerError(loginExtra.serviceUnavailable503);
-        } else {
-          setServerError(err.message);
-        }
+      if (isUnconfiguredError(err)) {
+        setServerError(loginExtra.apiUnconfiguredError);
       } else {
-        setServerError(loginExtra.networkError);
+        setServerError(
+          getFriendlyErrorMessage(
+            err,
+            language,
+            mode === "signup" ? "signup" : "login",
+          ),
+        );
       }
     } finally {
       setSubmitting(false);
@@ -554,9 +558,6 @@ function LoginContent() {
                     {loginExtra.demoHeading}
                   </p>
                   <p className="mt-2 text-xs leading-5 text-amber-100/90">
-                    <code className="rounded bg-black/40 px-1 py-0.5">
-                      NEXT_PUBLIC_API_URL
-                    </code>{" "}
                     {loginExtra.demoBodySuffix}
                   </p>
                   <div className="mt-3.5 grid gap-2 sm:grid-cols-2">

@@ -21,7 +21,6 @@ import {
   type AdminClientRecord,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   getAdminListings,
   getMeetings,
   getNotifications,
@@ -30,6 +29,7 @@ import {
   type ApiListing,
   type ApiMeeting,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
@@ -168,7 +168,7 @@ function buildWeeklyBuckets(
 
 function AdminStatisticsContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const s = extra.adminStats;
 
@@ -180,8 +180,8 @@ function AdminStatisticsContent() {
   const [state, setState] = useState<{
     key: string;
     data: StatsRawData | null;
-    error: string | null;
-  }>({ key: "", data: null, error: null });
+    rawError: unknown | null;
+  }>({ key: "", data: null, rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -218,7 +218,7 @@ function AdminStatisticsContent() {
             clients,
             unreadNotifications: notifs.filter((n) => !n.is_read).length,
           },
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -241,7 +241,7 @@ function AdminStatisticsContent() {
             clients: deriveClientsFromLive(requestsRes.data, meetingsRes.data),
             unreadNotifications: notifsRes.unreadCount ?? 0,
           },
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -249,10 +249,7 @@ function AdminStatisticsContent() {
         setState({
           key: requestKey,
           data: null,
-          error:
-            err instanceof ApiClientError
-              ? err.message
-              : "Could not load statistics right now.",
+          rawError: err,
         });
       });
 
@@ -260,6 +257,9 @@ function AdminStatisticsContent() {
   }, [isDemoMode, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadStats")
+    : null;
 
   const computed = useMemo(() => {
     const listings = state.data?.listings ?? [];
@@ -509,12 +509,12 @@ function AdminStatisticsContent() {
             </div>
           </div>
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-400/35 bg-red-500/15 px-5 py-4"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

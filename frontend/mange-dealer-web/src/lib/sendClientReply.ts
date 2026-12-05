@@ -13,7 +13,7 @@ import {
   saveDemoItems,
 } from "../data/clientDemo";
 import type { ReplySendResult } from "../components/AdminClientReplyModal";
-import type { ApiNotification } from "./api";
+import { ApiClientError, type ApiNotification } from "./api";
 import type {
   BuiltClientReply,
   ReplyDecision,
@@ -32,19 +32,43 @@ export async function deliverClientReplyEmail(params: {
   const { target, decision, language, built, isDemoMode, statusUpdated } =
     params;
 
-  const response = await fetch("/api/admin/reply-email", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    body: JSON.stringify({
-      to: target.clientEmail ?? "",
-      subject: built.subject,
-      text: built.body,
-    }),
-  });
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new ApiClientError(
+      0,
+      "You are offline. Please check your internet connection and try again.",
+      "offline",
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch("/api/admin/reply-email", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: JSON.stringify({
+        to: target.clientEmail ?? "",
+        subject: built.subject,
+        text: built.body,
+      }),
+    });
+  } catch {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new ApiClientError(
+        0,
+        "You are offline. Please check your internet connection and try again.",
+        "offline",
+      );
+    }
+    throw new ApiClientError(
+      0,
+      "We could not connect right now. Please check your internet connection and try again.",
+      "network",
+    );
+  }
 
   const data = (await response.json().catch(() => null)) as {
     ok?: boolean;
@@ -54,8 +78,10 @@ export async function deliverClientReplyEmail(params: {
   } | null;
 
   if (!response.ok || !data?.ok) {
-    throw new Error(
-      data?.error || "Could not send reply email. Please try again.",
+    throw new ApiClientError(
+      response.status,
+      "Your reply could not be sent right now. Please try again.",
+      "http",
     );
   }
 

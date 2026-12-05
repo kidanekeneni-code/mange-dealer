@@ -8,6 +8,8 @@ import {
   logoutUser,
   type ApiUser,
 } from "./api";
+import { getFriendlyErrorMessage } from "./friendlyError";
+import { useLanguage } from "./language";
 
 export const DEMO_SESSION_KEY = "mengistuDemoSession";
 export const DEMO_ADMIN_SESSION_KEY = "mengistuDemoAdminSession";
@@ -42,8 +44,11 @@ export const DEMO_PREVIEW_ADMIN: ApiUser = {
 let memoryUser: ApiUser | null = null;
 let memoryVerified = false;
 let sessionVersion = 0;
-let inFlightAuthCheck: Promise<{ user: ApiUser | null; error: string | null }> | null =
-  null;
+let inFlightAuthCheck: Promise<{
+  user: ApiUser | null;
+  hasError: boolean;
+  rawError: unknown;
+}> | null = null;
 
 function purgeLegacyAuthStorage(): void {
   if (typeof window === "undefined") {
@@ -240,7 +245,8 @@ function getAuthServerSnapshot(): string {
 
 function verifyCurrentUserShared(): Promise<{
   user: ApiUser | null;
-  error: string | null;
+  hasError: boolean;
+  rawError: unknown;
 }> {
   if (inFlightAuthCheck) {
     return inFlightAuthCheck;
@@ -257,7 +263,7 @@ function verifyCurrentUserShared(): Promise<{
           dispatchAuthChange();
         }
       }
-      return { user: res.user, error: null };
+      return { user: res.user, hasError: false, rawError: null };
     })
     .catch((err: unknown) => {
       if (err instanceof ApiClientError && err.status === 401) {
@@ -269,13 +275,13 @@ function verifyCurrentUserShared(): Promise<{
             dispatchAuthChange();
           }
         }
-        return { user: null, error: null };
+        return { user: null, hasError: false, rawError: null };
       }
-      const message =
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not verify your session with the server.";
-      return { user: memoryUser, error: message };
+      return {
+        user: memoryUser,
+        hasError: true,
+        rawError: err,
+      };
     })
     .finally(() => {
       if (inFlightAuthCheck === promise) {
@@ -291,7 +297,8 @@ type VerifiedRemoteState = {
   forVersion: number;
   user: ApiUser | null;
   verifiedByServer: boolean;
-  error: string | null;
+  hasError: boolean;
+  rawError: unknown;
   done: boolean;
 };
 
@@ -307,6 +314,7 @@ export type AuthSessionResult = {
 };
 
 export function useAuthSession(): AuthSessionResult {
+  const [language] = useLanguage();
   const snapshot = useSyncExternalStore(
     subscribeAuthStore,
     getAuthSnapshot,
@@ -318,7 +326,8 @@ export function useAuthSession(): AuthSessionResult {
     forVersion: -1,
     user: null,
     verifiedByServer: false,
-    error: null,
+    hasError: false,
+    rawError: null,
     done: false,
   });
 
@@ -348,8 +357,9 @@ export function useAuthSession(): AuthSessionResult {
       setRemoteState({
         forVersion: sessionVersion,
         user: result.user,
-        verifiedByServer: Boolean(result.user) && !result.error,
-        error: result.error,
+        verifiedByServer: Boolean(result.user) && !result.hasError,
+        hasError: result.hasError,
+        rawError: result.rawError,
         done: true,
       });
     });
@@ -365,7 +375,8 @@ export function useAuthSession(): AuthSessionResult {
       forVersion: sessionVersion,
       user: null,
       verifiedByServer: false,
-      error: null,
+      hasError: false,
+      rawError: null,
       done: true,
     });
   }, []);
@@ -439,13 +450,17 @@ export function useAuthSession(): AuthSessionResult {
       };
     }
 
+    const resolvedError = remoteState.hasError
+      ? getFriendlyErrorMessage(remoteState.rawError, language, "session")
+      : null;
+
     if (remoteState.user) {
       return {
         status: "authenticated",
         user: remoteState.user,
         isDemoMode: false,
         roleVerifiedByServer: remoteState.verifiedByServer,
-        error: remoteState.error,
+        error: resolvedError,
         signOut,
         refreshSession,
       };
@@ -456,7 +471,7 @@ export function useAuthSession(): AuthSessionResult {
       user: null,
       isDemoMode: false,
       roleVerifiedByServer: false,
-      error: remoteState.error,
+      error: resolvedError,
       signOut,
       refreshSession,
     };

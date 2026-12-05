@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
   const requestedWith = request.headers.get("x-requested-with");
   if (requestedWith !== "XMLHttpRequest") {
     return NextResponse.json(
-      { ok: false, error: "Invalid request header." },
+      { ok: false, error: "Please refresh the page and try again." },
       { status: 403 },
     );
   }
@@ -75,14 +75,14 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { ok: false, error: "Invalid JSON payload." },
+      { ok: false, error: "Your reply could not be sent. Please try again." },
       { status: 400 },
     );
   }
 
   if (!body || typeof body !== "object") {
     return NextResponse.json(
-      { ok: false, error: "Request body is required." },
+      { ok: false, error: "Please fill in your reply before sending." },
       { status: 400 },
     );
   }
@@ -156,14 +156,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (!resendRes.ok) {
-      const errBody = await resendRes.text().catch(() => "");
       return NextResponse.json(
         {
           ok: false,
-          error:
-            errBody && errBody.length < 300
-              ? `Email provider error: ${errBody}`
-              : "Email provider rejected the message.",
+          error: "Your reply email could not be delivered right now. Please try again.",
         },
         { status: 502 },
       );
@@ -182,7 +178,7 @@ export async function POST(request: NextRequest) {
     });
   } catch {
     return NextResponse.json(
-      { ok: false, error: "Could not reach the email delivery service." },
+      { ok: false, error: "We could not send your reply email right now. Please try again." },
       { status: 502 },
     );
   }

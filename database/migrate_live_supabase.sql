@@ -286,6 +286,67 @@ create index if not exists idx_admin_notes_admin_created
   on public.admin_notes (admin_id, created_at desc);
 
 -- ============================================================================
+-- 6b. app_users.preferred_language, listings.new_listing_notified, wanted_requests
+-- ============================================================================
+alter table public.app_users
+  add column if not exists preferred_language text not null default 'English';
+
+alter table public.listings
+  add column if not exists new_listing_notified boolean not null default false;
+
+update public.listings
+set new_listing_notified = true
+where published_at is not null
+  and new_listing_notified = false;
+
+create table if not exists public.wanted_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.app_users(id) on delete cascade,
+  property_type text not null,
+  listing_type text not null default 'sale',
+  place text not null,
+  budget numeric(14, 2)
+    check (budget is null or budget >= 0),
+  budget_text text,
+  bedrooms integer
+    check (bedrooms is null or bedrooms >= 0),
+  details_text text,
+  deadline_date date,
+  deadline_option text,
+  message text not null default '',
+  language text not null default 'English'
+    check (language in ('English', 'Afaan Oromo', 'አማርኛ')),
+  client_name text,
+  client_email text,
+  client_phone text,
+  status text not null default 'open'
+    check (status in ('open', 'matched', 'closed')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.wanted_requests
+  add column if not exists budget_text text,
+  add column if not exists details_text text,
+  add column if not exists deadline_date date,
+  add column if not exists deadline_option text;
+
+alter table public.wanted_requests
+  drop constraint if exists wanted_requests_property_type_check;
+alter table public.wanted_requests
+  drop constraint if exists wanted_requests_listing_type_check;
+
+create index if not exists idx_wanted_requests_status_type_created
+  on public.wanted_requests (status, property_type, created_at desc);
+create index if not exists idx_wanted_requests_user_id
+  on public.wanted_requests (user_id, created_at desc);
+
+drop trigger if exists trg_wanted_requests_updated_at on public.wanted_requests;
+create trigger trg_wanted_requests_updated_at
+  before update on public.wanted_requests
+  for each row execute function public.set_updated_at();
+
+-- ============================================================================
 -- 7. Row Level Security (RLS) on sensitive tables
 -- ============================================================================
 alter table public.saved_listings enable row level security;
@@ -295,6 +356,7 @@ alter table public.notifications enable row level security;
 alter table public.contact_settings enable row level security;
 alter table public.audit_logs enable row level security;
 alter table public.admin_notes enable row level security;
+alter table public.wanted_requests enable row level security;
 
 drop policy if exists "Public can view contact settings" on public.contact_settings;
 

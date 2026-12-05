@@ -8,12 +8,21 @@ import AdminAuthGuard, {
 import AdminNavbar from "../../../components/AdminNavbar";
 import {
   DEMO_ADMIN_LISTINGS_KEY,
+  DEMO_ADMIN_WANTED_KEY,
+  doesDemoWantedMatchListing,
   initialDemoAdminListings,
+  initialDemoWantedRequests,
   loadAdminDemoData,
   saveAdminDemoData,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
+  DEMO_NOTIFICATIONS_STORAGE_KEY,
+  initialDemoNotifications,
+  loadDemoItems,
+  saveDemoItems,
+} from "../../../data/clientDemo";
+import type { ApiNotification } from "../../../lib/api";
+import {
   createListingApi,
   deleteListingMediaApi,
   getAdminListings,
@@ -31,6 +40,10 @@ import {
   type ApiPropertyDetails,
   type ApiVehicleDetails,
 } from "../../../lib/api";
+import {
+  getFriendlyErrorMessage,
+  type FriendlyErrorContext,
+} from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
@@ -54,6 +67,34 @@ const ALLOWED_VIDEO_MIMES = new Set([
 function unwrapOne<T>(val: T | T[] | null | undefined): T | null {
   if (!val) return null;
   return Array.isArray(val) ? (val[0] ?? null) : val;
+}
+
+function buildDemoPublishNotification(
+  targetListing: ApiListing,
+  matched: boolean,
+): ApiNotification {
+  const placeText = [targetListing.city, targetListing.region]
+    .filter((p): p is string => Boolean(p && p.trim()))
+    .join(", ");
+  const priceText = `${targetListing.currency || "ETB"} ${Number(targetListing.price).toLocaleString()}${
+    targetListing.listing_type === "rent" ? " / month" : ""
+  }`;
+  return {
+    id: `demo-cnotif-pub-${targetListing.id}`,
+    user_id: "demo-preview-client",
+    type: matched ? "wanted_match" : "new_listing",
+    priority: matched ? "high" : "medium",
+    title: matched
+      ? `Match found: ${targetListing.title}`
+      : `New property listed: ${targetListing.title}`,
+    message: matched
+      ? `Good news! A listing matching your request was published: ${targetListing.title} in ${placeText} for ${priceText}.`
+      : `A new listing is now available: ${targetListing.title} in ${placeText} for ${priceText}.`,
+    action_href: `/listings/${targetListing.id}`,
+    is_read: false,
+    read_at: null,
+    created_at: new Date().toISOString(),
+  };
 }
 
 function getAllowedNextStatuses(listing: ApiListing): ApiListingStatus[] {
@@ -182,9 +223,38 @@ function listingToForm(item: ApiListing): ListingFormState {
   };
 }
 
+type BannerMessageKey =
+  | "listingTitleRange"
+  | "listingDescTooShort"
+  | "listingPriceInvalid"
+  | "listingCityRequired"
+  | "listingVehiclesSaleOnly"
+  | "listingPropertyTypeRequired"
+  | "listingVehicleMakeModelRequired"
+  | "listingUpdatedDemo"
+  | "listingCreatedDemo"
+  | "listingUpdatedSuccess"
+  | "listingCreatedSuccess"
+  | "listingStatusUpdatedDemo"
+  | "listingStatusUpdatedSuccess";
+
+type MediaMessageKey =
+  | "unsupportedFileType"
+  | "imageTooLarge"
+  | "videoTooLarge"
+  | "maxImagesReached"
+  | "maxVideosReached"
+  | "mediaUploadPreviewOnly"
+  | "mediaUploadedSuccess"
+  | "coverUpdatedDemo"
+  | "coverUpdatedSuccess"
+  | "mediaOrderSaved"
+  | "mediaRemovedDemo"
+  | "mediaDeletedSuccess";
+
 function AdminListingsContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
 
@@ -196,10 +266,11 @@ function AdminListingsContent() {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyStatusId, setBusyStatusId] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [bannerState, setBannerState] = useState<
+    | { kind: "success" | "error"; key: BannerMessageKey }
+    | { kind: "error"; error: unknown; context: FriendlyErrorContext }
+    | null
+  >(null);
 
   // Media manager drawer state
   const [mediaListing, setMediaListing] = useState<ApiListing | null>(null);
@@ -207,10 +278,11 @@ function AdminListingsContent() {
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [mediaAltText, setMediaAltText] = useState("");
-  const [mediaFeedback, setMediaFeedback] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [mediaFeedbackState, setMediaFeedbackState] = useState<
+    | { kind: "success" | "error"; key: MediaMessageKey }
+    | { kind: "error"; error: unknown; context: FriendlyErrorContext }
+    | null
+  >(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${page}:${reloadTick}`;
   const [listState, setListState] = useState<{
@@ -218,8 +290,8 @@ function AdminListingsContent() {
     items: ApiListing[];
     totalPages: number;
     totalListings: number;
-    error: string | null;
-  }>({ key: "", items: [], totalPages: 1, totalListings: 0, error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], totalPages: 1, totalListings: 0, rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -236,7 +308,7 @@ function AdminListingsContent() {
           items: demoItems,
           totalPages: 1,
           totalListings: demoItems.length,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -250,7 +322,7 @@ function AdminListingsContent() {
           items: res.data,
           totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
           totalListings: res.pagination?.totalListings ?? res.data.length,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -260,12 +332,7 @@ function AdminListingsContent() {
           items: [],
           totalPages: 1,
           totalListings: 0,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load admin listings."
-                : err.message
-              : "Could not load listings from backend.",
+          rawError: err,
         });
       });
 
@@ -278,22 +345,52 @@ function AdminListingsContent() {
   }, [listState.items, statusFilter]);
 
   const loading = listState.key !== requestKey;
+  const listError = listState.rawError
+    ? getFriendlyErrorMessage(listState.rawError, language, "loadListings")
+    : null;
+  const banner = bannerState
+    ? "key" in bannerState
+      ? { kind: bannerState.kind, text: extra.messages[bannerState.key] }
+      : {
+          kind: "error" as const,
+          text: getFriendlyErrorMessage(
+            bannerState.error,
+            language,
+            bannerState.context,
+          ),
+        }
+    : null;
+  const mediaFeedback = mediaFeedbackState
+    ? "key" in mediaFeedbackState
+      ? {
+          kind: mediaFeedbackState.kind,
+          text: extra.messages[mediaFeedbackState.key],
+        }
+      : {
+          kind: "error" as const,
+          text: getFriendlyErrorMessage(
+            mediaFeedbackState.error,
+            language,
+            mediaFeedbackState.context,
+          ),
+        }
+    : null;
 
   function openCreateForm() {
-    setBanner(null);
+    setBannerState(null);
     setForm(emptyForm);
     setShowForm(true);
   }
 
   function openEditForm(item: ApiListing) {
-    setBanner(null);
+    setBannerState(null);
     setForm(listingToForm(item));
     setShowForm(true);
   }
 
   async function handleSaveListing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBanner(null);
+    setBannerState(null);
 
     const trimmedTitle = form.title.trim();
     const trimmedDesc = form.description.trim();
@@ -301,42 +398,42 @@ function AdminListingsContent() {
     const numericPrice = Number(form.price);
 
     if (trimmedTitle.length < 3 || trimmedTitle.length > 150) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text: "Title must be between 3 and 150 characters.",
+        key: "listingTitleRange",
       });
       return;
     }
     if (trimmedDesc.length < 10) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text: "Description must be at least 10 characters.",
+        key: "listingDescTooShort",
       });
       return;
     }
     if (!Number.isFinite(numericPrice) || numericPrice < 0) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text: "Price must be a valid non-negative number.",
+        key: "listingPriceInvalid",
       });
       return;
     }
     if (!trimmedCity) {
-      setBanner({ kind: "error", text: "City is required." });
+      setBannerState({ kind: "error", key: "listingCityRequired" });
       return;
     }
 
     // Enforce vehicle-no-rentals rule explicitly on client before submit
     if (form.category === "vehicle" && form.listingType !== "sale") {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text: "Vehicles can only be listed for sale. Rental listings are for real estate only.",
+        key: "listingVehiclesSaleOnly",
       });
       return;
     }
 
     if (form.category === "real_estate" && !form.propertyType.trim()) {
-      setBanner({ kind: "error", text: "Property type is required." });
+      setBannerState({ kind: "error", key: "listingPropertyTypeRequired" });
       return;
     }
 
@@ -344,9 +441,9 @@ function AdminListingsContent() {
       form.category === "vehicle" &&
       (!form.make.trim() || !form.model.trim())
     ) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text: "Vehicle make and model are required.",
+        key: "listingVehicleMakeModelRequired",
       });
       return;
     }
@@ -413,9 +510,9 @@ function AdminListingsContent() {
             : item,
         );
         saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, updated);
-        setBanner({
+        setBannerState({
           kind: "success",
-          text: "Listing updated in Admin Demo Preview Mode.",
+          key: "listingUpdatedDemo",
         });
       } else {
         const newId = `demo-lst-${Date.now()}`;
@@ -445,9 +542,9 @@ function AdminListingsContent() {
           listing_media: [],
         };
         saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, [created, ...current]);
-        setBanner({
+        setBannerState({
           kind: "success",
-          text: "Draft listing created in Admin Demo Preview Mode.",
+          key: "listingCreatedDemo",
         });
       }
       setShowForm(false);
@@ -472,7 +569,7 @@ function AdminListingsContent() {
           propertyDetails,
           vehicleDetails,
         });
-        setBanner({ kind: "success", text: "Listing updated successfully." });
+        setBannerState({ kind: "success", key: "listingUpdatedSuccess" });
       } else {
         await createListingApi({
           title: trimmedTitle,
@@ -487,21 +584,19 @@ function AdminListingsContent() {
           propertyDetails,
           vehicleDetails,
         });
-        setBanner({
+        setBannerState({
           kind: "success",
-          text: "Listing created as Draft. Publish it when ready.",
+          key: "listingCreatedSuccess",
         });
       }
       setShowForm(false);
       setForm(emptyForm);
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not save listing.",
+        error: err,
+        context: "saveListing",
       });
     } finally {
       setSaving(false);
@@ -512,7 +607,7 @@ function AdminListingsContent() {
     listing: ApiListing,
     nextStatus: ApiListingStatus,
   ) {
-    setBanner(null);
+    setBannerState(null);
     setBusyStatusId(listing.id);
 
     if (isDemoMode) {
@@ -520,6 +615,10 @@ function AdminListingsContent() {
         DEMO_ADMIN_LISTINGS_KEY,
         initialDemoAdminListings,
       );
+      const targetListing = current.find((item) => item.id === listing.id);
+      const shouldNotifyDemoPublish =
+        nextStatus === "published" && Boolean(targetListing) && !targetListing?.published_at;
+
       const updated = current.map((item) =>
         item.id === listing.id
           ? {
@@ -533,9 +632,30 @@ function AdminListingsContent() {
           : item,
       );
       saveAdminDemoData(DEMO_ADMIN_LISTINGS_KEY, updated);
-      setBanner({
+
+      if (shouldNotifyDemoPublish && targetListing) {
+        const wantedList = loadAdminDemoData(
+          DEMO_ADMIN_WANTED_KEY,
+          initialDemoWantedRequests,
+        );
+        const matched = wantedList.some(
+          (w) => w.status === "open" && doesDemoWantedMatchListing(w, targetListing),
+        );
+        const existingClientNotifs = loadDemoItems<ApiNotification>(
+          DEMO_NOTIFICATIONS_STORAGE_KEY,
+          initialDemoNotifications,
+        );
+        const demoNotif = buildDemoPublishNotification(targetListing, matched);
+        const deduped = existingClientNotifs.filter((n) => n.id !== demoNotif.id);
+        saveDemoItems(DEMO_NOTIFICATIONS_STORAGE_KEY, [demoNotif, ...deduped]);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("mengistu:notifications-changed"));
+        }
+      }
+
+      setBannerState({
         kind: "success",
-        text: `Listing status changed to "${nextStatus}" in Demo Preview Mode.`,
+        key: "listingStatusUpdatedDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyStatusId(null);
@@ -544,18 +664,16 @@ function AdminListingsContent() {
 
     try {
       await updateListingStatusApi(listing.id, nextStatus);
-      setBanner({
+      setBannerState({
         kind: "success",
-        text: `Listing status updated to ${nextStatus}.`,
+        key: "listingStatusUpdatedSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setBanner({
+      setBannerState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not change listing status.",
+        error: err,
+        context: "updateStatus",
       });
     } finally {
       setBusyStatusId(null);
@@ -564,7 +682,7 @@ function AdminListingsContent() {
 
   async function openMediaManager(listing: ApiListing) {
     setMediaListing(listing);
-    setMediaFeedback(null);
+    setMediaFeedbackState(null);
     setMediaAltText("");
 
     if (isDemoMode) {
@@ -580,12 +698,10 @@ function AdminListingsContent() {
       const res = await getListingMediaApi(listing.id);
       setMediaItems(res.data);
     } catch (err: unknown) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not load listing media.",
+        error: err,
+        context: "loadListing",
       });
       setMediaItems([]);
     } finally {
@@ -598,24 +714,24 @@ function AdminListingsContent() {
     event.target.value = "";
     if (!file || !mediaListing) return;
 
-    setMediaFeedback(null);
+    setMediaFeedbackState(null);
 
     const isImage = ALLOWED_IMAGE_MIMES.has(file.type);
     const isVideo = ALLOWED_VIDEO_MIMES.has(file.type);
 
     if (!isImage && !isVideo) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text: "Unsupported file type. Upload JPEG, PNG, WebP (images) or MP4, WebM, MOV (videos).",
+        key: "unsupportedFileType",
       });
       return;
     }
 
     const maxBytes = (isImage ? MAX_IMAGE_MB : MAX_VIDEO_MB) * 1024 * 1024;
     if (file.size > maxBytes) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text: `File is too large. Maximum is ${isImage ? MAX_IMAGE_MB : MAX_VIDEO_MB} MB for ${isImage ? "images" : "videos"}.`,
+        key: isImage ? "imageTooLarge" : "videoTooLarge",
       });
       return;
     }
@@ -628,25 +744,25 @@ function AdminListingsContent() {
     ).length;
 
     if (isImage && currentImageCount >= MAX_IMAGES) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text: `This listing already has the maximum of ${MAX_IMAGES} images.`,
+        key: "maxImagesReached",
       });
       return;
     }
 
     if (isVideo && currentVideoCount >= MAX_VIDEOS) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text: `This listing already has the maximum of ${MAX_VIDEOS} videos.`,
+        key: "maxVideosReached",
       });
       return;
     }
 
     if (isDemoMode) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text: "File uploads require a live backend & Supabase Storage connection (not available in offline Demo Preview Mode).",
+        key: "mediaUploadPreviewOnly",
       });
       return;
     }
@@ -660,15 +776,13 @@ function AdminListingsContent() {
       );
       setMediaItems((prev) => [...prev, res.data]);
       setMediaAltText("");
-      setMediaFeedback({ kind: "success", text: "Media uploaded successfully." });
+      setMediaFeedbackState({ kind: "success", key: "mediaUploadedSuccess" });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Media upload failed.",
+        error: err,
+        context: "uploadMedia",
       });
     } finally {
       setMediaBusy(false);
@@ -677,7 +791,7 @@ function AdminListingsContent() {
 
   async function handleSetCover(mediaId: string) {
     if (!mediaListing) return;
-    setMediaFeedback(null);
+    setMediaFeedbackState(null);
 
     if (isDemoMode) {
       const updatedMedia = mediaItems.map((m) => ({
@@ -695,9 +809,9 @@ function AdminListingsContent() {
           l.id === mediaListing.id ? { ...l, listing_media: updatedMedia } : l,
         ),
       );
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "success",
-        text: "Cover image updated in Demo Preview Mode.",
+        key: "coverUpdatedDemo",
       });
       setReloadTick((n) => n + 1);
       return;
@@ -709,18 +823,16 @@ function AdminListingsContent() {
       setMediaItems((prev) =>
         prev.map((m) => ({ ...m, is_cover: m.id === mediaId })),
       );
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "success",
-        text: "Cover image updated atomically via set_listing_cover RPC.",
+        key: "coverUpdatedSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not update cover image.",
+        error: err,
+        context: "setCover",
       });
     } finally {
       setMediaBusy(false);
@@ -740,7 +852,7 @@ function AdminListingsContent() {
       sort_order: idx,
     }));
 
-    setMediaFeedback(null);
+    setMediaFeedbackState(null);
 
     if (isDemoMode) {
       setMediaItems(normalized);
@@ -765,15 +877,13 @@ function AdminListingsContent() {
         normalized.map((m) => m.id),
       );
       setMediaItems(normalized);
-      setMediaFeedback({ kind: "success", text: "Media order saved." });
+      setMediaFeedbackState({ kind: "success", key: "mediaOrderSaved" });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not reorder listing media.",
+        error: err,
+        context: "reorderMedia",
       });
     } finally {
       setMediaBusy(false);
@@ -782,7 +892,7 @@ function AdminListingsContent() {
 
   async function handleDeleteMedia(mediaId: string) {
     if (!mediaListing) return;
-    setMediaFeedback(null);
+    setMediaFeedbackState(null);
 
     if (isDemoMode) {
       const remaining = mediaItems.filter((m) => m.id !== mediaId);
@@ -797,9 +907,9 @@ function AdminListingsContent() {
           l.id === mediaListing.id ? { ...l, listing_media: remaining } : l,
         ),
       );
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "success",
-        text: "Media removed in Demo Preview Mode.",
+        key: "mediaRemovedDemo",
       });
       setReloadTick((n) => n + 1);
       return;
@@ -809,15 +919,13 @@ function AdminListingsContent() {
     try {
       await deleteListingMediaApi(mediaListing.id, mediaId);
       setMediaItems((prev) => prev.filter((m) => m.id !== mediaId));
-      setMediaFeedback({ kind: "success", text: "Media deleted." });
+      setMediaFeedbackState({ kind: "success", key: "mediaDeletedSuccess" });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setMediaFeedback({
+      setMediaFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not delete media.",
+        error: err,
+        context: "deleteMedia",
       });
     } finally {
       setMediaBusy(false);
@@ -1556,12 +1664,12 @@ function AdminListingsContent() {
             </span>
           </div>
 
-          {listState.error && (
+          {listError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{listState.error}</p>
+              <p className="text-sm text-red-100">{listError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

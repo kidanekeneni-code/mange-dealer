@@ -131,12 +131,15 @@ export type ApiContactSettingsResponse = {
   data: ApiContactSettings;
 };
 
+export type ApiSupportedLanguage = "English" | "Afaan Oromo" | "አማርኛ";
+
 export type ApiUser = {
   id: string;
   full_name: string;
   email: string;
   phone?: string | null;
   role: "client" | "admin";
+  preferred_language?: ApiSupportedLanguage;
   created_at?: string;
 };
 
@@ -296,14 +299,41 @@ export type ApiNotificationsResponse = {
   };
 };
 
+export type ApiErrorCode =
+  | "offline"
+  | "timeout"
+  | "network"
+  | "unconfigured"
+  | "http";
+
 export class ApiClientError extends Error {
   public readonly status: number;
+  public readonly code: ApiErrorCode;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    code: ApiErrorCode = "http",
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
+    this.code = code;
   }
+}
+
+export function isOfflineError(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return true;
+  }
+  if (error instanceof ApiClientError) {
+    return error.code === "offline" || error.code === "network";
+  }
+  return error instanceof TypeError;
+}
+
+export function isUnconfiguredError(error: unknown): boolean {
+  return error instanceof ApiClientError && error.code === "unconfigured";
 }
 
 function normalizeConfiguredApiUrl(): string {
@@ -507,11 +537,20 @@ export async function apiFetch<T>(
   if (!baseUrl) {
     throw new ApiClientError(
       503,
-      "Backend API URL (NEXT_PUBLIC_API_URL) is not configured yet.",
+      "Live preview connection is not active.",
+      "unconfigured",
     );
   }
 
-  const { headers: customHeaders, ...init } = options;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new ApiClientError(
+      0,
+      "You are offline. Please check your internet connection and try again.",
+      "offline",
+    );
+  }
+
+  const { headers: customHeaders, signal: callerSignal, ...init } = options;
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${baseUrl}${normalizedPath}`;
 
@@ -522,26 +561,83 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(url, {
-    ...init,
-    credentials: "include",
-    headers,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onCallerAbort = () => {
+    controller.abort(callerSignal?.reason);
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+
+  const timeoutMs = init.body instanceof FormData ? 45000 : 15000;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      credentials: "include",
+      headers,
+    });
+  } catch (err: unknown) {
+    if (callerSignal?.aborted) {
+      throw err;
+    }
+    if (timedOut) {
+      throw new ApiClientError(
+        408,
+        "This is taking too long. Please check your internet connection and try again.",
+        "timeout",
+      );
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new ApiClientError(
+        0,
+        "You are offline. Please check your internet connection and try again.",
+        "offline",
+      );
+    }
+    throw new ApiClientError(
+      0,
+      "We could not connect right now. Please check your internet connection and try again.",
+      "network",
+    );
+  } finally {
+    clearTimeout(timeoutId);
+    if (callerSignal) {
+      callerSignal.removeEventListener("abort", onCallerAbort);
+    }
+  }
 
   const contentType = response.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");
   const payload = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
-    const message =
+    const rawMessage =
       payload &&
       typeof payload === "object" &&
       "message" in payload &&
       typeof payload.message === "string"
         ? payload.message
-        : `Request failed with status ${response.status}`;
+        : "";
+    const safeMessage =
+      response.status >= 500 || !rawMessage
+        ? "Something went wrong. Please try again."
+        : rawMessage;
 
-    throw new ApiClientError(response.status, message);
+    throw new ApiClientError(response.status, safeMessage, "http");
   }
 
   return payload as T;
@@ -619,6 +715,7 @@ export async function registerUser(payload: {
   email: string;
   password: string;
   phone?: string;
+  language?: ApiSupportedLanguage;
 }): Promise<ApiAuthResponse> {
   return apiFetch<ApiAuthResponse>("/api/auth/register", {
     method: "POST",
@@ -638,6 +735,19 @@ export async function getCurrentUser(
   return apiFetch<ApiCurrentUserResponse>("/api/auth/me", {
     method: "GET",
     signal,
+  });
+}
+
+export async function updatePreferredLanguageApi(
+  language: ApiSupportedLanguage,
+): Promise<{
+  success: boolean;
+  message: string;
+  preferred_language: ApiSupportedLanguage;
+}> {
+  return apiFetch("/api/auth/language", {
+    method: "PATCH",
+    body: JSON.stringify({ language }),
   });
 }
 
@@ -1207,4 +1317,87 @@ export async function deleteAdminNoteApi(
   });
 }
 
+export type ApiWantedPropertyType = "house" | "apartment" | "land" | "car";
+export type ApiWantedStatus = "open" | "matched" | "closed";
 
+export type ApiWantedUserSummary = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+};
+
+export type ApiWantedRequest = {
+  id: string;
+  user_id?: string | null;
+  property_type: string;
+  listing_type: string;
+  place: string;
+  budget?: number | null;
+  budget_text?: string | null;
+  bedrooms?: number | null;
+  details_text?: string | null;
+  deadline_date?: string | null;
+  deadline_option?: string | null;
+  message: string;
+  language: ApiSupportedLanguage;
+  client_name?: string | null;
+  client_email?: string | null;
+  client_phone?: string | null;
+  status: ApiWantedStatus;
+  matched_listing_id?: string | null;
+  matched_at?: string | null;
+  created_at: string;
+  updated_at?: string;
+  app_users?: ApiWantedUserSummary | ApiWantedUserSummary[] | null;
+};
+
+export type ApiWantedRequestsResponse = {
+  success: boolean;
+  message: string;
+  data: ApiWantedRequest[];
+  pagination: {
+    page: number;
+    limit: number;
+    totalWantedRequests: number;
+    totalPages: number;
+  };
+};
+
+export async function createWantedRequestApi(payload: {
+  propertyType: string;
+  listingType: string;
+  place?: string;
+  budget?: number | null;
+  budgetText?: string | null;
+  bedrooms?: number | null;
+  detailsText?: string | null;
+  deadlineDate?: string | null;
+  deadlineOption?: string | null;
+  message?: string;
+  language: ApiSupportedLanguage;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: ApiWantedRequest;
+}> {
+  return apiFetch("/api/wanted-requests", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAdminWantedRequestsApi(params?: {
+  page?: number;
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<ApiWantedRequestsResponse> {
+  const search = new URLSearchParams();
+  if (params?.page !== undefined) search.set("page", String(params.page));
+  if (params?.limit !== undefined) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return apiFetch<ApiWantedRequestsResponse>(
+    query ? `/api/wanted-requests?${query}` : "/api/wanted-requests",
+    { method: "GET", signal: params?.signal },
+  );
+}

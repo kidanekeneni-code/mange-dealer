@@ -144,7 +144,7 @@ export type TranslationDictionary = {
       "All" | "Apartment" | "House" | "Car" | "Land" | "Hall" | "Guest House",
       string
     >;
-    statuses: Record<"Available" | "Booked" | "New" | "Verified", string>;
+    statuses: Record<"Available" | "Booked" | "New" | "Verified" | "Pending", string>;
   };
   listingDetail: {
     backToExplore: string;
@@ -419,7 +419,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     common: {
       loading: "Loading…",
       retry: "Retry",
-      retryLiveApi: "Retry Live API",
+      retryLiveApi: "Try Again",
       refresh: "Refresh",
       cancel: "Cancel",
       keep: "Keep",
@@ -489,12 +489,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       noMatchesTitle: "No listings match your filters",
       noMatchesBody: "Try a different category, search term, or price range.",
       clearFilters: "Clear Filters",
-      retryApi: "Retry Live API",
+      retryApi: "Try Again",
       viewSaved: "View Saved Listings",
       fallbackNoApi:
-        "Showing sample preview listings (live API not connected yet).",
+        "Showing sample listings for preview.",
       fallbackWithErrorPrefix:
-        "Showing sample fallback listings because live listings could not be loaded",
+        "Showing sample listings because live listings could not load right now",
       signInToSave: "Sign in to save this listing to your client account.",
       savedToAccount: "Saved to your account.",
       saveFailed: "Could not save this listing right now.",
@@ -516,6 +516,7 @@ export const translations: Record<Language, TranslationDictionary> = {
         Booked: "Booked",
         New: "New",
         Verified: "Verified",
+        Pending: "Pending",
       },
     },
     listingDetail: {
@@ -545,12 +546,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       notFoundBody:
         "The listing you are looking for does not exist or is unpublished.",
       errorTitle: "Unable to load listing",
-      errorFallbackBody: "The listings service is currently unavailable.",
+      errorFallbackBody: "This listing did not load. Please try again.",
       tryAgain: "Try Again",
       fallbackNoApi:
-        "Showing sample preview listing (live API not connected yet).",
+        "Showing a sample listing for preview.",
       fallbackWithErrorPrefix:
-        "Showing sample fallback listing because live data could not be loaded",
+        "Showing a sample listing because this listing could not load right now",
       signInToSave: "Please sign in to save this listing to your account.",
       savedToAccount: "Saved to your account.",
       saveFailed: "Could not save this listing right now.",
@@ -746,12 +747,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       emptyBody:
         "Sign in or create an account to submit a request and Mengistu will follow up with you directly.",
       ctaButton: "Sign In / Create Account to Request",
-      retryButton: "Retry Live API",
+      retryButton: "Try Again",
       loadingLabel: "Loading contact details",
       fallbackNoApi:
-        "Showing preview contact details (live contact settings API not connected yet).",
+        "Showing sample contact details for preview.",
       fallbackWithErrorPrefix:
-        "Showing preview contact details because live contact settings could not be loaded",
+        "Showing sample contact details because live contact details could not load right now",
       channelLabels: {
         phone: "Phone",
         whatsapp: "WhatsApp",
@@ -944,7 +945,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     common: {
       loading: "Fe’amaa jira…",
       retry: "Irra Deebi’i Yaali",
-      retryLiveApi: "API Irra Deebi’i Yaali",
+      retryLiveApi: "Irra Deebi’i Yaali",
       refresh: "Haaromsi",
       cancel: "Haqi",
       keep: "Dhiisi",
@@ -1014,12 +1015,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       noMatchesTitle: "Listing ulaagaa keetiin wal-simu hin argamne",
       noMatchesBody: "Gosa, jecha barbaachaa ykn gatii biraa yaali.",
       clearFilters: "Ulaagaa Haqi",
-      retryApi: "API Irra Deebi’i Yaali",
+      retryApi: "Irra Deebi’i Yaali",
       viewSaved: "Kan Olkaa’aman Ilaali",
       fallbackNoApi:
-        "Fakkeenya listing mul’isaa jira (API dhugaan amma hin walqabanne).",
+        "Fakkeenya listing agarsiisaaf mul’isaa jira.",
       fallbackWithErrorPrefix:
-        "Fakkeenya listing mul’isaa jira sababiin isaas API irraa fe’uun hin danda’amne",
+        "Tarreewwan dhugaa amma fe’uu waan hin dandeenyeef fakkeenya mul’isaa jira",
       signInToSave: "Listing kana account keetti olkaa’uuf seeni.",
       savedToAccount: "Account keetti olkaa’ameera.",
       saveFailed: "Listing kana amma olkaa’uun hin danda’amne.",
@@ -1041,6 +1042,7 @@ export const translations: Record<Language, TranslationDictionary> = {
         Booked: "Qabameera",
         New: "Haaraa",
         Verified: "Mirkanaa’e",
+        Pending: "Eeggataa",
       },
     },
     listingDetail: {
@@ -1069,12 +1071,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       notFoundTitle: "Listing hin argamne",
       notFoundBody: "Listing ati barbaaddu hin jiru ykn hin maxxanfamne.",
       errorTitle: "Listing fe’uu hin dandeenye",
-      errorFallbackBody: "Tajaajilli listings yeroof hin argamu.",
+      errorFallbackBody: "Tarreen kun amma hin fe’amne. Maaloo irra deebi’i yaali.",
       tryAgain: "Irra Deebi’i Yaali",
       fallbackNoApi:
-        "Fakkeenya listing mul’isaa jira (API dhugaan amma hin walqabanne).",
+        "Fakkeenya listing agarsiisaaf mul’isaa jira.",
       fallbackWithErrorPrefix:
-        "Fakkeenya listing mul’isaa jira sababiin isaas odeeffannoon dhugaan fe’uu hin dandeenye",
+        "Odeeffannoo kana amma fe’uu waan hin dandeenyeef fakkeenya mul’isaa jira",
       signInToSave: "Listing kana account keetti olkaa’uuf seeni.",
       savedToAccount: "Account keetti olkaa’ameera.",
       saveFailed: "Listing kana amma olkaa’uun hin danda’amne.",
@@ -1270,12 +1272,12 @@ export const translations: Record<Language, TranslationDictionary> = {
       emptyBody:
         "Gaaffii erguuf seeni ykn account uumi; Mengistu kallattiin si quunnama.",
       ctaButton: "Gaaffii Erguuf Seeni / Galmaa’i",
-      retryButton: "API Irra Deebi’i Yaali",
+      retryButton: "Irra Deebi’i Yaali",
       loadingLabel: "Odeeffannoon quunnamtii fe’amaa jira",
       fallbackNoApi:
-        "Odeeffannoo quunnamtii fakkeenyaa mul’isaa jira (API amma hin walqabanne).",
+        "Odeeffannoo quunnamtii fakkeenyaa agarsiisaaf mul’isaa jira.",
       fallbackWithErrorPrefix:
-        "Odeeffannoo quunnamtii fakkeenyaa mul’isaa jira sababiin isaas API irraa fe’uun hin danda’amne",
+        "Odeeffannoo quunnamtii amma fe’uu waan hin dandeenyeef fakkeenya mul’isaa jira",
       channelLabels: {
         phone: "Bilbila",
         whatsapp: "WhatsApp",
@@ -1468,7 +1470,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     common: {
       loading: "በመጫን ላይ…",
       retry: "እንደገና ሞክር",
-      retryLiveApi: "API እንደገና ሞክር",
+      retryLiveApi: "እንደገና ሞክር",
       refresh: "አድስ",
       cancel: "ሰርዝ",
       keep: "አቆይ",
@@ -1539,9 +1541,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       clearFilters: "ማጣሪያዎችን አጽዳ",
       retryApi: "እንደገና ሞክር",
       viewSaved: "የተቀመጡትን ይመልከቱ",
-      fallbackNoApi: "የናሙና ዝርዝሮች እየታዩ ነው (ቀጥታ API ገና አልተገናኘም)።",
+      fallbackNoApi: "የናሙና ዝርዝሮች ለቅድመ-እይታ እየታዩ ነው።",
       fallbackWithErrorPrefix:
-        "ቀጥታ ዝርዝሮችን መጫን ስላልተቻለ የናሙና ዝርዝሮች እየታዩ ነው",
+        "ቀጥታ ዝርዝሮች አሁን መጫን ስላልቻሉ የናሙና ዝርዝሮች እየታዩ ነው",
       signInToSave: "ይህን ዝርዝር በመለያዎ ለማስቀመጥ እባክዎ ይግቡ።",
       savedToAccount: "በመለያዎ ውስጥ ተቀምጧል።",
       saveFailed: "ይህን ዝርዝር አሁን ማስቀመጥ አልተቻለም።",
@@ -1563,6 +1565,7 @@ export const translations: Record<Language, TranslationDictionary> = {
         Booked: "ተይዟል",
         New: "አዲስ",
         Verified: "የተረጋገጠ",
+        Pending: "በመጠባበቅ ላይ",
       },
     },
     listingDetail: {
@@ -1591,11 +1594,11 @@ export const translations: Record<Language, TranslationDictionary> = {
       notFoundTitle: "ዝርዝሩ አልተገኘም",
       notFoundBody: "የሚፈልጉት ዝርዝር የለም ወይም አልታተመም።",
       errorTitle: "ዝርዝሩን መጫን አልተቻለም",
-      errorFallbackBody: "የዝርዝሮች አገልግሎት ለጊዜው አይገኝም።",
+      errorFallbackBody: "ይህ ዝርዝር መጫን አልቻለም። እባክዎ እንደገና ይሞክሩ።",
       tryAgain: "እንደገና ሞክር",
-      fallbackNoApi: "የናሙና ዝርዝር እየታየ ነው (ቀጥታ API ገና አልተገናኘም)።",
+      fallbackNoApi: "የናሙና ዝርዝር ለቅድመ-እይታ እየታየ ነው።",
       fallbackWithErrorPrefix:
-        "ቀጥታ መረጃ መጫን ስላልተቻለ የናሙና ዝርዝር እየታየ ነው",
+        "ይህ ዝርዝር አሁን መጫን ስላልቻለ የናሙና ዝርዝር እየታየ ነው",
       signInToSave: "ይህን ዝርዝር በመለያዎ ለማስቀመጥ እባክዎ ይግቡ።",
       savedToAccount: "በመለያዎ ውስጥ ተቀምጧል።",
       saveFailed: "ይህን ዝርዝር አሁን ማስቀመጥ አልተቻለም።",
@@ -1792,9 +1795,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       retryButton: "እንደገና ሞክር",
       loadingLabel: "የመገኛ መረጃ በመጫን ላይ ነው",
       fallbackNoApi:
-        "የናሙና የመገኛ መረጃ እየታየ ነው (ቀጥታ የመገኛ ቅንብሮች API ገና አልተገናኘም)።",
+        "የናሙና የመገኛ መረጃ ለቅድመ-እይታ እየታየ ነው።",
       fallbackWithErrorPrefix:
-        "ቀጥታ የመገኛ ቅንብሮችን መጫን ስላልተቻለ የናሙና መረጃ እየታየ ነው",
+        "ቀጥታ የመገኛ መረጃ አሁን መጫን ስላልቻለ የናሙና መረጃ እየታየ ነው",
       channelLabels: {
         phone: "ስልክ",
         whatsapp: "WhatsApp",

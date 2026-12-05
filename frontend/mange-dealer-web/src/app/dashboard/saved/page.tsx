@@ -11,11 +11,11 @@ import {
   type Listing,
 } from "../../../data/listings";
 import {
-  ApiClientError,
   getSavedListings,
   mapApiListingToDisplayListing,
   unsaveListingApi,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 import {
@@ -39,7 +39,7 @@ type SavedDisplayItem = {
 type SavedState = {
   key: string;
   items: SavedDisplayItem[];
-  error: string | null;
+  rawError: unknown | null;
 };
 
 function loadDemoSavedItems(): SavedDisplayItem[] {
@@ -56,18 +56,18 @@ function loadDemoSavedItems(): SavedDisplayItem[] {
 
 function SavedListingsContent() {
   const { user, isDemoMode } = useClientAuth();
-  const { t } = useTranslations();
+  const { t, language } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.client;
   const [reloadTick, setReloadTick] = useState(0);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionRawError, setActionRawError] = useState<unknown | null>(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${reloadTick}`;
   const [state, setState] = useState<SavedState>({
     key: "",
     items: [],
-    error: null,
+    rawError: null,
   });
 
   useEffect(() => {
@@ -79,7 +79,7 @@ function SavedListingsContent() {
         setState({
           key: requestKey,
           items: loadDemoSavedItems(),
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -99,21 +99,15 @@ function SavedListingsContent() {
         setState({
           key: requestKey,
           items: mapped,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          err instanceof ApiClientError
-            ? err.status === 503
-              ? "Database is temporarily unavailable (503). Could not load saved listings."
-              : err.message
-            : "Could not load your saved listings. Please try again.";
         setState({
           key: requestKey,
           items: [],
-          error: message,
+          rawError: err,
         });
       });
 
@@ -122,10 +116,15 @@ function SavedListingsContent() {
 
   const loading = state.key !== requestKey;
   const items = state.items;
-  const error = state.error;
+  const error = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadSaved")
+    : null;
+  const actionError = actionRawError
+    ? getFriendlyErrorMessage(actionRawError, language, "unsave")
+    : null;
 
   async function handleUnsave(listingId: string) {
-    setActionError(null);
+    setActionRawError(null);
     setRemovingId(listingId);
 
     if (isDemoMode) {
@@ -148,11 +147,7 @@ function SavedListingsContent() {
         items: prev.items.filter((item) => item.listingId !== listingId),
       }));
     } catch (err: unknown) {
-      const message =
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not remove listing from your saved list.";
-      setActionError(message);
+      setActionRawError(err);
     } finally {
       setRemovingId(null);
     }

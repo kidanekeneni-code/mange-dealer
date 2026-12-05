@@ -6,6 +6,8 @@ import type {
   ApiListing,
   ApiMeeting,
   ApiNotification,
+  ApiWantedPropertyType,
+  ApiWantedRequest,
 } from "../lib/api";
 
 /**
@@ -23,6 +25,7 @@ export const DEMO_ADMIN_CLIENT_SAVED_KEY = "mengistuDemoAdminClientSaved";
 export const DEMO_ADMIN_CLIENT_NOTIFS_KEY = "mengistuDemoAdminClientNotifs";
 export const DEMO_ADMIN_EMAIL_REPLIES_KEY = "mengistuDemoAdminEmailReplies";
 export const DEMO_ADMIN_NOTES_KEY = "mengistuDemoAdminNotes";
+export const DEMO_ADMIN_WANTED_KEY = "mengistuDemoWantedRequests";
 
 function formatDemoDateOffset(daysFromToday: number): string {
   const dt = new Date();
@@ -594,6 +597,134 @@ export const initialDemoClientNotifications: ApiNotification[] = [
     created_at: "2026-11-24T11:06:00.000Z",
   },
 ];
+
+export const initialDemoWantedRequests: ApiWantedRequest[] = [
+  {
+    id: "demo-wanted-001",
+    user_id: "demo-preview-client",
+    property_type: "house",
+    listing_type: "sale",
+    place: "Bole",
+    budget: 22000000,
+    budget_text: "ETB 15,000,000 – 30,000,000",
+    bedrooms: 3,
+    details_text: null,
+    deadline_date: null,
+    deadline_option: "within_1_month",
+    message:
+      "Looking for a clean 3+ bedroom family house in Bole or nearby with parking space.",
+    language: "English",
+    client_name: "Demo Preview Client",
+    client_email: "demo.client@mengistu.preview",
+    client_phone: "+251 900 000 000",
+    status: "open",
+    created_at: formatDemoIsoOffset(-14),
+    app_users: {
+      id: "demo-preview-client",
+      full_name: "Demo Preview Client",
+      email: "demo.client@mengistu.preview",
+      phone: "+251 900 000 000",
+    },
+  },
+  {
+    id: "demo-wanted-002",
+    user_id: "demo-client-2",
+    property_type: "car",
+    listing_type: "sale",
+    place: "Addis Ababa",
+    budget: 5000000,
+    budget_text: "Under ETB 5,000,000",
+    bedrooms: null,
+    details_text: "not_important",
+    deadline_date: formatDemoDateOffset(21),
+    deadline_option: null,
+    message:
+      "Interested in a well-maintained automatic Toyota SUV for family use.",
+    language: "English",
+    client_name: "Sara Alemu (Demo)",
+    client_email: "sara.demo@example.com",
+    client_phone: "+251 922 000 222",
+    status: "open",
+    created_at: formatDemoIsoOffset(-5),
+    app_users: {
+      id: "demo-client-2",
+      full_name: "Sara Alemu (Demo)",
+      email: "sara.demo@example.com",
+      phone: "+251 922 000 222",
+    },
+  },
+];
+
+function normalizeDemoListingWantedType(
+  listing: ApiListing,
+): ApiWantedPropertyType | null {
+  if (listing.category === "vehicle") return "car";
+  const prop = Array.isArray(listing.property_details)
+    ? listing.property_details[0]
+    : listing.property_details;
+  const normalized = (prop?.property_type ?? "").trim().toLowerCase();
+  if (!normalized || normalized.includes("house") || normalized.includes("villa")) {
+    return "house";
+  }
+  if (normalized.includes("apartment") || normalized.includes("condo")) {
+    return "apartment";
+  }
+  if (normalized.includes("land") || normalized.includes("plot")) {
+    return "land";
+  }
+  return "house";
+}
+
+export function doesDemoWantedMatchListing(
+  wanted: ApiWantedRequest,
+  listing: ApiListing,
+): boolean {
+  const listingTypeNorm = normalizeDemoListingWantedType(listing);
+  if (!listingTypeNorm || listingTypeNorm !== wanted.property_type) {
+    return false;
+  }
+
+  if (
+    (wanted.listing_type === "sale" || wanted.listing_type === "rent") &&
+    wanted.listing_type !== listing.listing_type
+  ) {
+    return false;
+  }
+
+  const wantedPlace = (wanted.place ?? "").trim().toLowerCase();
+  if (wantedPlace) {
+    const candidates = [listing.city, listing.region, listing.address]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .map((v) => v.trim().toLowerCase());
+    const placeMatch = candidates.some(
+      (c) => c === wantedPlace || c.includes(wantedPlace) || wantedPlace.includes(c),
+    );
+    if (!placeMatch) {
+      return false;
+    }
+  }
+
+  if (wanted.budget != null && Number.isFinite(Number(wanted.budget)) && Number(wanted.budget) > 0) {
+    if (Number(listing.price) > Number(wanted.budget)) {
+      return false;
+    }
+  }
+
+  if (
+    (wanted.property_type === "house" || wanted.property_type === "apartment") &&
+    wanted.bedrooms != null &&
+    Number(wanted.bedrooms) > 0
+  ) {
+    const prop = Array.isArray(listing.property_details)
+      ? listing.property_details[0]
+      : listing.property_details;
+    if (prop?.bedrooms == null || Number(prop.bedrooms) < Number(wanted.bedrooms)) {
+      return false;
+    }
+  }
+
+  return true;
+}
 
 export function loadAdminDemoData<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;

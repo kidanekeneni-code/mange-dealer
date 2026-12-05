@@ -9,25 +9,29 @@ import {
   DEMO_ADMIN_NOTIFS_KEY,
   DEMO_ADMIN_NOTES_KEY,
   DEMO_ADMIN_REQUESTS_KEY,
+  DEMO_ADMIN_WANTED_KEY,
   initialDemoAdminMeetings,
   initialDemoAdminNotes,
   initialDemoAdminNotifications,
   initialDemoAdminRequests,
+  initialDemoWantedRequests,
   loadAdminDemoData,
   saveAdminDemoData,
 } from "../../data/adminDemo";
 import {
-  ApiClientError,
   createAdminNoteApi,
   deleteAdminNoteApi,
   getAdminNotesApi,
+  getAdminWantedRequestsApi,
   getMeetings,
   getNotifications,
   getRequests,
   type ApiAdminNote,
   type ApiClientRequest,
   type ApiMeeting,
+  type ApiWantedRequest,
 } from "../../lib/api";
+import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
@@ -257,7 +261,7 @@ function buildWantedEntries(
 
 function AdminWorkdayContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const w = extra.adminWorkday;
 
@@ -269,21 +273,26 @@ function AdminWorkdayContent() {
     key: string;
     meetings: ApiMeeting[];
     requests: ApiClientRequest[];
+    wantedRequests: ApiWantedRequest[];
     unreadNotifications: number;
-    error: string | null;
+    rawError: unknown | null;
   }>({
     key: "",
     meetings: [],
     requests: [],
+    wantedRequests: [],
     unreadNotifications: 0,
-    error: null,
+    rawError: null,
   });
 
   const [notes, setNotes] = useState<ApiAdminNote[]>([]);
   const [noteInput, setNoteInput] = useState("");
   const [savingNote, setSavingNote] = useState(false);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
-  const [noteError, setNoteError] = useState<string | null>(null);
+  const [noteErrorState, setNoteErrorState] = useState<{
+    error: unknown;
+    context: "saveNote" | "deleteNote";
+  } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -307,13 +316,18 @@ function AdminWorkdayContent() {
           DEMO_ADMIN_NOTES_KEY,
           initialDemoAdminNotes,
         );
+        const demoWanted = loadAdminDemoData(
+          DEMO_ADMIN_WANTED_KEY,
+          initialDemoWantedRequests,
+        );
         setNotes(demoNotes);
         setState({
           key: requestKey,
           meetings: demoMeetings,
           requests: demoRequests,
+          wantedRequests: demoWanted,
           unreadNotifications: demoNotifs.filter((n) => !n.is_read).length,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -328,30 +342,41 @@ function AdminWorkdayContent() {
         message: "",
         data: [] as ApiAdminNote[],
       })),
+      getAdminWantedRequestsApi({ page: 1, limit: 50, signal: controller.signal }).catch(
+        () => ({
+          success: true,
+          message: "",
+          data: [] as ApiWantedRequest[],
+          pagination: {
+            page: 1,
+            limit: 50,
+            totalWantedRequests: 0,
+            totalPages: 0,
+          },
+        }),
+      ),
     ])
-      .then(([meetingsRes, requestsRes, notifsRes, notesRes]) => {
+      .then(([meetingsRes, requestsRes, notifsRes, notesRes, wantedRes]) => {
         if (controller.signal.aborted) return;
         setNotes(notesRes.data ?? []);
         setState({
           key: requestKey,
           meetings: meetingsRes.data,
           requests: requestsRes.data,
+          wantedRequests: wantedRes.data ?? [],
           unreadNotifications: notifsRes.unreadCount ?? 0,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not load your schedule right now.";
         setState({
           key: requestKey,
           meetings: [],
           requests: [],
+          wantedRequests: [],
           unreadNotifications: 0,
-          error: message,
+          rawError: err,
         });
       });
 
@@ -359,6 +384,16 @@ function AdminWorkdayContent() {
   }, [isDemoMode, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadDashboard")
+    : null;
+  const noteError = noteErrorState
+    ? getFriendlyErrorMessage(
+        noteErrorState.error,
+        language,
+        noteErrorState.context,
+      )
+    : null;
   const todayStr = getLocalDateString(0);
   const weekEndStr = getLocalDateString(6);
   const monthEndStr = getLocalDateString(29);
@@ -430,7 +465,7 @@ function AdminWorkdayContent() {
     event.preventDefault();
     const content = noteInput.trim();
     if (!content) return;
-    setNoteError(null);
+    setNoteErrorState(null);
     setSavingNote(true);
 
     if (isDemoMode) {
@@ -454,16 +489,14 @@ function AdminWorkdayContent() {
       setNotes((prev) => [res.data, ...prev]);
       setNoteInput("");
     } catch (err: unknown) {
-      setNoteError(
-        err instanceof ApiClientError ? err.message : w.noteErrorSave,
-      );
+      setNoteErrorState({ error: err, context: "saveNote" });
     } finally {
       setSavingNote(false);
     }
   }
 
   async function handleDeleteNote(noteId: string) {
-    setNoteError(null);
+    setNoteErrorState(null);
     setDeletingNoteId(noteId);
 
     if (isDemoMode) {
@@ -478,9 +511,7 @@ function AdminWorkdayContent() {
       await deleteAdminNoteApi(noteId);
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
     } catch (err: unknown) {
-      setNoteError(
-        err instanceof ApiClientError ? err.message : w.noteErrorDelete,
-      );
+      setNoteErrorState({ error: err, context: "deleteNote" });
     } finally {
       setDeletingNoteId(null);
     }
@@ -533,12 +564,12 @@ function AdminWorkdayContent() {
             </button>
           </div>
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-400/35 bg-red-500/15 px-5 py-4"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}
@@ -864,6 +895,215 @@ function AdminWorkdayContent() {
               </section>
             </div>
           </div>
+
+          {/* WANTED REQUESTS — What clients are looking for */}
+          <section
+            aria-labelledby="admin-wanted-requests-heading"
+            className="mt-6 rounded-2xl border border-white/10 bg-[#111319]/90 p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <p
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: colors.brightRed }}
+                >
+                  {extra.wanted.adminSectionEyebrow}
+                </p>
+                <h2
+                  id="admin-wanted-requests-heading"
+                  className="font-heading mt-1 text-xl font-black text-white sm:text-2xl"
+                >
+                  {extra.wanted.adminSectionTitle}
+                </h2>
+                <p className="mt-1 text-xs text-gray-300">
+                  {extra.wanted.adminSectionSubtitle}
+                </p>
+              </div>
+
+              <span className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-1.5 text-xs font-bold tabular-nums text-white">
+                {loading
+                  ? "—"
+                  : `${state.wantedRequests.length} ${
+                      state.wantedRequests.length === 1
+                        ? extra.wanted.adminCountSingle
+                        : extra.wanted.adminCountPlural
+                    }`}
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="mt-4 space-y-3">
+                <div className="h-20 animate-pulse rounded-xl bg-white/[0.06]" />
+                <div className="h-20 animate-pulse rounded-xl bg-white/[0.06]" />
+              </div>
+            ) : state.wantedRequests.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-white/10 bg-black/30 px-4 py-6 text-center text-sm text-gray-300">
+                {extra.wanted.adminEmpty}
+              </p>
+            ) : (
+              <div
+                data-testid="admin-client-wanted-list"
+                className="mt-4 grid gap-4 md:grid-cols-2"
+              >
+                {state.wantedRequests.map((item) => {
+                  const userObj = Array.isArray(item.app_users)
+                    ? item.app_users[0]
+                    : item.app_users;
+                  const userName =
+                    userObj?.full_name || item.client_name || "Client";
+                  const userEmail = userObj?.email || item.client_email || "";
+                  const userPhone = userObj?.phone || item.client_phone || "";
+                  const typeMap = extra.wanted.types as Record<string, string>;
+                  const typeLabel =
+                    typeMap[item.property_type] ?? item.property_type;
+                  const purposeLabel =
+                    item.listing_type === "rent"
+                      ? extra.wanted.rentLabel
+                      : item.listing_type === "sale"
+                        ? extra.wanted.buySaleLabel
+                        : item.listing_type;
+                  const statusLabel =
+                    item.status === "matched"
+                      ? extra.wanted.adminStatusMatched
+                      : item.status === "closed"
+                        ? extra.wanted.adminStatusClosed
+                        : extra.wanted.adminStatusOpen;
+
+                  const budgetDisplay = item.budget_text?.trim()
+                    ? item.budget_text
+                    : item.budget != null
+                      ? `ETB ${Number(item.budget).toLocaleString()}`
+                      : extra.wanted.adminAnyBudget;
+
+                  const detailsDisplay =
+                    item.details_text === "not_important"
+                      ? extra.wanted.bedroomOptions.notImportant
+                      : item.details_text === "5+"
+                        ? extra.wanted.bedroomOptions.fivePlus
+                        : item.details_text?.trim()
+                          ? item.details_text
+                          : item.bedrooms != null
+                            ? String(item.bedrooms)
+                            : null;
+
+                  const deadlineDisplay = item.deadline_date?.trim()
+                    ? item.deadline_date.slice(0, 10)
+                    : item.deadline_option === "as_soon_as_possible"
+                      ? extra.wanted.deadlineOptions.asap
+                      : item.deadline_option === "within_1_month"
+                        ? extra.wanted.deadlineOptions.oneMonth
+                        : item.deadline_option === "within_3_months"
+                          ? extra.wanted.deadlineOptions.threeMonths
+                          : item.deadline_option === "no_rush"
+                            ? extra.wanted.deadlineOptions.noRush
+                            : item.deadline_option?.trim()
+                              ? item.deadline_option
+                              : extra.wanted.adminNoDeadline;
+
+                  return (
+                    <article
+                      key={item.id}
+                      className="flex flex-col justify-between rounded-xl border border-white/10 bg-black/35 p-4 transition hover:border-white/20"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                            <span className="rounded bg-[#E22227]/20 px-2.5 py-0.5 text-red-200">
+                              {typeLabel}
+                            </span>
+                            <span className="rounded border border-white/15 bg-white/5 px-2.5 py-0.5 text-gray-200">
+                              {purposeLabel}
+                            </span>
+                            <span
+                              className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                                item.status === "matched"
+                                  ? "bg-emerald-500/20 text-emerald-200"
+                                  : "bg-white/10 text-gray-300"
+                              }`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          <span className="font-mono text-[11px] text-gray-400 tabular-nums">
+                            {item.created_at.slice(0, 10)}
+                          </span>
+                        </div>
+
+                        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
+                          <div>
+                            <dt className="text-gray-400">
+                              {extra.wanted.adminColPlace}
+                            </dt>
+                            <dd className="font-semibold text-white">
+                              {item.place || extra.wanted.adminNoPlace}
+                            </dd>
+                          </div>
+
+                          <div>
+                            <dt className="text-gray-400">
+                              {extra.wanted.adminColBudget}
+                            </dt>
+                            <dd className="font-semibold tabular-nums text-white">
+                              {budgetDisplay}
+                            </dd>
+                          </div>
+
+                          <div>
+                            <dt className="text-gray-400">
+                              {extra.wanted.adminColDeadline}
+                            </dt>
+                            <dd className="font-semibold tabular-nums text-white">
+                              {deadlineDisplay}
+                            </dd>
+                          </div>
+
+                          {detailsDisplay && (
+                            <div>
+                              <dt className="text-gray-400">
+                                {extra.wanted.adminColBedrooms}
+                              </dt>
+                              <dd className="font-semibold tabular-nums text-white">
+                                {detailsDisplay}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+
+                        {item.message?.trim() ? (
+                          <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm leading-5 text-gray-100">
+                            {item.message}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-gray-300">
+                        <div>
+                          <span className="font-bold text-white">
+                            {userName}
+                          </span>
+                          {userPhone ? (
+                            <span className="ml-2 text-gray-300">
+                              · {userPhone}
+                            </span>
+                          ) : null}
+                          {userEmail ? (
+                            <span className="ml-2 text-gray-400">
+                              · {userEmail}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <span className="text-[11px] text-gray-400">
+                          {item.language}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
       </section>
     </main>

@@ -5,7 +5,9 @@ import { env } from "../config/env";
 import { asyncHandler } from "../utils/asyncHandler";
 import { ApiError } from "../utils/apiError";
 import { recordAuditLog } from "../services/audit.service";
+import { notifyClientsOnNewListingPublish } from "../services/notification.service";
 import { getSessionCookieToken } from "../utils/authCookie";
+import { isMissingColumnError } from "../utils/supabaseErrors";
 
 const allowedCategories = ["real_estate", "vehicle"];
 const allowedListingTypes = ["sale", "rent"];
@@ -918,15 +920,49 @@ export const updateListingStatus = asyncHandler(
       throw new ApiError(400, "Invalid listing status.");
     }
 
-    // Find the existing listing
-    const { data: listing, error: findError } = await supabase
+    // Find the existing listing (with new_listing_notified fallback if migration not yet run)
+    let hasNotifiedColumn = true;
+    let listing: {
+      id: string;
+      title: string;
+      category: string;
+      listing_type: string;
+      price: number;
+      currency: string;
+      city: string;
+      region: string | null;
+      address: string | null;
+      status: string;
+      published_at: string | null;
+      new_listing_notified?: boolean | null;
+    } | null = null;
+
+    const { data: fullListing, error: fullFindError } = await supabase
       .from("listings")
-      .select("id, category, listing_type, status, published_at")
+      .select(
+        "id, title, category, listing_type, price, currency, city, region, address, status, published_at, new_listing_notified",
+      )
       .eq("id", id)
       .maybeSingle();
 
-    if (findError) {
+    if (fullFindError && isMissingColumnError(fullFindError)) {
+      hasNotifiedColumn = false;
+      const { data: fallbackListing, error: fallbackFindError } = await supabase
+        .from("listings")
+        .select(
+          "id, title, category, listing_type, price, currency, city, region, address, status, published_at",
+        )
+        .eq("id", id)
+        .maybeSingle();
+
+      if (fallbackFindError) {
+        throw new ApiError(500, "Could not retrieve listing.");
+      }
+      listing = fallbackListing;
+    } else if (fullFindError) {
       throw new ApiError(500, "Could not retrieve listing.");
+    } else {
+      listing = fullListing;
     }
 
     if (!listing) {
@@ -969,26 +1005,124 @@ export const updateListingStatus = asyncHandler(
       }
     }
 
+    const wasAlreadyNotified =
+      Boolean(listing.new_listing_notified) || Boolean(listing.published_at);
+
+    let shouldNotifyOnPublish = status === "published" && !wasAlreadyNotified;
+
+    if (shouldNotifyOnPublish && !hasNotifiedColumn) {
+      const { data: priorAudit } = await supabase
+        .from("audit_logs")
+        .select("id")
+        .eq("action", "listing.new_published_notified")
+        .eq("entity_type", "listing")
+        .eq("entity_id", id)
+        .limit(1)
+        .maybeSingle();
+
+      if (priorAudit) {
+        shouldNotifyOnPublish = false;
+      }
+    }
+
     // Update the status
     const updates: Record<string, unknown> = {
       status,
       updated_at: new Date().toISOString(),
     };
 
-    // Record the first publication time
+    // Record the first publication time and one-time notification flag
     if (status === "published" && !listing.published_at) {
       updates.published_at = new Date().toISOString();
     }
+    if (shouldNotifyOnPublish && hasNotifiedColumn) {
+      updates.new_listing_notified = true;
+    }
 
-    const { data: updatedListing, error: updateError } = await supabase
+    let updateQuery = supabase
       .from("listings")
       .update(updates)
-      .eq("id", id)
+      .eq("id", id);
+
+    // Atomic guard against concurrent duplicate publish notifications
+    if (shouldNotifyOnPublish && hasNotifiedColumn) {
+      updateQuery = updateQuery.eq("new_listing_notified", false);
+    }
+
+    const { data: updatedListing, error: updateError } = await updateQuery
       .select()
-      .single();
+      .maybeSingle();
 
     if (updateError) {
       throw new ApiError(500, "Could not update listing status.");
+    }
+
+    if (!updatedListing) {
+      // Another concurrent publish already flipped new_listing_notified -> re-apply without notifying
+      const { data: retryListing, error: retryError } = await supabase
+        .from("listings")
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (retryError) {
+        throw new ApiError(500, "Could not update listing status.");
+      }
+
+      res.status(200).json({
+        success: true,
+        message: `Listing status changed to ${status} successfully.`,
+        data: retryListing,
+      });
+      return;
+    }
+
+    let notificationResult = { notifiedCount: 0, matchedClientCount: 0 };
+
+    if (shouldNotifyOnPublish) {
+      let propertyType: string | null = null;
+      let bedrooms: number | null = null;
+
+      if (listing.category === "real_estate") {
+        const { data: propDetails } = await supabase
+          .from("property_details")
+          .select("property_type, bedrooms")
+          .eq("listing_id", id)
+          .maybeSingle();
+        propertyType = propDetails?.property_type ?? null;
+        bedrooms =
+          typeof propDetails?.bedrooms === "number"
+            ? propDetails.bedrooms
+            : null;
+      }
+
+      notificationResult = await notifyClientsOnNewListingPublish({
+        listingId: listing.id,
+        title: listing.title,
+        category: listing.category as "real_estate" | "vehicle",
+        listingType: listing.listing_type as "sale" | "rent",
+        propertyType,
+        bedrooms,
+        price: Number(listing.price),
+        currency: listing.currency || "ETB",
+        city: listing.city,
+        region: listing.region,
+        address: listing.address,
+        excludeUserId: res.locals.auth?.userId ?? null,
+      });
+
+      await recordAuditLog({
+        actorId: res.locals.auth?.userId ?? null,
+        action: "listing.new_published_notified",
+        entityType: "listing",
+        entityId: id,
+        details: {
+          notifiedCount: notificationResult.notifiedCount,
+          matchedClientCount: notificationResult.matchedClientCount,
+        },
+        req,
+      });
     }
 
     await recordAuditLog({
@@ -1007,6 +1141,8 @@ export const updateListingStatus = asyncHandler(
       success: true,
       message: `Listing status changed to ${status} successfully.`,
       data: updatedListing,
+      notifiedCount: notificationResult.notifiedCount,
+      matchedClientCount: notificationResult.matchedClientCount,
     });
   },
 );

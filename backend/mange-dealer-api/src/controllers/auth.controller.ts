@@ -9,11 +9,13 @@ import {
   setSessionCookie,
   verifyCookieCsrfOrigin,
 } from "../utils/authCookie";
+import { isMissingColumnError } from "../utils/supabaseErrors";
+import { normalizeSupportedLanguage } from "../utils/wantedMatching";
 
 // CLIENT REGISTRATION
 export const register: RequestHandler = async (req, res, next) => {
   try {
-    const { fullName, email, password, phone } = req.body ?? {};
+    const { fullName, email, password, phone, language } = req.body ?? {};
 
     // Validate required fields
     if (!fullName || !email || !password) {
@@ -86,11 +88,13 @@ export const register: RequestHandler = async (req, res, next) => {
       cleanPhone = phone.trim() || null;
     }
 
+    const preferredLanguage = normalizeSupportedLanguage(language);
+
     // Hash the password before saving it
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Always create a client account
-    const { data, error } = await supabase
+    // Always create a client account (gracefully omit preferred_language if live DB has not run migration yet)
+    let { data, error } = await supabase
       .from("app_users")
       .insert({
         full_name: cleanName,
@@ -98,12 +102,31 @@ export const register: RequestHandler = async (req, res, next) => {
         phone: cleanPhone,
         password_hash: passwordHash,
         role: "client",
+        preferred_language: preferredLanguage,
       })
-      .select("id, full_name, email, phone, role, created_at")
+      .select("id, full_name, email, phone, role, preferred_language, created_at")
       .single();
 
-    if (error) {
-      if (error.code === "23505") {
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from("app_users")
+        .insert({
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          password_hash: passwordHash,
+          role: "client",
+        })
+        .select("id, full_name, email, phone, role, created_at")
+        .single();
+      data = retry.data
+        ? { ...retry.data, preferred_language: preferredLanguage }
+        : null;
+      error = retry.error;
+    }
+
+    if (error || !data) {
+      if (error?.code === "23505") {
         res.status(409).json({
           success: false,
           message: "An account with this email already exists.",
@@ -158,14 +181,28 @@ export const login: RequestHandler = async (req, res, next) => {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // Find the account
-    const { data: user, error } = await supabase
+    // Find the account (with preferred_language fallback if column not yet migrated)
+    let { data: user, error } = await supabase
       .from("app_users")
       .select(
-        "id, full_name, email, phone, password_hash, role, is_active, created_at",
+        "id, full_name, email, phone, password_hash, role, preferred_language, is_active, created_at",
       )
       .eq("email", cleanEmail)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from("app_users")
+        .select(
+          "id, full_name, email, phone, password_hash, role, is_active, created_at",
+        )
+        .eq("email", cleanEmail)
+        .maybeSingle();
+      user = retry.data
+        ? { ...retry.data, preferred_language: "English" }
+        : null;
+      error = retry.error;
+    }
 
     if (error) {
       console.error("Login database error:", error);
@@ -212,6 +249,7 @@ export const login: RequestHandler = async (req, res, next) => {
       email: user.email,
       phone: user.phone,
       role: user.role,
+      preferred_language: normalizeSupportedLanguage(user.preferred_language),
       created_at: user.created_at,
     };
 
@@ -238,11 +276,25 @@ export const getCurrentUser: RequestHandler = async (_req, res, next) => {
       return;
     }
 
-    const { data: user, error } = await supabase
+    let { data: user, error } = await supabase
       .from("app_users")
-      .select("id, full_name, email, phone, role, created_at")
+      .select(
+        "id, full_name, email, phone, role, preferred_language, created_at",
+      )
       .eq("id", userId)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from("app_users")
+        .select("id, full_name, email, phone, role, created_at")
+        .eq("id", userId)
+        .maybeSingle();
+      user = retry.data
+        ? { ...retry.data, preferred_language: "English" }
+        : null;
+      error = retry.error;
+    }
 
     if (error) {
       console.error("Get current user error:", error);
@@ -264,7 +316,75 @@ export const getCurrentUser: RequestHandler = async (_req, res, next) => {
 
     res.status(200).json({
       success: true,
-      user,
+      user: {
+        ...user,
+        preferred_language: normalizeSupportedLanguage(user.preferred_language),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// UPDATE PREFERRED LANGUAGE FOR SIGNED-IN USER
+export const updatePreferredLanguage: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const userId = res.locals.auth?.userId;
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const { language } = req.body ?? {};
+    const valid =
+      language === "English" ||
+      language === "Afaan Oromo" ||
+      language === "አማርኛ";
+
+    if (!valid) {
+      res.status(400).json({
+        success: false,
+        message: "Language must be English, Afaan Oromo, or አማርኛ.",
+      });
+      return;
+    }
+
+    const { error } = await supabase
+      .from("app_users")
+      .update({ preferred_language: language })
+      .eq("id", userId);
+
+    if (error) {
+      if (isMissingColumnError(error)) {
+        res.status(200).json({
+          success: true,
+          message: "Language preference noted.",
+          language,
+          persisted: false,
+        });
+        return;
+      }
+
+      console.error("Update language error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Unable to update language preference.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Language preference saved.",
+      language,
+      persisted: true,
     });
   } catch (error) {
     next(error);

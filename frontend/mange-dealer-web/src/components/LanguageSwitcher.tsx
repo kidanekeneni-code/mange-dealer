@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { isApiConfigured, updatePreferredLanguageApi } from "../lib/api";
 import {
   SUPPORTED_LANGUAGES,
   useTranslations,
@@ -125,6 +126,11 @@ export default function LanguageSwitcher({
     event.stopPropagation();
     setLanguage(next);
     closeMenu(true);
+    if (isApiConfigured()) {
+      updatePreferredLanguageApi(next).catch(() => {
+        // Ignore when guest or offline
+      });
+    }
   }
 
   function handleOptionKeyDown(

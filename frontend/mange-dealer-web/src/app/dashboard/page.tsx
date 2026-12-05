@@ -16,7 +16,6 @@ import {
   loadDemoItems,
 } from "../../data/clientDemo";
 import {
-  ApiClientError,
   getMeetings,
   getNotifications,
   getRequests,
@@ -25,6 +24,7 @@ import {
   type ApiMeeting,
   type ApiNotification,
 } from "../../lib/api";
+import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
@@ -47,7 +47,7 @@ type OverviewData = {
 type OverviewState = {
   key: string;
   data: OverviewData | null;
-  error: string | null;
+  rawErrors: unknown[];
 };
 
 function readDemoOverview(): OverviewData {
@@ -98,7 +98,7 @@ function statusTone(status: string): string {
 
 function DashboardOverviewContent() {
   const { user, isDemoMode } = useClientAuth();
-  const { t } = useTranslations();
+  const { t, language } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.client;
   const [reloadTick, setReloadTick] = useState(0);
@@ -107,7 +107,7 @@ function DashboardOverviewContent() {
   const [state, setState] = useState<OverviewState>({
     key: "",
     data: null,
-    error: null,
+    rawErrors: [],
   });
 
   useEffect(() => {
@@ -119,7 +119,7 @@ function DashboardOverviewContent() {
         setState({
           key: requestKey,
           data: readDemoOverview(),
-          error: null,
+          rawErrors: [],
         });
       });
       return () => controller.abort();
@@ -133,17 +133,9 @@ function DashboardOverviewContent() {
     ]).then(([savedResult, requestsResult, meetingsResult, notificationsResult]) => {
       if (controller.signal.aborted) return;
 
-      const errors: string[] = [];
+      const rawErrors: unknown[] = [];
       const collectError = (reason: unknown) => {
-        const msg =
-          reason instanceof ApiClientError
-            ? reason.status === 503
-              ? "Database is temporarily unavailable (503)."
-              : reason.message
-            : "Could not load part of your dashboard.";
-        if (!errors.includes(msg)) {
-          errors.push(msg);
-        }
+        rawErrors.push(reason);
       };
 
       const savedData =
@@ -192,7 +184,7 @@ function DashboardOverviewContent() {
               .slice(0, 3) ?? [],
           recentNotifications: notificationsValue?.data.slice(0, 3) ?? [],
         },
-        error: errors.length > 0 ? errors.join(" • ") : null,
+        rawErrors,
       });
     });
 
@@ -201,7 +193,14 @@ function DashboardOverviewContent() {
 
   const loading = state.key !== requestKey;
   const overview = state.data;
-  const error = state.error;
+  const errorMessages = Array.from(
+    new Set(
+      state.rawErrors.map((err) =>
+        getFriendlyErrorMessage(err, language, "loadDashboard"),
+      ),
+    ),
+  );
+  const error = errorMessages.length > 0 ? errorMessages.join(" • ") : null;
 
   const kpiCards = [
     {

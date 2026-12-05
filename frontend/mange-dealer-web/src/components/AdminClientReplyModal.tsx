@@ -12,6 +12,7 @@ import {
   type ReplyReasonId,
   type ReplyTargetContext,
 } from "../lib/clientReplyEmail";
+import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useExtraTranslations } from "../lib/i18nExtra";
 import type { Language } from "../lib/language";
 
@@ -155,11 +156,7 @@ export default function AdminClientReplyModal({
       });
       setSentResult(result);
     } catch (err: unknown) {
-      setSendError(
-        err instanceof Error
-          ? err.message
-          : "Could not send reply. Please try again.",
-      );
+      setSendError(getFriendlyErrorMessage(err, uiLanguage, "sendReply"));
     } finally {
       setSending(false);
     }

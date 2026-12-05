@@ -8,8 +8,10 @@ import PublicNavbar from "../../../components/PublicNavbar";
 import {
   getPublicContactSettings,
   isApiConfigured,
+  isOfflineError,
   type ApiContactSettings,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 
 const colors = {
@@ -31,19 +33,19 @@ type ContactLoadState =
   | {
       status: "loading";
       settings: ApiContactSettings;
-      error: string | null;
+      rawError: unknown;
       isFallback: boolean;
     }
   | {
       status: "live";
       settings: ApiContactSettings;
-      error: null;
+      rawError: null;
       isFallback: false;
     }
   | {
       status: "fallback";
       settings: ApiContactSettings;
-      error: string | null;
+      rawError: unknown;
       isFallback: true;
     };
 
@@ -52,7 +54,7 @@ function getInitialContactState(): ContactLoadState {
     return {
       status: "fallback",
       settings: FALLBACK_CONTACT_SETTINGS,
-      error: null,
+      rawError: null,
       isFallback: true,
     };
   }
@@ -60,7 +62,7 @@ function getInitialContactState(): ContactLoadState {
   return {
     status: "loading",
     settings: {},
-    error: null,
+    rawError: null,
     isFallback: false,
   };
 }
@@ -100,7 +102,7 @@ function buildSafeHref(kind: string, rawValue: string): string | null {
 }
 
 export default function AboutContactPage() {
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const copy = t.aboutContact;
 
   const [loadState, setLoadState] = useState<ContactLoadState>(
@@ -122,22 +124,17 @@ export default function AboutContactPage() {
         setLoadState({
           status: "live",
           settings: response.data ?? {},
-          error: null,
+          rawError: null,
           isFallback: false,
         });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
 
-        const reason =
-          err instanceof Error
-            ? err.message
-            : "Could not reach contact settings service.";
-
         setLoadState({
           status: "fallback",
           settings: FALLBACK_CONTACT_SETTINGS,
-          error: reason,
+          rawError: err,
           isFallback: true,
         });
       });
@@ -152,7 +149,7 @@ export default function AboutContactPage() {
     setLoadState({
       status: "loading",
       settings: {},
-      error: null,
+      rawError: null,
       isFallback: false,
     });
     setRetryCount((prev) => prev + 1);
@@ -252,8 +249,14 @@ export default function AboutContactPage() {
               className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-950/50 px-5 py-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
             >
               <p>
-                {loadState.error
-                  ? `${copy.fallbackWithErrorPrefix} (${loadState.error}).`
+                {loadState.rawError
+                  ? isOfflineError(loadState.rawError)
+                    ? getFriendlyErrorMessage(
+                        loadState.rawError,
+                        language,
+                        "loadContact",
+                      )
+                    : `${copy.fallbackWithErrorPrefix}.`
                   : copy.fallbackNoApi}
               </p>
 

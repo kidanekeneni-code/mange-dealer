@@ -15,7 +15,6 @@ import {
   saveDemoItems,
 } from "../../../data/clientDemo";
 import {
-  ApiClientError,
   getMeetings,
   rescheduleMeetingApi,
   updateMeetingStatusApi,
@@ -23,8 +22,15 @@ import {
   type ApiMeetingMode,
   type ApiMeetingStatus,
 } from "../../../lib/api";
+import {
+  getFriendlyErrorMessage,
+  type FriendlyErrorContext,
+} from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
-import { useExtraTranslations } from "../../../lib/i18nExtra";
+import {
+  useExtraTranslations,
+  type ExtraTranslations,
+} from "../../../lib/i18nExtra";
 
 const colors = {
   brightRed: "#E22227",
@@ -81,9 +87,20 @@ type RescheduleDraft = {
   note: string;
 };
 
+type MeetingFeedbackState =
+  | {
+      kind: "success" | "error";
+      messageKey: keyof ExtraTranslations["messages"] | "pastDateRejected";
+    }
+  | {
+      kind: "error";
+      rawError: unknown;
+      context: FriendlyErrorContext;
+    };
+
 function MeetingsContent() {
   const { user, isDemoMode } = useClientAuth();
-  const { t } = useTranslations();
+  const { t, language } = useTranslations();
   const { extra } = useExtraTranslations();
 
   const [statusFilter, setStatusFilter] = useState<"all" | ApiMeetingStatus>(
@@ -97,17 +114,15 @@ function MeetingsContent() {
     useState<RescheduleDraft | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedbackState, setFeedbackState] =
+    useState<MeetingFeedbackState | null>(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${statusFilter}:${reloadTick}`;
   const [state, setState] = useState<{
     key: string;
     items: ApiMeeting[];
-    error: string | null;
-  }>({ key: "", items: [], error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,7 +141,7 @@ function MeetingsContent() {
         setState({
           key: requestKey,
           items: sortChronologically(filtered),
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -143,21 +158,15 @@ function MeetingsContent() {
         setState({
           key: requestKey,
           items: sortChronologically(res.data),
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          err instanceof ApiClientError
-            ? err.status === 503
-              ? "Database is temporarily unavailable (503). Could not load your meetings."
-              : err.message
-            : "Could not load your meetings. Please try again.";
         setState({
           key: requestKey,
           items: [],
-          error: message,
+          rawError: err,
         });
       });
 
@@ -166,6 +175,24 @@ function MeetingsContent() {
 
   const loading = state.key !== requestKey;
   const meetings = state.items;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadMeetings")
+    : null;
+  const feedback = feedbackState
+    ? {
+        kind: feedbackState.kind,
+        text:
+          "rawError" in feedbackState
+            ? getFriendlyErrorMessage(
+                feedbackState.rawError,
+                language,
+                feedbackState.context,
+              )
+            : feedbackState.messageKey === "pastDateRejected"
+              ? t.meetings.pastDateRejected
+              : extra.messages[feedbackState.messageKey],
+      }
+    : null;
 
   const visibleMeetings = useMemo(() => {
     if (!selectedDate) return meetings;
@@ -194,7 +221,7 @@ function MeetingsContent() {
   };
 
   function openReschedule(meeting: ApiMeeting) {
-    setFeedback(null);
+    setFeedbackState(null);
     setConfirmCancelId(null);
     setRescheduleDraft({
       id: meeting.id,
@@ -209,12 +236,12 @@ function MeetingsContent() {
   async function handleRescheduleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rescheduleDraft) return;
-    setFeedback(null);
+    setFeedbackState(null);
 
     if (!rescheduleDraft.date || !rescheduleDraft.time) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: t.meetings.pastDateRejected,
+        messageKey: "pastDateRejected",
       });
       return;
     }
@@ -222,17 +249,17 @@ function MeetingsContent() {
     if (
       !isStrictlyFutureDateTime(rescheduleDraft.date, rescheduleDraft.time)
     ) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: t.meetings.pastDateRejected,
+        messageKey: "pastDateRejected",
       });
       return;
     }
 
     if (rescheduleDraft.location.trim().length < 2) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: "Please enter a valid meeting location.",
+        messageKey: "invalidMeetingLocation",
       });
       return;
     }
@@ -258,9 +285,9 @@ function MeetingsContent() {
       );
       saveDemoItems(DEMO_MEETINGS_STORAGE_KEY, updated);
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting rescheduled in Demo Preview Mode.",
+        messageKey: "meetingRescheduledDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -276,18 +303,16 @@ function MeetingsContent() {
         note: rescheduleDraft.note.trim() || undefined,
       });
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting rescheduled successfully.",
+        messageKey: "meetingRescheduledSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not reschedule this meeting.",
+        rawError: err,
+        context: "rescheduleMeeting",
       });
     } finally {
       setBusyId(null);
@@ -295,7 +320,7 @@ function MeetingsContent() {
   }
 
   async function handleCancelMeeting(meetingId: string) {
-    setFeedback(null);
+    setFeedbackState(null);
     setBusyId(meetingId);
 
     if (isDemoMode) {
@@ -309,9 +334,9 @@ function MeetingsContent() {
       saveDemoItems(DEMO_MEETINGS_STORAGE_KEY, updated);
       setConfirmCancelId(null);
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting cancelled in Demo Preview Mode.",
+        messageKey: "meetingCancelledDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -322,18 +347,16 @@ function MeetingsContent() {
       await updateMeetingStatusApi(meetingId, "cancelled");
       setConfirmCancelId(null);
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting cancelled.",
+        messageKey: "meetingCancelledSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not cancel this meeting.",
+        rawError: err,
+        context: "cancelMeeting",
       });
     } finally {
       setBusyId(null);
@@ -464,12 +487,12 @@ function MeetingsContent() {
             </div>
           )}
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

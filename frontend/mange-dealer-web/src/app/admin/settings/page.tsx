@@ -13,11 +13,12 @@ import {
   saveAdminDemoData,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   getPublicContactSettings,
   updateContactSettingsApi,
   type ApiContactFieldKey,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
+import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
 const colors = {
@@ -75,18 +76,26 @@ const EMPTY_VALUES: SettingsFormValues = {
 
 function AdminSettingsContent() {
   const { user, isDemoMode } = useAdminAuth();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
   const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedbackState, setFeedbackState] = useState<
+    | {
+        kind: "success";
+        key: "settingsUpdatedDemo" | "settingsUpdatedSuccess";
+      }
+    | {
+        kind: "error";
+        error: unknown;
+      }
+    | null
+  >(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${reloadTick}`;
   const [loadedKey, setLoadedKey] = useState("");
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadRawError, setLoadRawError] = useState<unknown | null>(null);
   const [values, setValues] = useState<SettingsFormValues>(EMPTY_VALUES);
   const [publishedFields, setPublishedFields] =
     useState<ApiContactFieldKey[]>(DEFAULT_PUBLISHED);
@@ -111,7 +120,7 @@ function AdminSettingsContent() {
             ? demo.published_fields
             : DEFAULT_PUBLISHED,
         );
-        setLoadError(null);
+        setLoadRawError(null);
         setLoadedKey(requestKey);
       });
       return () => controller.abort();
@@ -136,18 +145,12 @@ function AdminSettingsContent() {
         setPublishedFields(
           detectedPublished.length > 0 ? detectedPublished : DEFAULT_PUBLISHED,
         );
-        setLoadError(null);
+        setLoadRawError(null);
         setLoadedKey(requestKey);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(
-          err instanceof ApiClientError
-            ? err.status === 503
-              ? "Database is temporarily unavailable (503). Could not load contact settings."
-              : err.message
-            : "Could not load contact settings.",
-        );
+        setLoadRawError(err);
         setLoadedKey(requestKey);
       });
 
@@ -155,6 +158,21 @@ function AdminSettingsContent() {
   }, [isDemoMode, requestKey]);
 
   const loading = loadedKey !== requestKey;
+  const loadError = loadRawError
+    ? getFriendlyErrorMessage(loadRawError, language, "loadSettings")
+    : null;
+  const feedback = feedbackState
+    ? feedbackState.kind === "success"
+      ? { kind: "success" as const, text: extra.messages[feedbackState.key] }
+      : {
+          kind: "error" as const,
+          text: getFriendlyErrorMessage(
+            feedbackState.error,
+            language,
+            "saveSettings",
+          ),
+        }
+    : null;
 
   function togglePublished(field: ApiContactFieldKey) {
     setPublishedFields((prev) =>
@@ -166,7 +184,7 @@ function AdminSettingsContent() {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFeedback(null);
+    setFeedbackState(null);
     setSaving(true);
 
     // Only send published fields + publishedFields list
@@ -194,9 +212,9 @@ function AdminSettingsContent() {
         updated_at: new Date().toISOString(),
       };
       saveAdminDemoData(DEMO_ADMIN_SETTINGS_KEY, updated);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Published contact settings updated in Admin Demo Preview Mode.",
+        key: "settingsUpdatedDemo",
       });
       setSaving(false);
       return;
@@ -207,17 +225,14 @@ function AdminSettingsContent() {
       if (Array.isArray(res.data?.published_fields)) {
         setPublishedFields(res.data.published_fields);
       }
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Contact settings saved and published to the public Contact page.",
+        key: "settingsUpdatedSuccess",
       });
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not save contact settings.",
+        error: err,
       });
     } finally {
       setSaving(false);
@@ -280,9 +295,16 @@ function AdminSettingsContent() {
           {loadError && (
             <div
               role="alert"
-              className="mt-6 rounded-2xl border border-red-400/35 bg-red-500/15 p-5 text-sm text-red-100"
+              className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              {loadError}
+              <p className="text-sm text-red-100">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="cursor-pointer rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase text-white"
+              >
+                {t.common.retry}
+              </button>
             </div>
           )}
 

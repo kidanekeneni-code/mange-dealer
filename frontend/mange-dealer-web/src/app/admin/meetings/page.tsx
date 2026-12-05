@@ -26,7 +26,6 @@ import {
   type DemoEmailReplyRecord,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   createMeetingApi,
   getAdminListings,
   getMeetings,
@@ -47,6 +46,7 @@ import type {
   ReplyReasonId,
   ReplyTargetContext,
 } from "../../../lib/clientReplyEmail";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 import type { Language } from "../../../lib/language";
@@ -110,11 +110,23 @@ type RescheduleDraft = {
   note: string;
 };
 
+type MeetingFeedbackKey =
+  | "meetingSelectRequestOrListing"
+  | "meetingLocationRequired"
+  | "meetingMapLinkInvalid"
+  | "meetingDeadlinePast"
+  | "meetingScheduledDemo"
+  | "meetingScheduledSuccess"
+  | "meetingRescheduledDemo"
+  | "meetingRescheduledAdmin"
+  | "meetingStatusDemo"
+  | "meetingStatusSuccess";
+
 function AdminMeetingsContent() {
   const searchParams = useSearchParams();
   const initialRequestId = searchParams.get("requestId")?.trim() ?? "";
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
   const replyCopy = extra.adminReply;
@@ -157,10 +169,16 @@ function AdminMeetingsContent() {
   const [recordedReplies, setRecordedReplies] = useState<
     DemoEmailReplyRecord[]
   >([]);
-  const [feedback, setFeedback] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedbackState, setFeedbackState] = useState<
+    | { kind: "success" | "error"; key: MeetingFeedbackKey }
+    | { kind: "pastDate" }
+    | {
+        kind: "error";
+        error: unknown;
+        context: "scheduleMeeting" | "rescheduleMeeting" | "updateMeeting";
+      }
+    | null
+  >(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${statusFilter}:${page}:${reloadTick}`;
   const [state, setState] = useState<{
@@ -168,8 +186,8 @@ function AdminMeetingsContent() {
     items: ApiMeeting[];
     totalPages: number;
     totalMeetings: number;
-    error: string | null;
-  }>({ key: "", items: [], totalPages: 1, totalMeetings: 0, error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], totalPages: 1, totalMeetings: 0, rawError: null });
 
   // Load lookup options (requests + listings)
   useEffect(() => {
@@ -233,7 +251,7 @@ function AdminMeetingsContent() {
           items: sortChronologically(filtered),
           totalPages: 1,
           totalMeetings: filtered.length,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -252,7 +270,7 @@ function AdminMeetingsContent() {
           items: sortChronologically(res.data),
           totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
           totalMeetings: res.pagination?.totalMeetings ?? res.data.length,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -262,12 +280,7 @@ function AdminMeetingsContent() {
           items: [],
           totalPages: 1,
           totalMeetings: 0,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load meetings."
-                : err.message
-              : "Could not load meetings.",
+          rawError: err,
         });
       });
 
@@ -275,6 +288,23 @@ function AdminMeetingsContent() {
   }, [isDemoMode, statusFilter, page, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadMeetings")
+    : null;
+  const feedback = feedbackState
+    ? "key" in feedbackState
+      ? { kind: feedbackState.kind, text: extra.messages[feedbackState.key] }
+      : feedbackState.kind === "pastDate"
+        ? { kind: "error" as const, text: t.meetings.pastDateRejected }
+        : {
+            kind: "error" as const,
+            text: getFriendlyErrorMessage(
+              feedbackState.error,
+              language,
+              feedbackState.context,
+            ),
+          }
+    : null;
 
   const visibleMeetings = useMemo(() => {
     if (!selectedDate) return state.items;
@@ -321,44 +351,41 @@ function AdminMeetingsContent() {
 
   async function handleScheduleMeeting(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFeedback(null);
+    setFeedbackState(null);
 
     if (!requestId && !listingId) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: "Select a linked client request or listing before scheduling.",
+        key: "meetingSelectRequestOrListing",
       });
       return;
     }
 
     if (!date || !time || !isStrictlyFutureDateTime(date, time)) {
-      setFeedback({
-        kind: "error",
-        text: t.meetings.pastDateRejected,
-      });
+      setFeedbackState({ kind: "pastDate" });
       return;
     }
 
     if (mode === "in_person" && location.trim().length < 2) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: "Location is required for an in-person meeting.",
+        key: "meetingLocationRequired",
       });
       return;
     }
 
     if (mapLink.trim() && !isSafeHttpUrl(mapLink)) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: "Map link must start with http:// or https://.",
+        key: "meetingMapLinkInvalid",
       });
       return;
     }
 
     if (dealDeadline && dealDeadline < getTodayDateString()) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text: "Deal deadline cannot be in the past.",
+        key: "meetingDeadlinePast",
       });
       return;
     }
@@ -377,7 +404,9 @@ function AdminMeetingsContent() {
         request_id: requestId || null,
         listing_id: listingId || matchedReq?.listing_id || null,
         client_name:
-          clientName.trim() || matchedReq?.client_name || "Demo Client",
+          clientName.trim() ||
+          matchedReq?.client_name ||
+          extra.messages.demoClientFallback,
         phone: phone.trim() || matchedReq?.phone || "+251 900 000 000",
         meeting_type: meetingType.trim() || "Viewing Appointment",
         mode,
@@ -401,9 +430,9 @@ function AdminMeetingsContent() {
           : null,
       };
       saveAdminDemoData(DEMO_ADMIN_MEETINGS_KEY, [newMtg, ...allDemo]);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting scheduled in Admin Demo Preview Mode.",
+        key: "meetingScheduledDemo",
       });
       setDate("");
       setLocation("");
@@ -429,9 +458,9 @@ function AdminMeetingsContent() {
         clientName: clientName.trim() || undefined,
         phone: phone.trim() || undefined,
       });
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting scheduled. The client has been notified.",
+        key: "meetingScheduledSuccess",
       });
       setDate("");
       setLocation("");
@@ -439,12 +468,10 @@ function AdminMeetingsContent() {
       setNote("");
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not schedule meeting.",
+        error: err,
+        context: "scheduleMeeting",
       });
     } finally {
       setCreating(false);
@@ -454,13 +481,10 @@ function AdminMeetingsContent() {
   async function handleRescheduleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rescheduleDraft) return;
-    setFeedback(null);
+    setFeedbackState(null);
 
     if (!isStrictlyFutureDateTime(rescheduleDraft.date, rescheduleDraft.time)) {
-      setFeedback({
-        kind: "error",
-        text: t.meetings.pastDateRejected,
-      });
+      setFeedbackState({ kind: "pastDate" });
       return;
     }
 
@@ -487,9 +511,9 @@ function AdminMeetingsContent() {
         ),
       );
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting rescheduled in Demo Preview Mode.",
+        key: "meetingRescheduledDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -505,18 +529,16 @@ function AdminMeetingsContent() {
         note: rescheduleDraft.note.trim() || undefined,
       });
       setRescheduleDraft(null);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: "Meeting rescheduled and client notified.",
+        key: "meetingRescheduledAdmin",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not reschedule meeting.",
+        error: err,
+        context: "rescheduleMeeting",
       });
     } finally {
       setBusyId(null);
@@ -527,7 +549,7 @@ function AdminMeetingsContent() {
     meetingId: string,
     nextStatus: "completed" | "cancelled",
   ) {
-    setFeedback(null);
+    setFeedbackState(null);
     setBusyId(meetingId);
 
     if (isDemoMode) {
@@ -541,9 +563,9 @@ function AdminMeetingsContent() {
           m.id === meetingId ? { ...m, status: nextStatus } : m,
         ),
       );
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: `Meeting marked "${nextStatus}" in Demo Preview Mode.`,
+        key: "meetingStatusDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -552,18 +574,16 @@ function AdminMeetingsContent() {
 
     try {
       await updateMeetingStatusApi(meetingId, nextStatus);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: `Meeting marked as ${nextStatus} and client notified.`,
+        key: "meetingStatusSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not update meeting status.",
+        error: err,
+        context: "updateMeeting",
       });
     } finally {
       setBusyId(null);
@@ -1062,12 +1082,19 @@ function AdminMeetingsContent() {
                   </div>
                 )}
 
-                {state.error && (
+                {loadError && (
                   <div
                     role="alert"
-                    className="mt-5 rounded-xl border border-red-400/35 bg-red-500/15 p-4 text-sm text-red-100"
+                    className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-400/35 bg-red-500/15 p-4"
                   >
-                    {state.error}
+                    <p className="text-sm text-red-100">{loadError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((n) => n + 1)}
+                      className="cursor-pointer rounded-lg border border-red-300/40 bg-red-500/20 px-3.5 py-1.5 text-xs font-black uppercase text-white"
+                    >
+                      {t.common.retry}
+                    </button>
                   </div>
                 )}
 

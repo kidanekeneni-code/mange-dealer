@@ -30,13 +30,13 @@ import {
 } from "../../../../data/clientDemo";
 import { listings as staticListings } from "../../../../data/listings";
 import {
-  ApiClientError,
   getMeetings,
   getRequests,
   type ApiClientRequest,
   type ApiMeeting,
   type ApiNotification,
 } from "../../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../../lib/friendlyError";
 import { useTranslations } from "../../../../lib/i18n";
 import { useExtraTranslations } from "../../../../lib/i18nExtra";
 
@@ -525,7 +525,7 @@ function AdminClientDetailContent() {
   }
 
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
 
@@ -536,8 +536,8 @@ function AdminClientDetailContent() {
   const [state, setState] = useState<{
     key: string;
     data: ClientDetailData | null;
-    error: string | null;
-  }>({ key: "", data: null, error: null });
+    rawError: unknown | null;
+  }>({ key: "", data: null, rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -548,7 +548,7 @@ function AdminClientDetailContent() {
         setState({
           key: requestKey,
           data: readDemoClientDetail(clientId),
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -563,7 +563,7 @@ function AdminClientDetailContent() {
         setState({
           key: requestKey,
           data: deriveLiveClientDetail(clientId, reqRes.data, mtgRes.data),
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -571,12 +571,7 @@ function AdminClientDetailContent() {
         setState({
           key: requestKey,
           data: null,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load client details."
-                : err.message
-              : "Could not load client details.",
+          rawError: err,
         });
       });
 
@@ -584,6 +579,9 @@ function AdminClientDetailContent() {
   }, [clientId, isDemoMode, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadClientDetail")
+    : null;
   const detail = state.data;
   const client = detail?.client ?? null;
   const lastBusiness = detail?.lastBusiness ?? null;
@@ -660,12 +658,12 @@ function AdminClientDetailContent() {
             </Link>
           </div>
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

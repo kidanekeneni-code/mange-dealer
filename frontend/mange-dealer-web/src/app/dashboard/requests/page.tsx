@@ -18,7 +18,6 @@ import {
   type Listing,
 } from "../../../data/listings";
 import {
-  ApiClientError,
   createRequestApi,
   getListing,
   getListings,
@@ -30,8 +29,12 @@ import {
   type ApiRequestStatus,
   type ApiRequestType,
 } from "../../../lib/api";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
-import { useExtraTranslations } from "../../../lib/i18nExtra";
+import {
+  useExtraTranslations,
+  type ExtraTranslations,
+} from "../../../lib/i18nExtra";
 
 const colors = {
   brightRed: "#E22227",
@@ -78,11 +81,13 @@ function getTodayDateString(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+type RequestMessageKey = keyof ExtraTranslations["messages"];
+
 function RequestsDashboardContent() {
   const searchParams = useSearchParams();
   const initialListingParam = searchParams.get("listing")?.trim() ?? "";
   const { user, isDemoMode } = useClientAuth();
-  const { t } = useTranslations();
+  const { t, language } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.client;
 
@@ -93,9 +98,10 @@ function RequestsDashboardContent() {
   const [catalogState, setCatalogState] = useState<{
     key: string;
     listings: Listing[];
-  }>({ key: "", listings: [] });
+    rawError: unknown | null;
+  }>({ key: "", listings: [], rawError: null });
 
-  const catalogKey = `${isDemoMode ? "demo" : "live"}:${initialListingParam}`;
+  const catalogKey = `${isDemoMode ? "demo" : "live"}:${initialListingParam}:${reloadTick}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,6 +112,7 @@ function RequestsDashboardContent() {
         setCatalogState({
           key: catalogKey,
           listings: mockFallbackListings,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -131,12 +138,12 @@ function RequestsDashboardContent() {
           }
         }
         if (!controller.signal.aborted) {
-          setCatalogState({ key: catalogKey, listings: mapped });
+          setCatalogState({ key: catalogKey, listings: mapped, rawError: null });
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setCatalogState({ key: catalogKey, listings: [] });
+        setCatalogState({ key: catalogKey, listings: [], rawError: err });
       });
 
     return () => controller.abort();
@@ -147,8 +154,8 @@ function RequestsDashboardContent() {
   const [requestsState, setRequestsState] = useState<{
     key: string;
     items: ApiClientRequest[];
-    error: string | null;
-  }>({ key: "", items: [], error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,7 +174,7 @@ function RequestsDashboardContent() {
         setRequestsState({
           key: requestsKey,
           items: filtered,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -184,21 +191,15 @@ function RequestsDashboardContent() {
         setRequestsState({
           key: requestsKey,
           items: res.data,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          err instanceof ApiClientError
-            ? err.status === 503
-              ? "Database is temporarily unavailable (503). Could not load your requests."
-              : err.message
-            : "Could not load your requests. Please try again.";
         setRequestsState({
           key: requestsKey,
           items: [],
-          error: message,
+          rawError: err,
         });
       });
 
@@ -210,7 +211,8 @@ function RequestsDashboardContent() {
     id: string;
     loading: boolean;
     data: ApiClientRequest | null;
-    error: string | null;
+    rawError: unknown | null;
+    notFoundDemo?: boolean;
   } | null>(null);
 
   // Create form state
@@ -224,8 +226,12 @@ function RequestsDashboardContent() {
   const [location, setLocation] = useState("");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [formErrorState, setFormErrorState] = useState<
+    { kind: "key"; key: RequestMessageKey } | { kind: "api"; error: unknown } | null
+  >(null);
+  const [formSuccessKey, setFormSuccessKey] = useState<RequestMessageKey | null>(
+    null,
+  );
 
   const selectedListing = useMemo(() => {
     const id = selectedListingId.trim();
@@ -236,9 +242,39 @@ function RequestsDashboardContent() {
   const isSelectedVehicle = selectedListing?.category === "Car";
   const loadingRequests = requestsState.key !== requestsKey;
   const requests = requestsState.items;
+  const requestsError = requestsState.rawError
+    ? getFriendlyErrorMessage(requestsState.rawError, language, "loadRequests")
+    : null;
+  const catalogError = catalogState.rawError
+    ? getFriendlyErrorMessage(catalogState.rawError, language, "loadListings")
+    : null;
+  const formError = formErrorState
+    ? formErrorState.kind === "key"
+      ? extra.messages[formErrorState.key]
+      : getFriendlyErrorMessage(
+          formErrorState.error,
+          language,
+          "submitRequest",
+        )
+    : null;
+  const formSuccess = formSuccessKey ? extra.messages[formSuccessKey] : null;
+  const selectedDetailError = selectedDetail?.notFoundDemo
+    ? extra.messages.requestNotFoundDemo
+    : selectedDetail?.rawError
+      ? getFriendlyErrorMessage(
+          selectedDetail.rawError,
+          language,
+          "requestDetail",
+        )
+      : null;
 
   async function handleInspectRequest(id: string) {
-    setSelectedDetail({ id, loading: true, data: null, error: null });
+    setSelectedDetail({
+      id,
+      loading: true,
+      data: null,
+      rawError: null,
+    });
 
     if (isDemoMode) {
       const found =
@@ -249,7 +285,8 @@ function RequestsDashboardContent() {
         id,
         loading: false,
         data: found,
-        error: found ? null : "Request not found in demo data.",
+        rawError: null,
+        notFoundDemo: !found,
       });
       return;
     }
@@ -260,53 +297,48 @@ function RequestsDashboardContent() {
         id,
         loading: false,
         data: res.data,
-        error: null,
+        rawError: null,
       });
     } catch (err: unknown) {
       setSelectedDetail({
         id,
         loading: false,
         data: null,
-        error:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not load request details.",
+        rawError: err,
       });
     }
   }
 
   async function handleCreateRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError(null);
-    setFormSuccess(null);
+    setFormErrorState(null);
+    setFormSuccessKey(null);
 
     const trimmedListingId = selectedListingId.trim();
     const trimmedMessage = message.trim();
 
     if (!trimmedListingId) {
-      setFormError("Please select a listing for your request.");
+      setFormErrorState({ kind: "key", key: "selectListingRequired" });
       return;
     }
 
     if (requestType === "rent" && isSelectedVehicle) {
-      setFormError(
-        "Vehicles on Mengistu are sale-only. Choose Viewing, Purchase, or Enquiry instead.",
-      );
+      setFormErrorState({ kind: "key", key: "vehiclesSaleOnlyError" });
       return;
     }
 
     if (trimmedMessage.length < 5) {
-      setFormError("Please enter a short message (at least 5 characters).");
+      setFormErrorState({ kind: "key", key: "messageTooShort" });
       return;
     }
 
     if (trimmedMessage.length > 2000) {
-      setFormError("Message must be 2,000 characters or fewer.");
+      setFormErrorState({ kind: "key", key: "messageTooLong" });
       return;
     }
 
     if (preferredDate && preferredDate < getTodayDateString()) {
-      setFormError("Preferred date cannot be in the past.");
+      setFormErrorState({ kind: "key", key: "pastDateNotAllowed" });
       return;
     }
 
@@ -347,9 +379,7 @@ function RequestsDashboardContent() {
           : null,
       };
       saveDemoItems(DEMO_REQUESTS_STORAGE_KEY, [demoCreated, ...existing]);
-      setFormSuccess(
-        "Demo Preview request saved locally. Connect the backend API to submit live requests.",
-      );
+      setFormSuccessKey("requestSavedDemo");
       setMessage("");
       setPreferredDate("");
       setPreferredTime("");
@@ -371,19 +401,13 @@ function RequestsDashboardContent() {
         location: location.trim() || undefined,
       });
 
-      setFormSuccess(
-        "Your request has been sent to Mengistu. You will receive a notification when it is reviewed.",
-      );
+      setFormSuccessKey("requestSentSuccess");
       setMessage("");
       setPreferredDate("");
       setPreferredTime("");
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setFormError(err.message);
-      } else {
-        setFormError("Could not submit your request. Please try again.");
-      }
+      setFormErrorState({ kind: "api", error: err });
     } finally {
       setSubmitting(false);
     }
@@ -506,6 +530,21 @@ function RequestsDashboardContent() {
                         </option>
                       ))}
                     </select>
+                    {catalogError && (
+                      <div
+                        role="alert"
+                        className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-100"
+                      >
+                        <span>{catalogError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setReloadTick((n) => n + 1)}
+                          className="rounded-lg border border-amber-300/40 bg-amber-500/20 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-white transition hover:bg-amber-500/35"
+                        >
+                          {t.common.retry}
+                        </button>
+                      </div>
+                    )}
                     {selectedListing && (
                       <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-xs">
                         <span className="text-gray-300">
@@ -757,12 +796,19 @@ function RequestsDashboardContent() {
                     ))}
                   </div>
 
-                  {requestsState.error && (
+                  {requestsError && (
                     <div
                       role="alert"
-                      className="mt-5 rounded-xl border border-red-400/35 bg-red-500/15 p-4 text-sm text-red-100"
+                      className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-400/35 bg-red-500/15 p-4 text-sm text-red-100"
                     >
-                      {requestsState.error}
+                      <span>{requestsError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setReloadTick((n) => n + 1)}
+                        className="rounded-xl border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-black uppercase tracking-wider text-white transition hover:bg-red-500/35"
+                      >
+                        {t.common.retry}
+                      </button>
                     </div>
                   )}
 
@@ -876,9 +922,9 @@ function RequestsDashboardContent() {
                     <p className="mt-4 text-sm text-gray-300">
                       {copy.loadingDetails}
                     </p>
-                  ) : selectedDetail.error ? (
+                  ) : selectedDetailError ? (
                     <p className="mt-4 text-sm text-red-200">
-                      {selectedDetail.error}
+                      {selectedDetailError}
                     </p>
                   ) : selectedDetail.data ? (
                     <div className="mt-4 space-y-3 text-sm">

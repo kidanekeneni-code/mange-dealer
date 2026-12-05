@@ -17,7 +17,6 @@ import {
   type DemoEmailReplyRecord,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   getRequests,
   replyToRequestApi,
   updateRequestStatusApi,
@@ -31,6 +30,7 @@ import type {
   ReplyReasonId,
   ReplyTargetContext,
 } from "../../../lib/clientReplyEmail";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 import type { Language } from "../../../lib/language";
@@ -73,7 +73,7 @@ function statusTone(status: ApiRequestStatus): string {
 
 function AdminRequestsContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
   const replyCopy = extra.adminReply;
@@ -91,10 +91,17 @@ function AdminRequestsContent() {
   const [recordedReplies, setRecordedReplies] = useState<
     DemoEmailReplyRecord[]
   >([]);
-  const [feedback, setFeedback] = useState<{
-    kind: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedbackState, setFeedbackState] = useState<
+    | {
+        kind: "success";
+        key: "requestStatusDemo" | "requestStatusSuccess";
+      }
+    | {
+        kind: "error";
+        error: unknown;
+      }
+    | null
+  >(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${statusFilter}:${page}:${reloadTick}`;
   const [state, setState] = useState<{
@@ -102,8 +109,8 @@ function AdminRequestsContent() {
     items: ApiClientRequest[];
     totalPages: number;
     totalRequests: number;
-    error: string | null;
-  }>({ key: "", items: [], totalPages: 1, totalRequests: 0, error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], totalPages: 1, totalRequests: 0, rawError: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,7 +132,7 @@ function AdminRequestsContent() {
           items: filtered,
           totalPages: 1,
           totalRequests: filtered.length,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -144,7 +151,7 @@ function AdminRequestsContent() {
           items: res.data,
           totalPages: Math.max(1, res.pagination?.totalPages ?? 1),
           totalRequests: res.pagination?.totalRequests ?? res.data.length,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -154,12 +161,7 @@ function AdminRequestsContent() {
           items: [],
           totalPages: 1,
           totalRequests: 0,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database is temporarily unavailable (503). Could not load client requests."
-                : err.message
-              : "Could not load client requests.",
+          rawError: err,
         });
       });
 
@@ -167,12 +169,27 @@ function AdminRequestsContent() {
   }, [isDemoMode, statusFilter, page, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadRequests")
+    : null;
+  const feedback = feedbackState
+    ? feedbackState.kind === "success"
+      ? { kind: "success" as const, text: extra.messages[feedbackState.key] }
+      : {
+          kind: "error" as const,
+          text: getFriendlyErrorMessage(
+            feedbackState.error,
+            language,
+            "updateStatus",
+          ),
+        }
+    : null;
 
   async function handleStatusUpdate(
     reqItem: ApiClientRequest,
     nextStatus: ApiRequestStatus,
   ) {
-    setFeedback(null);
+    setFeedbackState(null);
     setBusyId(reqItem.id);
     const noteText =
       notesById[reqItem.id] !== undefined
@@ -190,9 +207,9 @@ function AdminRequestsContent() {
           : item,
       );
       saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, updated);
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: `Request marked "${nextStatus}" in Demo Preview Mode.`,
+        key: "requestStatusDemo",
       });
       setReloadTick((n) => n + 1);
       setBusyId(null);
@@ -204,18 +221,15 @@ function AdminRequestsContent() {
         status: nextStatus,
         adminNotes: noteText || null,
       });
-      setFeedback({
+      setFeedbackState({
         kind: "success",
-        text: `Request updated to "${nextStatus}". The client has been automatically notified.`,
+        key: "requestStatusSuccess",
       });
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setFeedback({
+      setFeedbackState({
         kind: "error",
-        text:
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not update request status.",
+        error: err,
       });
     } finally {
       setBusyId(null);
@@ -376,12 +390,12 @@ function AdminRequestsContent() {
             </div>
           )}
 
-          {state.error && (
+          {loadError && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
-              <p className="text-sm text-red-100">{state.error}</p>
+              <p className="text-sm text-red-100">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((n) => n + 1)}

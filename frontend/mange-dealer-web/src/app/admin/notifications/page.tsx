@@ -13,7 +13,6 @@ import {
   saveAdminDemoData,
 } from "../../../data/adminDemo";
 import {
-  ApiClientError,
   clearAllNotificationsApi,
   deleteNotificationApi,
   getNotifications,
@@ -22,6 +21,7 @@ import {
   type ApiNotification,
 } from "../../../lib/api";
 import { sanitizeNextPath } from "../../../lib/auth";
+import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
@@ -49,7 +49,7 @@ function notifyBadgesChanged() {
 
 function AdminNotificationsContent() {
   const { user, isDemoMode } = useAdminAuth();
-  const { t } = useTranslations();
+  const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
   const copy = extra.admin;
   const clientCopy = extra.client;
@@ -60,7 +60,10 @@ function AdminNotificationsContent() {
   const [markingAll, setMarkingAll] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionErrorState, setActionErrorState] = useState<{
+    error: unknown;
+    context: "markNotification" | "deleteNotification" | "clearNotifications";
+  } | null>(null);
 
   const requestKey = `${isDemoMode ? "demo" : user.id}:${unreadOnly ? "unread" : "all"}:${reloadTick}`;
   const [state, setState] = useState<{
@@ -68,8 +71,8 @@ function AdminNotificationsContent() {
     items: ApiNotification[];
     unreadCount: number;
     totalCount: number;
-    error: string | null;
-  }>({ key: "", items: [], unreadCount: 0, totalCount: 0, error: null });
+    rawError: unknown | null;
+  }>({ key: "", items: [], unreadCount: 0, totalCount: 0, rawError: null });
 
   useEffect(() => {
     if (!confirmClearOpen) return;
@@ -98,7 +101,7 @@ function AdminNotificationsContent() {
           items: unreadOnly ? allDemo.filter((n) => !n.is_read) : allDemo,
           unreadCount: unread,
           totalCount: allDemo.length,
-          error: null,
+          rawError: null,
         });
       });
       return () => controller.abort();
@@ -117,7 +120,7 @@ function AdminNotificationsContent() {
           items: res.data,
           unreadCount: res.unreadCount ?? 0,
           totalCount: res.pagination?.total ?? res.data.length,
-          error: null,
+          rawError: null,
         });
       })
       .catch((err: unknown) => {
@@ -127,12 +130,7 @@ function AdminNotificationsContent() {
           items: [],
           unreadCount: 0,
           totalCount: 0,
-          error:
-            err instanceof ApiClientError
-              ? err.status === 503
-                ? "Database unavailable (503). Could not load admin notifications."
-                : err.message
-              : "Could not load admin notifications.",
+          rawError: err,
         });
       });
 
@@ -140,9 +138,19 @@ function AdminNotificationsContent() {
   }, [isDemoMode, unreadOnly, requestKey]);
 
   const loading = state.key !== requestKey;
+  const loadError = state.rawError
+    ? getFriendlyErrorMessage(state.rawError, language, "loadNotifications")
+    : null;
+  const actionError = actionErrorState
+    ? getFriendlyErrorMessage(
+        actionErrorState.error,
+        language,
+        actionErrorState.context,
+      )
+    : null;
 
   async function handleMarkRead(id: string) {
-    setActionError(null);
+    setActionErrorState(null);
     setBusyId(id);
 
     if (isDemoMode) {
@@ -169,18 +177,14 @@ function AdminNotificationsContent() {
       notifyBadgesChanged();
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setActionError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not mark notification as read.",
-      );
+      setActionErrorState({ error: err, context: "markNotification" });
     } finally {
       setBusyId(null);
     }
   }
 
   async function handleMarkAllRead() {
-    setActionError(null);
+    setActionErrorState(null);
     setMarkingAll(true);
 
     if (isDemoMode) {
@@ -207,18 +211,14 @@ function AdminNotificationsContent() {
       notifyBadgesChanged();
       setReloadTick((n) => n + 1);
     } catch (err: unknown) {
-      setActionError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not mark all notifications as read.",
-      );
+      setActionErrorState({ error: err, context: "markNotification" });
     } finally {
       setMarkingAll(false);
     }
   }
 
   async function handleDeleteOne(id: string) {
-    setActionError(null);
+    setActionErrorState(null);
     setDeletingId(id);
 
     if (isDemoMode) {
@@ -246,18 +246,14 @@ function AdminNotificationsContent() {
       }));
       notifyBadgesChanged();
     } catch (err: unknown) {
-      setActionError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not delete notification.",
-      );
+      setActionErrorState({ error: err, context: "deleteNotification" });
     } finally {
       setDeletingId(null);
     }
   }
 
   async function handleConfirmClearAll() {
-    setActionError(null);
+    setActionErrorState(null);
     setClearingAll(true);
 
     if (isDemoMode) {
@@ -280,11 +276,7 @@ function AdminNotificationsContent() {
       notifyBadgesChanged();
       setConfirmClearOpen(false);
     } catch (err: unknown) {
-      setActionError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Could not clear notifications.",
-      );
+      setActionErrorState({ error: err, context: "clearNotifications" });
       setConfirmClearOpen(false);
     } finally {
       setClearingAll(false);
@@ -391,15 +383,15 @@ function AdminNotificationsContent() {
             </button>
           </div>
 
-          {(state.error || actionError) && (
+          {(loadError || actionError) && (
             <div
               role="alert"
               className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-5"
             >
               <p className="text-sm text-red-100">
-                {state.error || actionError}
+                {loadError || actionError}
               </p>
-              {state.error && (
+              {loadError && (
                 <button
                   type="button"
                   onClick={() => setReloadTick((n) => n + 1)}
