@@ -167,7 +167,12 @@ export type ApiSavedListingsResponse = {
   data: ApiSavedListingEntry[];
 };
 
-export type ApiRequestType = "viewing" | "purchase" | "rent" | "enquiry";
+export type ApiRequestType =
+  | "viewing"
+  | "purchase"
+  | "rent"
+  | "enquiry"
+  | "wanted";
 export type ApiRequestStatus = "pending" | "approved" | "declined" | "completed";
 export type ApiContactMethod = "phone" | "whatsapp" | "email" | "telegram";
 
@@ -186,6 +191,7 @@ export type ApiClientRequest = {
   id: string;
   user_id?: string | null;
   listing_id?: string | null;
+  wanted_request_id?: string | null;
   client_name: string;
   phone: string;
   email?: string | null;

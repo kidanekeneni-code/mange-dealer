@@ -31,7 +31,13 @@ const OPTIONAL_REQUEST_INSERT_COLUMNS = new Set([
   "admin_notes",
 ]);
 
-const ALLOWED_REQUEST_TYPES = ["viewing", "purchase", "rent", "enquiry"] as const;
+const ALLOWED_REQUEST_TYPES = [
+  "viewing",
+  "purchase",
+  "rent",
+  "enquiry",
+  "wanted",
+] as const;
 const ALLOWED_REQUEST_STATUSES = [
   "pending",
   "approved",
@@ -65,10 +71,52 @@ function normalizeRequestRow<T extends Record<string, unknown>>(row: T): T {
     typeof row.status === "string" && row.status.trim()
       ? row.status.trim().toLowerCase()
       : "pending";
+  const rawType =
+    typeof row.request_type === "string" && row.request_type.trim()
+      ? row.request_type.trim().toLowerCase()
+      : "enquiry";
+  // Identify wanted requests even when stored as "enquiry" on an unmigrated DB constraint
+  const normalizedType =
+    rawType === "enquiry" &&
+    !row.listing_id &&
+    (Boolean(row.wanted_request_id) ||
+      (typeof row.message === "string" && row.message.startsWith("Wanted:")))
+      ? "wanted"
+      : rawType;
   return {
     ...row,
     status: normalizedStatus,
+    request_type: normalizedType,
   };
+}
+
+async function syncLinkedWantedRequestStatus(
+  requestRow: Record<string, unknown>,
+  nextRequestStatus: string,
+): Promise<void> {
+  const wantedId =
+    typeof requestRow.wanted_request_id === "string" &&
+    isValidUuid(requestRow.wanted_request_id)
+      ? requestRow.wanted_request_id
+      : null;
+
+  if (!wantedId) return;
+
+  const wantedStatus =
+    nextRequestStatus === "approved"
+      ? "matched"
+      : nextRequestStatus === "declined" || nextRequestStatus === "completed"
+        ? "closed"
+        : "open";
+
+  const { error } = await supabase
+    .from("wanted_requests")
+    .update({ status: wantedStatus })
+    .eq("id", wantedId);
+
+  if (error) {
+    logSupabaseError("requests.sync_wanted_status", error);
+  }
 }
 
 export const getRequests = asyncHandler(async (req: Request, res: Response) => {
@@ -358,7 +406,10 @@ export const createRequest = asyncHandler(
       priority: "high",
       title: `New ${requestType} request`,
       message: `${user.full_name} submitted a ${requestType} request for "${listing.title}".`,
-      actionHref: `/admin/requests`,
+      actionHref:
+        typeof created.id === "string" && created.id
+          ? `/admin/requests/${created.id}`
+          : "/admin/requests",
       excludeUserId: userId,
     });
 
@@ -466,6 +517,7 @@ async function resolveClientUserIdForRequest(
 function extractListingTitle(
   listingsField: unknown,
   fallbackTitle?: string,
+  requestRow?: Record<string, unknown>,
 ): string {
   const row = Array.isArray(listingsField)
     ? (listingsField[0] as Record<string, unknown> | undefined)
@@ -475,6 +527,18 @@ function extractListingTitle(
   }
   if (typeof fallbackTitle === "string" && fallbackTitle.trim()) {
     return fallbackTitle.trim();
+  }
+  if (requestRow) {
+    const category =
+      typeof requestRow.category === "string" ? requestRow.category.trim() : "";
+    const location =
+      typeof requestRow.location === "string" ? requestRow.location.trim() : "";
+    if (category && location) {
+      return `${category} — ${location}`;
+    }
+    if (category) {
+      return category;
+    }
   }
   return "your requested listing";
 }
@@ -620,6 +684,10 @@ export const updateRequestStatus = asyncHandler(
     }
 
     const normalizedUpdated = normalizeRequestRow(updated);
+    await syncLinkedWantedRequestStatus(
+      existing as Record<string, unknown>,
+      normalizedNextStatus,
+    );
 
     const targetUserId = await resolveClientUserIdForRequest(
       existing as Record<string, unknown>,
@@ -627,6 +695,8 @@ export const updateRequestStatus = asyncHandler(
     );
     const listingTitle = extractListingTitle(
       (existing as Record<string, unknown>).listings,
+      undefined,
+      existing as Record<string, unknown>,
     );
 
     const customTitle =
@@ -843,6 +913,10 @@ export const replyToRequest = asyncHandler(
 
     const updatedRecord = normalizeRequestRow(updated);
     const statusUpdated = true;
+    await syncLinkedWantedRequestStatus(
+      existing as Record<string, unknown>,
+      nextStatus,
+    );
 
     const targetUserId = await resolveClientUserIdForRequest(
       existing as Record<string, unknown>,
@@ -851,6 +925,7 @@ export const replyToRequest = asyncHandler(
     const listingTitle = extractListingTitle(
       (existing as Record<string, unknown>).listings,
       typeof bodyListingTitle === "string" ? bodyListingTitle : undefined,
+      existing as Record<string, unknown>,
     );
 
     let notificationCreated = false;

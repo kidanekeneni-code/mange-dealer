@@ -483,13 +483,25 @@ function AdminNotificationsContent() {
           ) : (
             <ul className="mt-7 space-y-3.5">
               {state.items.map((item) => {
+                const isRequestAlert =
+                  item.type === "wanted_request" || item.type === "request";
                 const rawHref =
                   item.action_href === "/admin/schedule"
                     ? "/admin/meetings"
-                    : item.action_href;
+                    : isRequestAlert &&
+                        (!item.action_href ||
+                          item.action_href === "/admin" ||
+                          item.action_href === "/admin/notifications")
+                      ? "/admin/requests"
+                      : item.action_href;
                 const safeHref = rawHref
-                  ? sanitizeNextPath(rawHref, "/admin")
-                  : null;
+                  ? sanitizeNextPath(
+                      rawHref,
+                      isRequestAlert ? "/admin/requests" : "/admin",
+                    )
+                  : isRequestAlert
+                    ? "/admin/requests"
+                    : null;
                 const isDeletingThis = deletingId === item.id;
 
                 return (

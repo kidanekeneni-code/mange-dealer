@@ -44,12 +44,20 @@ function normalizeNotificationRow(row: Record<string, unknown>) {
 
   const rawHref =
     typeof row.action_href === "string" && row.action_href.trim()
-      ? row.action_href
+      ? row.action_href.trim()
       : typeof row.link === "string" && row.link.trim()
-        ? row.link
+        ? row.link.trim()
         : typeof row.url === "string" && row.url.trim()
-          ? row.url
+          ? row.url.trim()
           : null;
+
+  const safeActionHref =
+    (rawType === "wanted_request" || rawType === "request") &&
+    (!rawHref || rawHref === "/admin" || rawHref === "/admin/notifications")
+      ? "/admin/requests"
+      : rawHref === "/admin/schedule"
+        ? "/admin/meetings"
+        : rawHref;
 
   const rawCreatedAt =
     typeof row.created_at === "string" && row.created_at.trim()
@@ -65,7 +73,7 @@ function normalizeNotificationRow(row: Record<string, unknown>) {
     priority,
     title: replaceRawDeadlineCodesInText(rawTitle),
     message: replaceRawDeadlineCodesInText(rawMessage),
-    action_href: rawHref,
+    action_href: safeActionHref,
     is_read: Boolean(row.is_read),
     read_at: typeof row.read_at === "string" ? row.read_at : null,
     created_at: rawCreatedAt,

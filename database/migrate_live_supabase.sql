@@ -56,13 +56,14 @@ create table if not exists public.client_requests (
   preferred_contact_method text not null default 'phone'
     check (preferred_contact_method in ('phone', 'whatsapp', 'email', 'telegram')),
   request_type text not null
-    check (request_type in ('viewing', 'purchase', 'rent', 'enquiry')),
+    check (request_type in ('viewing', 'purchase', 'rent', 'enquiry', 'wanted')),
   category text,
   location text,
   budget text,
   preferred_date date,
   preferred_time text,
   deadline date,
+  wanted_request_id uuid,
   message text not null,
   status text not null default 'pending'
     check (status in ('pending', 'approved', 'declined', 'completed')),
@@ -85,6 +86,7 @@ alter table public.client_requests
   add column if not exists preferred_date date,
   add column if not exists preferred_time text,
   add column if not exists deadline date,
+  add column if not exists wanted_request_id uuid,
   add column if not exists message text,
   add column if not exists status text not null default 'pending',
   add column if not exists admin_notes text,
@@ -114,6 +116,16 @@ begin
   loop
     execute format('alter table public.client_requests drop constraint if exists %I', r.conname);
   end loop;
+
+  for r in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.client_requests'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ~* '\mrequest_type\M'
+  loop
+    execute format('alter table public.client_requests drop constraint if exists %I', r.conname);
+  end loop;
 end $$;
 
 update public.client_requests
@@ -121,12 +133,20 @@ set status = lower(trim(status))
 where status is not null
   and status <> lower(trim(status));
 
+update public.client_requests
+set request_type = lower(trim(request_type))
+where request_type is not null
+  and request_type <> lower(trim(request_type));
+
 create index if not exists idx_client_requests_status_created_at
   on public.client_requests (status, created_at desc);
 create index if not exists idx_client_requests_user_id
   on public.client_requests (user_id);
 create index if not exists idx_client_requests_listing_id
   on public.client_requests (listing_id);
+create unique index if not exists idx_client_requests_wanted_request_id
+  on public.client_requests (wanted_request_id)
+  where wanted_request_id is not null;
 
 drop trigger if exists trg_client_requests_updated_at on public.client_requests;
 create trigger trg_client_requests_updated_at
@@ -135,6 +155,9 @@ create trigger trg_client_requests_updated_at
 
 alter table public.client_requests add constraint client_requests_status_check
   check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress'));
+
+alter table public.client_requests add constraint client_requests_request_type_check
+  check (request_type in ('viewing', 'purchase', 'rent', 'enquiry', 'wanted'));
 
 -- ============================================================================
 -- 3. meetings (create if missing + add Phase 3 columns if pre-existing)
@@ -420,6 +443,90 @@ create trigger trg_wanted_requests_updated_at
   before update on public.wanted_requests
   for each row execute function public.set_updated_at();
 
+-- Backfill any pre-existing wanted_requests into client_requests (idempotent)
+insert into public.client_requests (
+  user_id,
+  listing_id,
+  wanted_request_id,
+  client_name,
+  phone,
+  email,
+  preferred_contact_method,
+  request_type,
+  category,
+  location,
+  budget,
+  deadline,
+  message,
+  status,
+  created_at,
+  updated_at
+)
+select
+  wr.user_id,
+  null,
+  wr.id,
+  coalesce(nullif(trim(wr.client_name), ''), u.full_name, 'Client'),
+  coalesce(nullif(trim(wr.client_phone), ''), nullif(trim(u.phone), ''), 'Not provided'),
+  coalesce(nullif(trim(wr.client_email), ''), u.email),
+  case
+    when coalesce(nullif(trim(wr.client_phone), ''), nullif(trim(u.phone), '')) is not null then 'phone'
+    else 'email'
+  end,
+  'wanted',
+  initcap(trim(wr.property_type)) || ' (' || initcap(trim(wr.listing_type)) || ')',
+  nullif(trim(wr.place), ''),
+  coalesce(
+    nullif(trim(wr.budget_text), ''),
+    case when wr.budget is not null then 'ETB ' || wr.budget::text else null end
+  ),
+  wr.deadline_date,
+  trim(
+    concat_ws(
+      E'\n',
+      'Wanted: ' || initcap(trim(wr.property_type)) || ' (' || initcap(trim(wr.listing_type)) || ')',
+      case when nullif(trim(wr.place), '') is not null then 'Place: ' || trim(wr.place) end,
+      case
+        when coalesce(nullif(trim(wr.budget_text), ''), case when wr.budget is not null then 'ETB ' || wr.budget::text else null end) is not null
+        then 'Budget: ' || coalesce(nullif(trim(wr.budget_text), ''), 'ETB ' || wr.budget::text)
+      end,
+      case
+        when wr.bedrooms is not null then 'Details: ' || wr.bedrooms::text || ' bedroom(s)'
+        when nullif(trim(wr.details_text), '') is not null then 'Details: ' ||
+          case lower(trim(wr.details_text))
+            when 'not_important' then 'Not important'
+            else trim(wr.details_text)
+          end
+      end,
+      case
+        when wr.deadline_date is not null then 'Deadline: ' || wr.deadline_date::text
+        when nullif(trim(wr.deadline_option), '') is not null then 'Deadline: ' ||
+          case lower(trim(wr.deadline_option))
+            when 'as_soon_as_possible' then 'As soon as possible'
+            when 'within_1_month' then 'Within 1 month'
+            when 'within_3_months' then 'Within 3 months'
+            when 'no_rush' then 'No rush / no deadline'
+            else trim(wr.deadline_option)
+          end
+      end,
+      case when nullif(trim(wr.message), '') is not null then 'Note: ' || trim(wr.message) end
+    )
+  ),
+  case lower(coalesce(wr.status, 'open'))
+    when 'matched' then 'approved'
+    when 'closed' then 'completed'
+    else 'pending'
+  end,
+  wr.created_at,
+  coalesce(wr.updated_at, wr.created_at)
+from public.wanted_requests wr
+left join public.app_users u on u.id = wr.user_id
+where not exists (
+  select 1
+  from public.client_requests cr
+  where cr.wanted_request_id = wr.id
+);
+
 -- ============================================================================
 -- 7. Row Level Security (RLS) on sensitive tables
 -- ============================================================================
@@ -463,6 +570,28 @@ create index if not exists idx_chat_messages_created_desc
   on public.chat_messages (created_at desc);
 
 alter table public.chat_messages enable row level security;
+
+-- Normalize legacy admin request / wanted_request alert links away from /admin
+update public.notifications n
+set action_href = '/admin/requests/' || matched.cr_id::text
+from (
+  select distinct on (notif.id)
+    notif.id as notif_id,
+    cr.id as cr_id
+  from public.notifications notif
+  join public.client_requests cr
+    on cr.request_type = 'wanted'
+   and cr.created_at between notif.created_at - interval '2 minutes' and notif.created_at + interval '2 minutes'
+  where notif.type = 'wanted_request'
+    and (notif.action_href is null or notif.action_href in ('/admin', '/admin/requests', '/admin/notifications'))
+  order by notif.id, abs(extract(epoch from (cr.created_at - notif.created_at))) asc
+) matched
+where n.id = matched.notif_id;
+
+update public.notifications
+set action_href = '/admin/requests'
+where type in ('wanted_request', 'request')
+  and (action_href is null or action_href in ('/admin', '/admin/notifications'));
 
 -- ============================================================================
 -- 8. Reload PostgREST schema cache immediately

@@ -279,7 +279,10 @@ function buildWorkJobs(
     if (!prefDate) continue;
 
     const listing = Array.isArray(req.listings) ? req.listings[0] : req.listings;
-    const listingTitle = listing?.title || req.category || "Listing";
+    const listingTitle =
+      listing?.title ||
+      [req.category, req.location].filter(Boolean).join(" — ") ||
+      "Listing";
     const kind: WorkJobKind =
       req.request_type === "viewing" ? "viewing" : "meeting";
 
@@ -291,7 +294,7 @@ function buildWorkJobs(
       clientName: req.client_name,
       listingTitle,
       place: req.location || listing?.city || "—",
-      href: "/admin/requests",
+      href: `/admin/requests/${encodeURIComponent(req.id)}`,
       urgent: prefDate === todayStr,
     });
   }
@@ -330,14 +333,17 @@ function buildWantedEntries(
     return {
       id: `req-${req.id}`,
       clientName: req.client_name,
-      listingTitle: listing?.title || req.category || "Listing",
+      listingTitle:
+        listing?.title ||
+        [req.category, req.location].filter(Boolean).join(" — ") ||
+        "Listing",
       message: req.message,
       place: req.location || listing?.city || "—",
       createdAt: req.created_at,
       isNew: true,
       isUrgent: urgentReason !== null,
       urgentReason,
-      href: "/admin/requests",
+      href: `/admin/requests/${encodeURIComponent(req.id)}`,
     };
   });
 

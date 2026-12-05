@@ -202,13 +202,14 @@ create table if not exists public.client_requests (
   preferred_contact_method text not null default 'phone'
     check (preferred_contact_method in ('phone', 'whatsapp', 'email', 'telegram')),
   request_type text not null
-    check (request_type in ('viewing', 'purchase', 'rent', 'enquiry')),
+    check (request_type in ('viewing', 'purchase', 'rent', 'enquiry', 'wanted')),
   category text,
   location text,
   budget text,
   preferred_date date,
   preferred_time text,
   deadline date,
+  wanted_request_id uuid,
   message text not null,
   status text not null default 'pending'
     check (status in ('pending', 'approved', 'declined', 'completed', 'new', 'contacted', 'in_progress')),
@@ -223,6 +224,9 @@ create index if not exists idx_client_requests_user_id
   on public.client_requests (user_id);
 create index if not exists idx_client_requests_listing_id
   on public.client_requests (listing_id);
+create unique index if not exists idx_client_requests_wanted_request_id
+  on public.client_requests (wanted_request_id)
+  where wanted_request_id is not null;
 
 drop trigger if exists trg_client_requests_updated_at on public.client_requests;
 create trigger trg_client_requests_updated_at

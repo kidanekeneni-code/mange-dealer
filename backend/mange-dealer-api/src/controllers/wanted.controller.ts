@@ -6,6 +6,9 @@ import { isValidCalendarDate, parsePagination } from "../utils/validation";
 import { notifyActiveAdmins } from "../services/notification.service";
 import { recordAuditLog } from "../services/audit.service";
 import {
+  extractMissingColumnName,
+  extractNotNullColumnName,
+  isCheckConstraintError,
   isMissingColumnError,
   isMissingRelationError,
   logSupabaseError,
@@ -15,6 +18,19 @@ import { formatDeadlineOption } from "../utils/deadlineLabel";
 
 const CANONICAL_PROPERTY_TYPES = new Set(["house", "apartment", "land", "car"]);
 const CANONICAL_LISTING_TYPES = new Set(["sale", "rent"]);
+
+const OPTIONAL_CLIENT_REQUEST_COLUMNS = new Set([
+  "email",
+  "preferred_contact_method",
+  "category",
+  "location",
+  "budget",
+  "preferred_date",
+  "preferred_time",
+  "deadline",
+  "wanted_request_id",
+  "admin_notes",
+]);
 
 function formatPropertyTypeDisplay(rawType: string): string {
   const lower = rawType.trim().toLowerCase();
@@ -37,6 +53,156 @@ function formatListingTypeDisplay(rawType: string): string {
   if (lower === "sale") return "Sale";
   if (lower === "rent") return "Rent";
   return rawType.trim();
+}
+
+function formatDetailsDisplay(
+  bedrooms: number | null,
+  detailsText: string | null,
+): string | null {
+  if (bedrooms !== null) {
+    if (detailsText === "5+") {
+      return "5+ bedrooms";
+    }
+    return `${bedrooms} bedroom${bedrooms === 1 ? "" : "s"}`;
+  }
+  if (!detailsText) return null;
+  if (detailsText.trim().toLowerCase() === "not_important") {
+    return "Not important";
+  }
+  return detailsText.trim();
+}
+
+function buildClientRequestSummaryMessage(params: {
+  typeTitle: string;
+  saleRentLabel: string;
+  place: string;
+  budgetDisplay: string;
+  detailsDisplay: string | null;
+  deadlineDate: string | null;
+  formattedDeadlineOption: string | null;
+  note: string;
+}): string {
+  const lines: string[] = [
+    `Wanted: ${params.typeTitle} (${params.saleRentLabel})`,
+  ];
+  if (params.place) {
+    lines.push(`Place: ${params.place}`);
+  }
+  if (params.budgetDisplay) {
+    lines.push(`Budget: ${params.budgetDisplay}`);
+  }
+  if (params.detailsDisplay) {
+    lines.push(`Details: ${params.detailsDisplay}`);
+  }
+  if (params.deadlineDate) {
+    lines.push(`Deadline: ${params.deadlineDate}`);
+  } else if (params.formattedDeadlineOption) {
+    lines.push(`Deadline: ${params.formattedDeadlineOption}`);
+  }
+  if (params.note) {
+    lines.push(`Note: ${params.note}`);
+  }
+  return lines.join("\n").slice(0, 2000);
+}
+
+async function insertLinkedClientRequest(params: {
+  userId: string;
+  wantedRequestId: string | null;
+  clientName: string;
+  phone: string;
+  email: string;
+  preferredContactMethod: "phone" | "email";
+  category: string;
+  location: string | null;
+  budget: string | null;
+  deadline: string | null;
+  message: string;
+}): Promise<Record<string, unknown>> {
+  const payload: Record<string, unknown> = {
+    user_id: params.userId,
+    listing_id: null,
+    wanted_request_id: params.wantedRequestId,
+    client_name: params.clientName,
+    phone: params.phone,
+    email: params.email,
+    preferred_contact_method: params.preferredContactMethod,
+    request_type: "wanted",
+    category: params.category,
+    location: params.location,
+    budget: params.budget,
+    deadline: params.deadline,
+    message: params.message,
+    status: "pending",
+  };
+
+  let createdRow: Record<string, unknown> | null = null;
+  let lastError: {
+    code?: string | null;
+    message?: string | null;
+    details?: string | null;
+    hint?: string | null;
+  } | null = null;
+
+  for (let attempt = 0; attempt <= OPTIONAL_CLIENT_REQUEST_COLUMNS.size + 4; attempt += 1) {
+    const result = await supabase
+      .from("client_requests")
+      .insert(payload)
+      .select("*")
+      .single();
+
+    createdRow = (result.data as Record<string, unknown> | null) ?? null;
+    lastError = result.error;
+
+    if (!lastError && createdRow) {
+      return createdRow;
+    }
+
+    // 1) Missing optional column on an older live table -> strip & retry
+    const missingCol = extractMissingColumnName(lastError);
+    if (
+      missingCol &&
+      OPTIONAL_CLIENT_REQUEST_COLUMNS.has(missingCol) &&
+      Object.prototype.hasOwnProperty.call(payload, missingCol)
+    ) {
+      console.warn(
+        `[supabase:wanted_requests.client_request] Live client_requests table is missing optional column "${missingCol}". Retrying without it.`,
+      );
+      delete payload[missingCol];
+      continue;
+    }
+
+    // 2) Legacy NOT NULL column on an older live client_requests table (23502)
+    const notNullCol = extractNotNullColumnName(lastError);
+    if (notNullCol) {
+      const lower = notNullCol.toLowerCase();
+      if (lower === "client_email" && !payload.client_email) {
+        payload.client_email = params.email;
+        continue;
+      }
+      if (lower === "client_phone" && !payload.client_phone) {
+        payload.client_phone = params.phone;
+        continue;
+      }
+    }
+
+    // 3) Live DB check constraint hasn't been migrated yet to allow request_type = 'wanted'
+    if (
+      isCheckConstraintError(lastError) &&
+      payload.request_type === "wanted" &&
+      String(lastError?.message ?? "").toLowerCase().includes("request_type")
+    ) {
+      console.warn(
+        `[supabase:wanted_requests.client_request] Live client_requests check constraint does not yet allow "wanted". Retrying with "enquiry" — run database/migrate_live_supabase.sql to enable "wanted".`,
+      );
+      payload.request_type = "enquiry";
+      continue;
+    }
+
+    break;
+  }
+
+  logSupabaseError("wanted_requests.client_request_insert", lastError);
+  throw new ApiError(500, "Could not save your request.");
 }
 
 export const createWantedRequest = asyncHandler(
@@ -225,16 +391,13 @@ export const createWantedRequest = asyncHandler(
       insertError = retry.error;
     }
 
-    if (insertError || !created) {
-      if (isMissingRelationError(insertError)) {
-        logSupabaseError("wanted_requests.create.missing_table", insertError);
-        throw new ApiError(
-          503,
-          "Wanted requests storage is temporarily unavailable.",
-        );
-      }
+    if (insertError && !isMissingRelationError(insertError)) {
       logSupabaseError("wanted_requests.create", insertError);
       throw new ApiError(500, "Could not save your request.");
+    }
+    if (insertError && isMissingRelationError(insertError)) {
+      logSupabaseError("wanted_requests.create.missing_table", insertError);
+      created = null;
     }
 
     const typeTitle = formatPropertyTypeDisplay(cleanPropertyType);
@@ -244,12 +407,8 @@ export const createWantedRequest = asyncHandler(
       cleanBudgetText ??
       (cleanBudget !== null ? `ETB ${cleanBudget.toLocaleString("en-US")}` : "");
     const budgetPart = budgetDisplay ? ` (${budgetDisplay})` : "";
-    const bedroomPart =
-      cleanBedrooms !== null
-        ? ` • ${cleanBedrooms} bed`
-        : cleanDetailsText
-          ? ` • ${cleanDetailsText}`
-          : "";
+    const detailsDisplay = formatDetailsDisplay(cleanBedrooms, cleanDetailsText);
+    const bedroomPart = detailsDisplay ? ` • ${detailsDisplay}` : "";
     const formattedDeadlineOption = formatDeadlineOption(cleanDeadlineOption);
     const deadlinePart = cleanDeadlineDate
       ? ` • By ${cleanDeadlineDate}`
@@ -258,20 +417,63 @@ export const createWantedRequest = asyncHandler(
         : "";
     const messageSnippet = cleanMessage ? `: "${cleanMessage.slice(0, 140)}"` : "";
 
+    const resolvedPhone =
+      typeof user.phone === "string" && user.phone.trim()
+        ? user.phone.trim()
+        : "Not provided";
+    const preferredContactMethod =
+      typeof user.phone === "string" && user.phone.trim() ? "phone" : "email";
+    const clientRequestMessage = buildClientRequestSummaryMessage({
+      typeTitle,
+      saleRentLabel,
+      place: cleanPlace,
+      budgetDisplay,
+      detailsDisplay,
+      deadlineDate: cleanDeadlineDate,
+      formattedDeadlineOption,
+      note: cleanMessage,
+    });
+
+    const clientRequestRow = await insertLinkedClientRequest({
+      userId,
+      wantedRequestId:
+        created && typeof created.id === "string" ? created.id : null,
+      clientName: user.full_name,
+      phone: resolvedPhone,
+      email: user.email,
+      preferredContactMethod,
+      category: `${typeTitle} (${saleRentLabel})`,
+      location: cleanPlace || null,
+      budget: budgetDisplay || null,
+      deadline: cleanDeadlineDate,
+      message: clientRequestMessage,
+    });
+
     await notifyActiveAdmins({
       type: "wanted_request",
       priority: "high",
       title: `New wanted request: ${typeTitle} (${saleRentLabel})`,
       message: `${user.full_name} is looking for a ${typeTitle} (${saleRentLabel})${placePart}${budgetPart}${bedroomPart}${deadlinePart}${messageSnippet}`,
-      actionHref: "/admin",
+      actionHref:
+        typeof clientRequestRow.id === "string" && clientRequestRow.id
+          ? `/admin/requests/${clientRequestRow.id}`
+          : "/admin/requests",
+      excludeUserId: userId,
     });
 
     await recordAuditLog({
       actorId: userId,
       action: "wanted_request.created",
       entityType: "wanted_request",
-      entityId: created.id,
+      entityId:
+        created && typeof created.id === "string"
+          ? created.id
+          : typeof clientRequestRow.id === "string"
+            ? clientRequestRow.id
+            : null,
       details: {
+        clientRequestId:
+          typeof clientRequestRow.id === "string" ? clientRequestRow.id : null,
         propertyType: cleanPropertyType,
         listingType: cleanListingType,
         place: cleanPlace || null,
@@ -288,7 +490,8 @@ export const createWantedRequest = asyncHandler(
     res.status(201).json({
       success: true,
       message: "Wanted request submitted successfully.",
-      data: created,
+      data: created ?? clientRequestRow,
+      clientRequest: clientRequestRow,
     });
   },
 );

@@ -4,15 +4,24 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   DEMO_ADMIN_NOTIFS_KEY,
+  DEMO_ADMIN_REQUESTS_KEY,
   DEMO_ADMIN_WANTED_KEY,
   initialDemoAdminNotifications,
+  initialDemoAdminRequests,
   initialDemoWantedRequests,
   loadAdminDemoData,
   saveAdminDemoData,
 } from "../data/adminDemo";
 import {
+  DEMO_REQUESTS_STORAGE_KEY,
+  initialDemoRequests,
+  loadDemoItems,
+  saveDemoItems,
+} from "../data/clientDemo";
+import {
   createWantedRequestApi,
   isApiConfigured,
+  type ApiClientRequest,
   type ApiNotification,
   type ApiSupportedLanguage,
   type ApiWantedRequest,
@@ -166,7 +175,50 @@ function buildDemoWantedRecord(params: {
   };
 }
 
+function buildDemoWantedClientRequest(params: {
+  wanted: ApiWantedRequest;
+  typeDisplay: string;
+  purposeDisplay: string;
+  placeDisplay: string;
+  budgetDisplay: string;
+  detailsDisplay: string;
+  deadlineDisplay: string;
+  message: string;
+}): ApiClientRequest {
+  const summaryLines = [
+    `Wanted: ${params.typeDisplay} (${params.purposeDisplay})`,
+    params.placeDisplay ? `Place: ${params.placeDisplay}` : "",
+    params.budgetDisplay ? `Budget: ${params.budgetDisplay}` : "",
+    params.detailsDisplay ? `Details: ${params.detailsDisplay}` : "",
+    params.deadlineDisplay ? `Deadline: ${params.deadlineDisplay}` : "",
+    params.message ? `Note: ${params.message}` : "",
+  ].filter(Boolean);
+
+  return {
+    id: `demo-wreq-${Date.now()}`,
+    user_id: params.wanted.user_id,
+    listing_id: null,
+    wanted_request_id: params.wanted.id,
+    client_name: params.wanted.client_name ?? "Demo Preview Client",
+    phone: params.wanted.client_phone || "Not provided",
+    email: params.wanted.client_email ?? null,
+    preferred_contact_method: params.wanted.client_phone ? "phone" : "email",
+    request_type: "wanted",
+    category: `${params.typeDisplay} (${params.purposeDisplay})`,
+    location: params.placeDisplay || null,
+    budget: params.budgetDisplay || null,
+    preferred_date: null,
+    preferred_time: null,
+    deadline: params.wanted.deadline_date ?? null,
+    message: summaryLines.join("\n"),
+    status: "pending",
+    admin_notes: null,
+    created_at: params.wanted.created_at,
+  };
+}
+
 function buildDemoAdminNotifRecord(params: {
+  clientRequestId: string;
   clientName: string;
   typeDisplay: string;
   purposeDisplay: string;
@@ -188,7 +240,7 @@ function buildDemoAdminNotifRecord(params: {
     priority: "high",
     title: `New wanted request: ${params.typeDisplay} (${params.purposeDisplay})`,
     message: `${params.clientName} is looking for a ${params.typeDisplay}${placePart}${deadlinePart}${snippet}`,
-    action_href: "/admin",
+    action_href: `/admin/requests/${params.clientRequestId}`,
     is_read: false,
     read_at: null,
     created_at: nowIso,
@@ -570,11 +622,41 @@ export default function WantedRequestTrigger({
       });
       saveAdminDemoData(DEMO_ADMIN_WANTED_KEY, [newWanted, ...currentWanted]);
 
+      const linkedClientRequest = buildDemoWantedClientRequest({
+        wanted: newWanted,
+        typeDisplay: resolvedTypeDisplay,
+        purposeDisplay: resolvedPurposeDisplay,
+        placeDisplay: resolvedPlaceDisplay,
+        budgetDisplay: resolvedBudgetText ?? "",
+        detailsDisplay: resolvedDetailsDisplay,
+        deadlineDisplay: resolvedDeadlineDisplay,
+        message: trimmedMessage,
+      });
+
+      const currentAdminRequests = loadAdminDemoData<ApiClientRequest[]>(
+        DEMO_ADMIN_REQUESTS_KEY,
+        initialDemoAdminRequests,
+      );
+      saveAdminDemoData(DEMO_ADMIN_REQUESTS_KEY, [
+        linkedClientRequest,
+        ...currentAdminRequests,
+      ]);
+
+      const currentClientRequests = loadDemoItems<ApiClientRequest>(
+        DEMO_REQUESTS_STORAGE_KEY,
+        initialDemoRequests,
+      );
+      saveDemoItems(DEMO_REQUESTS_STORAGE_KEY, [
+        linkedClientRequest,
+        ...currentClientRequests,
+      ]);
+
       const currentAdminNotifs = loadAdminDemoData<ApiNotification[]>(
         DEMO_ADMIN_NOTIFS_KEY,
         initialDemoAdminNotifications,
       );
       const newAdminNotif = buildDemoAdminNotifRecord({
+        clientRequestId: linkedClientRequest.id,
         clientName:
           newWanted.client_name ?? extra.messages.demoClientFallback,
         typeDisplay: resolvedTypeDisplay,

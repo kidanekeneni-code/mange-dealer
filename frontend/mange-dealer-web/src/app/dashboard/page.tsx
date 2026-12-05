@@ -374,6 +374,9 @@ function DashboardOverviewContent() {
                     const normStatus = (req.status || "pending")
                       .trim()
                       .toLowerCase();
+                    const wantedSummary = [req.category, req.location]
+                      .filter(Boolean)
+                      .join(" — ");
                     return (
                       <li
                         key={req.id}
@@ -382,6 +385,7 @@ function DashboardOverviewContent() {
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-bold text-white">
                             {listing?.title ||
+                              wantedSummary ||
                               copy.requestTypeOptions[req.request_type]?.label ||
                               req.request_type}
                           </p>
@@ -394,7 +398,10 @@ function DashboardOverviewContent() {
                           </span>
                         </div>
                         <p className="mt-1.5 line-clamp-2 text-xs text-gray-300">
-                          {req.message}
+                          {replaceRawDeadlineCodesInText(
+                            req.message,
+                            extra.wanted.deadlineOptions,
+                          )}
                         </p>
                         <p className="mt-2 text-[11px] text-gray-400">
                           {copy.typeLabel}:{" "}
@@ -402,6 +409,9 @@ function DashboardOverviewContent() {
                             req.request_type}
                           {req.preferred_date
                             ? ` • ${copy.preferredLabel}: ${req.preferred_date}`
+                            : ""}
+                          {req.deadline
+                            ? ` • ${copy.deadlineLabel}: ${req.deadline}`
                             : ""}
                         </p>
                       </li>

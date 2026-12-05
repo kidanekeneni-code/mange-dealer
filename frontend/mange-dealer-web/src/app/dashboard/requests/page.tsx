@@ -29,6 +29,7 @@ import {
   type ApiRequestStatus,
   type ApiRequestType,
 } from "../../../lib/api";
+import { replaceRawDeadlineCodesInText } from "../../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import {
@@ -833,6 +834,15 @@ function RequestsDashboardContent() {
                         : item.listings;
                       const isSelected = selectedDetail?.id === item.id;
 
+                      const wantedSummary = [item.category, item.location]
+                        .filter(Boolean)
+                        .join(" — ");
+                      const itemTitle =
+                        linkedListing?.title ||
+                        wantedSummary ||
+                        copy.requestTypeOptions[item.request_type]?.label ||
+                        item.request_type;
+
                       return (
                         <li
                           key={item.id}
@@ -845,10 +855,7 @@ function RequestsDashboardContent() {
                           <div className="flex items-start justify-between gap-3">
                             <div>
                               <p className="text-sm font-black text-white">
-                                {linkedListing?.title ||
-                                  copy.requestTypeOptions[item.request_type]
-                                    ?.label ||
-                                  item.request_type}
+                                {itemTitle}
                               </p>
                               <p className="mt-0.5 text-xs text-gray-400">
                                 {copy.requestTypeOptions[item.request_type]
@@ -864,7 +871,24 @@ function RequestsDashboardContent() {
                                         : ""
                                     }`
                                   : ""}
+                                {item.deadline
+                                  ? ` • ${copy.deadlineLabel}: ${item.deadline}`
+                                  : ""}
                               </p>
+                              {(item.location || item.budget) && (
+                                <p className="mt-1 text-[11px] font-bold text-gray-300">
+                                  {[
+                                    item.location
+                                      ? `${copy.locationLabel}: ${item.location}`
+                                      : "",
+                                    item.budget
+                                      ? `${copy.budgetLabel}: ${item.budget}`
+                                      : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                                </p>
+                              )}
                             </div>
                             <span
                               className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${statusBadgeStyle(item.status)}`}
@@ -877,7 +901,10 @@ function RequestsDashboardContent() {
                           </div>
 
                           <p className="mt-2.5 line-clamp-2 text-xs leading-5 text-gray-300">
-                            {item.message}
+                            {replaceRawDeadlineCodesInText(
+                              item.message,
+                              extra.wanted.deadlineOptions,
+                            )}
                           </p>
 
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -986,6 +1013,34 @@ function RequestsDashboardContent() {
                               copy.flexibleLabel}
                           </p>
                         </div>
+                        {selectedDetail.data.location && (
+                          <div>
+                            <p className="text-gray-400">
+                              {copy.locationLabel}
+                            </p>
+                            <p className="mt-0.5 font-bold text-white">
+                              {selectedDetail.data.location}
+                            </p>
+                          </div>
+                        )}
+                        {selectedDetail.data.budget && (
+                          <div>
+                            <p className="text-gray-400">{copy.budgetLabel}</p>
+                            <p className="mt-0.5 font-bold text-white">
+                              {selectedDetail.data.budget}
+                            </p>
+                          </div>
+                        )}
+                        {selectedDetail.data.deadline && (
+                          <div>
+                            <p className="text-gray-400">
+                              {copy.deadlineLabel}
+                            </p>
+                            <p className="mt-0.5 font-bold text-white">
+                              {selectedDetail.data.deadline}
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       <div className="rounded-xl border border-white/10 bg-black/30 p-3.5">
@@ -993,7 +1048,10 @@ function RequestsDashboardContent() {
                           {copy.messageLabel}
                         </p>
                         <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-gray-200">
-                          {selectedDetail.data.message}
+                          {replaceRawDeadlineCodesInText(
+                            selectedDetail.data.message,
+                            extra.wanted.deadlineOptions,
+                          )}
                         </p>
                       </div>
 

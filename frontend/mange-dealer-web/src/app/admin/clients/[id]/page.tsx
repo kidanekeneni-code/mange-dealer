@@ -1213,35 +1213,65 @@ function AdminClientDetailContent() {
                           const listing = Array.isArray(req.listings)
                             ? req.listings[0]
                             : req.listings;
+                          const reqTypeLabel =
+                            extra.client.requestTypeOptions[req.request_type]
+                              ?.label ?? req.request_type;
+                          const wantedTitle = [req.category, req.location]
+                            .filter(Boolean)
+                            .join(" — ");
+                          const reqHeadline =
+                            listing?.title ||
+                            wantedTitle ||
+                            reqTypeLabel ||
+                            copy.requestsHeadingShort;
                           return (
                             <li
                               key={req.id}
                               className="rounded-xl border border-white/10 bg-black/30 p-4"
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <p className="text-sm font-black text-white">
-                                  {listing?.title || copy.requestsHeadingShort}
-                                </p>
-                                  <span
-                                    className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${requestStatusBadgeClass(
-                                      req.status,
-                                    )}`}
+                                <div>
+                                  <Link
+                                    href={`/admin/requests/${encodeURIComponent(req.id)}`}
+                                    className="text-sm font-black text-white hover:text-red-300"
                                   >
-                                    {(
-                                      extra.client.requestStatuses as Record<
-                                        string,
-                                        string
-                                      >
-                                    )[req.status.trim().toLowerCase()] ??
-                                      req.status}
-                                  </span>
+                                    {reqHeadline}
+                                  </Link>
+                                  <p className="mt-0.5 text-[11px] font-bold text-gray-400">
+                                    {reqTypeLabel}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${requestStatusBadgeClass(
+                                    req.status,
+                                  )}`}
+                                >
+                                  {(
+                                    extra.client.requestStatuses as Record<
+                                      string,
+                                      string
+                                    >
+                                  )[req.status.trim().toLowerCase()] ??
+                                    req.status}
+                                </span>
                               </div>
-                              <p className="mt-1.5 text-xs text-gray-300">
-                                {req.message}
+                              <p className="mt-1.5 whitespace-pre-line text-xs text-gray-300">
+                                {replaceRawDeadlineCodesInText(
+                                  req.message,
+                                  extra.wanted.deadlineOptions,
+                                )}
                               </p>
-                              <p className="mt-2 text-[11px] text-gray-500 tabular-nums">
-                                {formatDate(req.created_at)}
-                              </p>
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[11px] text-gray-500 tabular-nums">
+                                  {formatDate(req.created_at)}
+                                </p>
+                                <Link
+                                  href={`/admin/requests/${encodeURIComponent(req.id)}`}
+                                  className="text-[11px] font-bold text-red-300 hover:text-white"
+                                >
+                                  {copy.openDetailsBtn} →
+                                </Link>
+                              </div>
                             </li>
                           );
                         })}

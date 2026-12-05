@@ -117,7 +117,7 @@ export type ExtraTranslations = {
     requestTypeLabel: string;
     vehiclesSaleOnly: string;
     requestTypeOptions: Record<
-      "viewing" | "purchase" | "rent" | "enquiry",
+      "viewing" | "purchase" | "rent" | "enquiry" | "wanted",
       { label: string; desc: string }
     >;
     contactMethods: Record<"phone" | "whatsapp" | "email" | "telegram", string>;
@@ -134,6 +134,8 @@ export type ExtraTranslations = {
     areaPlaceholder: string;
     budgetLabel: string;
     budgetPlaceholder: string;
+    locationLabel: string;
+    deadlineLabel: string;
     messageLabel: string;
     messagePlaceholder: string;
     submittingRequest: string;
@@ -291,6 +293,19 @@ export type ExtraTranslations = {
     showingPrefix: string;
     ofWord: string;
     viewListingBtn: string;
+    openDetailsBtn: string;
+    backToRequests: string;
+    requestDetailEyebrow: string;
+    requestNotFoundTitle: string;
+    requestNotFoundBody: string;
+    requestMessageHeading: string;
+    clientNameLabel: string;
+    wantedSpecsLabel: string;
+    directChatHeading: string;
+    directChatSubtitle: string;
+    openFloatingChatBtn: string;
+    noLinkedClientChat: string;
+    directChatEmpty: string;
     scheduleMeetingBtn: string;
     internalNotesLabel: string;
     internalNotesPlaceholder: string;
@@ -959,6 +974,10 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
           label: "General Enquiry",
           desc: "Ask a question about this listing",
         },
+        wanted: {
+          label: "Wanted Request",
+          desc: "Custom property or vehicle search request",
+        },
       },
       contactMethods: {
         phone: "Phone Call",
@@ -982,6 +1001,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       areaPlaceholder: "e.g. Bole, CMC",
       budgetLabel: "Budget",
       budgetPlaceholder: "e.g. Ready cash / monthly",
+      locationLabel: "Place / Location",
+      deadlineLabel: "Deadline",
       messageLabel: "Message",
       messagePlaceholder:
         "Share your availability, questions, or timeline for this listing...",
@@ -1154,6 +1175,23 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       showingPrefix: "Showing",
       ofWord: "of",
       viewListingBtn: "View Listing",
+      openDetailsBtn: "Open Details",
+      backToRequests: "Back to Requests",
+      requestDetailEyebrow: "Request Detail",
+      requestNotFoundTitle: "Request not found",
+      requestNotFoundBody:
+        "This request could not be found or is no longer available.",
+      requestMessageHeading: "Request Details & Message",
+      clientNameLabel: "Client Name",
+      wantedSpecsLabel: "Looking For",
+      directChatHeading: "Direct Chat with Client",
+      directChatSubtitle:
+        "Messages sent here appear in the client's help chat panel and notify them immediately.",
+      openFloatingChatBtn: "Open Floating Chat",
+      noLinkedClientChat:
+        "This request is not linked to a registered client account yet, so in-app chat is unavailable. Use Guided Reply, phone, or email above.",
+      directChatEmpty:
+        "No chat messages with this client yet. Send a message below to start.",
       scheduleMeetingBtn: "Schedule Meeting",
       internalNotesLabel: "Internal Admin Notes (optional)",
       internalNotesPlaceholder: "Add follow-up note before changing status...",
@@ -1875,6 +1913,10 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
           label: "Gaaffii Waliigalaa",
           desc: "Waa'ee tarreeffama kanaa gaafadhu",
         },
+        wanted: {
+          label: "Gaaffii Barbaachaa",
+          desc: "Gaaffii barbaacha qabeenya ykn konkolaataa addaa",
+        },
       },
       contactMethods: {
         phone: "Bilbila",
@@ -1898,6 +1940,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       areaPlaceholder: "fakkeenyaaf: Boolee, CMC",
       budgetLabel: "Baajata",
       budgetPlaceholder: "fakkeenyaaf: Kaffaltii harkaa / ji'aan",
+      locationLabel: "Iddoo",
+      deadlineLabel: "Guyyaa Xumuraa",
       messageLabel: "Ergaa",
       messagePlaceholder:
         "Yeroo siif mijatu, gaaffilee kee, ykn karoora kee tarreeffama kanaaf qoodi...",
@@ -2070,6 +2114,23 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       showingPrefix: "Mul'achaa kan jiru",
       ofWord: "keessaa",
       viewListingBtn: "Tarreeffama Ilaali",
+      openDetailsBtn: "Bal'ina Bani",
+      backToRequests: "Gara Gaaffileetti Deebi'i",
+      requestDetailEyebrow: "Bal'ina Gaaffii",
+      requestNotFoundTitle: "Gaaffiin hin argamne",
+      requestNotFoundBody:
+        "Gaaffiin kun hin argamne ykn amma hin jiru.",
+      requestMessageHeading: "Bal'inaa fi Ergaa Gaaffii",
+      clientNameLabel: "Maqaa Maamilaa",
+      wantedSpecsLabel: "Waan Barbaadan",
+      directChatHeading: "Haasawa Kallattii Maamila Waliin",
+      directChatSubtitle:
+        "Ergaan asitti ergame paanaalii haasawa maamilaa keessatti mul'atee battalumatti beeksisa.",
+      openFloatingChatBtn: "Haasawa Bani",
+      noLinkedClientChat:
+        "Gaaffiin kun herrega maamilaa galmaa'e waliin hin walqabanne, kanaaf haasawni appii keessaa hin jiru. Deebii qajeelfamaa, bilbila ykn imeelii fayyadami.",
+      directChatEmpty:
+        "Maamila kana waliin ammatti ergaan haasawaa hin jiru. Jalqabuuf armaan gaditti ergaa barreessi.",
       scheduleMeetingBtn: "Walgahii Beellami",
       internalNotesLabel: "Yaadannoo Keessaa Bulchaa (dirqama miti)",
       internalNotesPlaceholder: "Haala osoo hin jijjiirin yaadannoo dabali...",
@@ -2809,6 +2870,10 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
           label: "አጠቃላይ ጥያቄ",
           desc: "ስለዚህ ዝርዝር ጥያቄ ይጠይቁ",
         },
+        wanted: {
+          label: "የፍለጋ ጥያቄ",
+          desc: "ልዩ የንብረት ወይም የተሽከርካሪ ፍለጋ ጥያቄ",
+        },
       },
       contactMethods: {
         phone: "የስልክ ጥሪ",
@@ -2832,6 +2897,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       areaPlaceholder: "ምሳሌ: ቦሌ፣ CMC",
       budgetLabel: "በጀት",
       budgetPlaceholder: "ምሳሌ: ጥሬ ገንዘብ / በወር",
+      locationLabel: "ቦታ / አካባቢ",
+      deadlineLabel: "የመጨረሻ ቀን",
       messageLabel: "መልዕክት",
       messagePlaceholder:
         "የሚመችዎትን ጊዜ፣ ጥያቄዎችዎን ወይም የጊዜ ሰሌዳዎን ለዚህ ዝርዝር ያጋሩ...",
@@ -3004,6 +3071,23 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       showingPrefix: "በማሳየት ላይ",
       ofWord: "ከ",
       viewListingBtn: "ዝርዝር ይመልከቱ",
+      openDetailsBtn: "ዝርዝር ክፈት",
+      backToRequests: "ወደ ጥያቄዎች ተመለስ",
+      requestDetailEyebrow: "የጥያቄ ዝርዝር",
+      requestNotFoundTitle: "ጥያቄው አልተገኘም",
+      requestNotFoundBody:
+        "ይህ ጥያቄ አልተገኘም ወይም ከአሁን በኋላ አይገኝም።",
+      requestMessageHeading: "የጥያቄ ዝርዝር እና መልዕክት",
+      clientNameLabel: "የደንበኛ ስም",
+      wantedSpecsLabel: "የሚፈልጉት",
+      directChatHeading: "ከደንበኛ ጋር ቀጥታ ውይይት",
+      directChatSubtitle:
+        "እዚህ የተላኩ መልዕክቶች በደንበኛው የውይይት ሳጥን ውስጥ ይታያሉ እና ወዲያውኑ ያሳውቃሉ።",
+      openFloatingChatBtn: "ተንሳፋፊ ውይይት ክፈት",
+      noLinkedClientChat:
+        "ይህ ጥያቄ ከተመዘገበ የደንበኛ መለያ ጋር ስላልተገናኘ የመተግበሪያ ውይይት አይገኝም። ከላይ ያለውን የተመራ መልስ፣ ስልክ ወይም ኢሜይል ይጠቀሙ።",
+      directChatEmpty:
+        "ከዚህ ደንበኛ ጋር እስካሁን ምንም የውይይት መልዕክት የለም። ለመጀመር ከታች መልዕክት ይላኩ።",
       scheduleMeetingBtn: "ቀጠሮ ያዝ",
       internalNotesLabel: "የውስጥ አስተዳዳሪ ማስታወሻ (አማራጭ)",
       internalNotesPlaceholder: "ሁኔታ ከመቀየርዎ በፊት የክትትል ማስታወሻ ያክሉ...",

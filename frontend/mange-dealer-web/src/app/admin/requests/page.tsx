@@ -30,6 +30,7 @@ import type {
   ReplyReasonId,
   ReplyTargetContext,
 } from "../../../lib/clientReplyEmail";
+import { replaceRawDeadlineCodesInText } from "../../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
@@ -473,6 +474,21 @@ function AdminRequestsContent() {
                   (r) => r.targetKind === "request" && r.targetId === reqItem.id,
                 );
 
+                const reqTypeLabel =
+                  extra.client.requestTypeOptions[reqItem.request_type]?.label ??
+                  reqItem.request_type;
+                const wantedSummaryTitle = [
+                  reqItem.category,
+                  reqItem.location,
+                ]
+                  .filter(Boolean)
+                  .join(" — ");
+                const displayHeadline =
+                  listing?.title ||
+                  wantedSummaryTitle ||
+                  reqTypeLabel ||
+                  copy.requestsEyebrow;
+
                 return (
                   <article
                     key={reqItem.id}
@@ -487,9 +503,7 @@ function AdminRequestsContent() {
                             {reqStatuses[normalizedStatus] ?? reqItem.status}
                           </span>
                           <span className="rounded-md border border-white/15 bg-black/35 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-200">
-                            {extra.client.requestTypeOptions[
-                              reqItem.request_type
-                            ]?.label ?? reqItem.request_type}
+                            {reqTypeLabel}
                           </span>
                           {latestReply && (
                             <span
@@ -512,7 +526,7 @@ function AdminRequestsContent() {
                         <h2 className="font-heading mt-2 text-xl font-black text-white">
                           {reqItem.client_name} —{" "}
                           <span className="text-red-300">
-                            {listing?.title || copy.requestsEyebrow}
+                            {displayHeadline}
                           </span>
                         </h2>
 
@@ -534,9 +548,43 @@ function AdminRequestsContent() {
                               }`
                             : ""}
                         </p>
+
+                        {(reqItem.category ||
+                          reqItem.location ||
+                          reqItem.budget ||
+                          reqItem.deadline) && (
+                          <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-bold text-gray-200">
+                            {reqItem.category && (
+                              <span className="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1">
+                                {reqItem.category}
+                              </span>
+                            )}
+                            {reqItem.location && (
+                              <span className="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1">
+                                {extra.client.locationLabel}: {reqItem.location}
+                              </span>
+                            )}
+                            {reqItem.budget && (
+                              <span className="rounded-lg border border-white/10 bg-black/35 px-2.5 py-1">
+                                {extra.client.budgetLabel}: {reqItem.budget}
+                              </span>
+                            )}
+                            {reqItem.deadline && (
+                              <span className="rounded-lg border border-red-400/30 bg-red-500/10 px-2.5 py-1 text-red-100">
+                                {extra.client.deadlineLabel}: {reqItem.deadline}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap gap-2">
+                        <Link
+                          href={`/admin/requests/${encodeURIComponent(reqItem.id)}`}
+                          className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/20"
+                        >
+                          {copy.openDetailsBtn} →
+                        </Link>
                         <button
                           type="button"
                           onClick={() =>
@@ -548,8 +596,7 @@ function AdminRequestsContent() {
                                 userId: reqItem.user_id ?? null,
                                 clientName: reqItem.client_name,
                                 clientEmail: reqItem.email ?? null,
-                                listingTitle:
-                                  listing?.title || copy.requestsEyebrow,
+                                listingTitle: displayHeadline,
                                 preferredDate: reqItem.preferred_date ?? null,
                                 preferredTime: reqItem.preferred_time ?? null,
                               },
@@ -578,8 +625,11 @@ function AdminRequestsContent() {
                       </div>
                     </div>
 
-                    <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4 text-sm leading-6 text-gray-200">
-                      {reqItem.message}
+                    <div className="mt-4 whitespace-pre-line rounded-xl border border-white/10 bg-black/30 p-4 text-sm leading-6 text-gray-200">
+                      {replaceRawDeadlineCodesInText(
+                        reqItem.message,
+                        extra.wanted.deadlineOptions,
+                      )}
                     </div>
 
                     {allowedNext.length > 0 ? (
@@ -620,7 +670,9 @@ function AdminRequestsContent() {
                                   ? "bg-emerald-600 text-white hover:bg-emerald-500"
                                   : nextStatus === "completed"
                                     ? "bg-sky-600 text-white hover:bg-sky-500"
-                                    : "border border-red-400/40 bg-red-500/20 text-red-100 hover:bg-red-500/35"
+                                    : nextStatus === "pending"
+                                      ? "border border-amber-400/40 bg-amber-500/20 text-amber-100 hover:bg-amber-500/35"
+                                      : "border border-red-400/40 bg-red-500/20 text-red-100 hover:bg-red-500/35"
                               }`}
                             >
                               {busyId === reqItem.id
@@ -629,7 +681,9 @@ function AdminRequestsContent() {
                                   ? copy.approveBtn
                                   : nextStatus === "declined"
                                     ? copy.declineBtn
-                                    : copy.markCompletedBtn}
+                                    : nextStatus === "pending"
+                                      ? reqStatuses.pending
+                                      : copy.markCompletedBtn}
                             </button>
                           ))}
                         </div>
