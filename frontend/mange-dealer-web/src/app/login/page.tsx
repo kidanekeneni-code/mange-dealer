@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PublicNavbar from "../../components/PublicNavbar";
+import PasswordVisibilityButton from "../../components/PasswordVisibilityButton";
 import {
   DEMO_ADMIN_CLIENTS_KEY,
   DEMO_ADMIN_NOTIFS_KEY,
@@ -154,12 +155,14 @@ function LoginContent() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function switchMode(nextMode: "login" | "signup") {
     setModeOverride({ forUrlMode: urlMode, mode: nextMode });
+    setShowPassword(false);
     setFieldErrors({});
     setServerError(null);
   }
@@ -587,32 +590,40 @@ function LoginContent() {
                   >
                     {copy.passwordLabel} <span className="text-red-400">*</span>
                   </label>
-                  <input
-                    id="auth-password"
-                    name="password"
-                    type="password"
-                    autoComplete={
-                      mode === "login" ? "current-password" : "new-password"
-                    }
-                    required
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (fieldErrors.password) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          password: undefined,
-                        }));
+                  <div className="relative mt-2">
+                    <input
+                      id="auth-password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={
+                        mode === "login" ? "current-password" : "new-password"
                       }
-                    }}
-                    placeholder={
-                      mode === "login"
-                        ? copy.passwordPlaceholderLogin
-                        : copy.passwordPlaceholderSignup
-                    }
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3.5 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                  />
+                      required
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrors.password) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            password: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder={
+                        mode === "login"
+                          ? copy.passwordPlaceholderLogin
+                          : copy.passwordPlaceholderSignup
+                      }
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      className="w-full rounded-xl border border-white/15 bg-black/40 py-3.5 pr-12 pl-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                    />
+                    <PasswordVisibilityButton
+                      visible={showPassword}
+                      onToggle={() => setShowPassword((prev) => !prev)}
+                      showLabel={resetCopy.showPassword}
+                      hideLabel={resetCopy.hidePassword}
+                    />
+                  </div>
                   {fieldErrors.password && (
                     <p className="mt-1.5 text-xs font-medium text-red-300">
                       {fieldErrors.password}

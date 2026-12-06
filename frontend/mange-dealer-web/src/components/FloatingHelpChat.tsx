@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -28,14 +27,28 @@ import {
   getClientChatMessagesApi,
   isApiConfigured,
   replyToClientChatApi,
+  sendChatTypingApi,
   sendClientChatMessageApi,
   type ApiChatMessage,
   type ApiNotification,
+  type ApiRichChatPayload,
 } from "../lib/api";
 import { DEMO_PREVIEW_USER, useAuthSession } from "../lib/auth";
+import { getChatMessagePreviewText } from "../lib/chatMedia";
+import {
+  getDemoAdminIsOnline,
+  getDemoClientIsOnline,
+  getDemoIsTyping,
+  PRESENCE_CHANGE_EVENT,
+  setDemoTyping,
+  TYPING_CHANGE_EVENT,
+} from "../lib/chatPresence";
 import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useTranslations, type Language } from "../lib/i18n";
 import { useExtraTranslations } from "../lib/i18nExtra";
+import ChatMessageBubble from "./ChatMessageBubble";
+import { OnlineStatusBadge } from "./ChatPresenceControls";
+import ChatRichComposer from "./ChatRichComposer";
 
 export const CHAT_CHANGE_EVENT = "mengistu:chat-changed";
 export const OPEN_CHAT_EVENT = "mengistu:open-chat";
@@ -152,6 +165,7 @@ type AdminChatTargetClient = {
   full_name: string;
   email: string;
   phone?: string | null;
+  is_online?: boolean;
   created_at?: string;
 };
 
@@ -160,26 +174,37 @@ function buildDemoChatMessage(input: {
   senderUserId: string;
   senderRole: "client" | "admin";
   senderName: string;
-  message: string;
+  payload: ApiRichChatPayload;
   language: Language;
 }): ApiChatMessage {
-  const nowMs = Date.now();
+  const nowIso = new Date().toISOString();
+  const msgType = input.payload.messageType ?? "text";
   return {
-    id: `demo-chat-${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `demo-chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     client_user_id: input.clientUserId,
     sender_user_id: input.senderUserId,
     sender_role: input.senderRole,
     sender_name: input.senderName,
-    message: input.message,
+    message: input.payload.message?.trim() ?? "",
+    message_type: msgType,
+    media_url: input.payload.mediaUrl ?? null,
+    media_mime_type: input.payload.mediaMimeType ?? null,
+    media_duration_sec: input.payload.mediaDurationSec ?? null,
+    location_lat: input.payload.locationLat ?? null,
+    location_lng: input.payload.locationLng ?? null,
+    location_label: input.payload.locationLabel ?? null,
     language: input.language,
     is_read_by_admin: input.senderRole === "admin",
-    created_at: new Date(nowMs).toISOString(),
+    is_read_by_client: input.senderRole === "client",
+    delivered_at: nowIso,
+    seen_at: null,
+    created_at: nowIso,
   };
 }
 
 function buildDemoChatAdminNotif(input: {
   clientName: string;
-  message: string;
+  preview: string;
 }): ApiNotification {
   const nowMs = Date.now();
   return {
@@ -189,10 +214,10 @@ function buildDemoChatAdminNotif(input: {
     priority: "high",
     title: `New chat message from ${input.clientName}`,
     message:
-      input.message.length > 140
-        ? `${input.message.slice(0, 137)}...`
-        : input.message,
-    action_href: "/admin#chat-messages",
+      input.preview.length > 140
+        ? `${input.preview.slice(0, 137)}...`
+        : input.preview,
+    action_href: "/admin/chat",
     is_read: false,
     read_at: null,
     created_at: new Date(nowMs).toISOString(),
@@ -201,14 +226,14 @@ function buildDemoChatAdminNotif(input: {
 
 function buildDemoClientNotifFromAdmin(input: {
   clientId: string;
-  message: string;
+  preview: string;
   isNewThread: boolean;
 }): ApiNotification {
   const nowMs = Date.now();
   const snippet =
-    input.message.length > 140
-      ? `${input.message.slice(0, 137)}...`
-      : input.message;
+    input.preview.length > 140
+      ? `${input.preview.slice(0, 137)}...`
+      : input.preview;
   return {
     id: `demo-cnotif-chat-${nowMs}`,
     user_id: input.clientId,
@@ -220,7 +245,7 @@ function buildDemoClientNotifFromAdmin(input: {
     message: input.isNewThread
       ? `Mengistu sent you a message: "${snippet}"`
       : `Mengistu replied to your chat message: "${snippet}"`,
-    action_href: "/dashboard?openChat=1",
+    action_href: "/dashboard/chat",
     is_read: false,
     read_at: null,
     created_at: new Date(nowMs).toISOString(),
@@ -239,6 +264,7 @@ function buildDemoClientsList(): AdminChatTargetClient[] {
       full_name: item.full_name,
       email: item.email,
       phone: item.phone,
+      is_online: getDemoClientIsOnline(item.id),
       created_at: item.created_at,
     });
   }
@@ -248,6 +274,7 @@ function buildDemoClientsList(): AdminChatTargetClient[] {
       full_name: DEMO_PREVIEW_USER.full_name,
       email: DEMO_PREVIEW_USER.email,
       phone: DEMO_PREVIEW_USER.phone ?? null,
+      is_online: getDemoClientIsOnline(DEMO_PREVIEW_USER.id),
       created_at: DEMO_PREVIEW_USER.created_at,
     });
   }
@@ -256,19 +283,6 @@ function buildDemoClientsList(): AdminChatTargetClient[] {
     const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
     return tB - tA;
   });
-}
-
-function formatMessageTime(iso: string): string {
-  if (!iso) return "";
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) {
-    return iso.slice(0, 10);
-  }
-  const month = dt.toLocaleString(undefined, { month: "short" });
-  const day = dt.getDate();
-  const hh = String(dt.getHours()).padStart(2, "0");
-  const mm = String(dt.getMinutes()).padStart(2, "0");
-  return `${month} ${day} · ${hh}:${mm}`;
 }
 
 export default function FloatingHelpChat() {
@@ -280,11 +294,11 @@ export default function FloatingHelpChat() {
 
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ApiChatMessage[]>([]);
+  const [adminOnline, setAdminOnline] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadErrorRaw, setLoadErrorRaw] = useState<unknown | null>(null);
   const [sendErrorRaw, setSendErrorRaw] = useState<unknown | null>(null);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -315,6 +329,14 @@ export default function FloatingHelpChat() {
     lastTop: number;
   } | null>(null);
   const suppressNextClickRef = useRef(false);
+
+  const previewLabels = {
+    photoLabel: c.photoLabel,
+    videoLabel: c.videoLabel,
+    voiceLabel: c.voiceLabel,
+    locationLabel: c.locationLabel,
+    noPreview: c.noPreviewMessage,
+  };
 
   // Restore saved floating button position from localStorage and clamp on viewport resize
   useEffect(() => {
@@ -478,7 +500,6 @@ export default function FloatingHelpChat() {
     function onOpenChatEvent(event: Event) {
       const detail = (event as CustomEvent<OpenChatEventDetail | undefined>)
         .detail;
-      setValidationError(null);
       setSendErrorRaw(null);
       setLoadErrorRaw(null);
       setOpen(true);
@@ -515,9 +536,13 @@ export default function FloatingHelpChat() {
       setRefreshTick((n) => n + 1);
     }
     window.addEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+    window.addEventListener(PRESENCE_CHANGE_EVENT, handleChatChanged);
+    window.addEventListener(TYPING_CHANGE_EVENT, handleChatChanged);
     window.addEventListener("storage", handleChatChanged);
     return () => {
       window.removeEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+      window.removeEventListener(PRESENCE_CHANGE_EVENT, handleChatChanged);
+      window.removeEventListener(TYPING_CHANGE_EVENT, handleChatChanged);
       window.removeEventListener("storage", handleChatChanged);
     };
   }, []);
@@ -525,8 +550,10 @@ export default function FloatingHelpChat() {
   useEffect(() => {
     if (!open || !isAuthenticated) return;
     const interval = window.setInterval(() => {
-      setRefreshTick((n) => n + 1);
-    }, 12000);
+      if (document.visibilityState === "visible") {
+        setRefreshTick((n) => n + 1);
+      }
+    }, 4000);
     return () => window.clearInterval(interval);
   }, [open, isAuthenticated]);
 
@@ -566,6 +593,7 @@ export default function FloatingHelpChat() {
             full_name: client.full_name,
             email: client.email,
             phone: client.phone ?? null,
+            is_online: Boolean(client.is_online),
             created_at: client.created_at,
           })),
         );
@@ -601,7 +629,35 @@ export default function FloatingHelpChat() {
           DEMO_CHAT_MESSAGES_KEY,
           initialDemoChatMessages,
         );
-        const thread = all
+        const nowIso = new Date().toISOString();
+        let changed = false;
+        const updated = all.map((m) => {
+          if (m.client_user_id !== activeThreadClientId) return m;
+          if (isAdmin && m.sender_role === "client" && !m.is_read_by_admin) {
+            changed = true;
+            return {
+              ...m,
+              is_read_by_admin: true,
+              delivered_at: m.delivered_at ?? nowIso,
+              seen_at: m.seen_at ?? nowIso,
+            };
+          }
+          if (!isAdmin && m.sender_role === "admin" && !m.is_read_by_client) {
+            changed = true;
+            return {
+              ...m,
+              is_read_by_client: true,
+              delivered_at: m.delivered_at ?? nowIso,
+              seen_at: m.seen_at ?? nowIso,
+            };
+          }
+          return m;
+        });
+        if (changed) {
+          saveAdminDemoData(DEMO_CHAT_MESSAGES_KEY, updated);
+        }
+
+        const thread = updated
           .filter((item) => item.client_user_id === activeThreadClientId)
           .sort(
             (a, b) =>
@@ -609,6 +665,17 @@ export default function FloatingHelpChat() {
               new Date(b.created_at).getTime(),
           );
         setMessages(thread);
+        if (isAdmin) {
+          setOtherTyping(getDemoIsTyping(activeThreadClientId, "client"));
+          setSelectedClient((prev) =>
+            prev && prev.id === activeThreadClientId
+              ? { ...prev, is_online: getDemoClientIsOnline(activeThreadClientId) }
+              : prev,
+          );
+        } else {
+          setAdminOnline(getDemoAdminIsOnline());
+          setOtherTyping(getDemoIsTyping(activeThreadClientId, "admin"));
+        }
         setLoadingMessages(false);
         setLoadErrorRaw(null);
       });
@@ -631,12 +698,14 @@ export default function FloatingHelpChat() {
         .then((res) => {
           if (controller.signal.aborted) return;
           setMessages(res.data?.messages ?? []);
+          setOtherTyping(Boolean(res.data?.clientTyping));
           if (res.data?.client) {
             setSelectedClient({
               id: res.data.client.id,
               full_name: res.data.client.full_name,
               email: res.data.client.email,
               phone: res.data.client.phone ?? null,
+              is_online: Boolean(res.data.client.is_online),
             });
           }
           setLoadErrorRaw(null);
@@ -650,10 +719,12 @@ export default function FloatingHelpChat() {
           setLoadingMessages(false);
         });
     } else {
-      getClientChatMessagesApi({ signal: controller.signal })
+      getClientChatMessagesApi({ signal: controller.signal, markSeen: true })
         .then((res) => {
           if (controller.signal.aborted) return;
           setMessages(res.data ?? []);
+          setAdminOnline(Boolean(res.adminOnline));
+          setOtherTyping(Boolean(res.adminTyping));
           setLoadErrorRaw(null);
         })
         .catch((err: unknown) => {
@@ -673,7 +744,7 @@ export default function FloatingHelpChat() {
   useEffect(() => {
     if (!open || (isAdmin && !selectedClient)) return;
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [open, isAdmin, selectedClient, messages.length]);
+  }, [open, isAdmin, selectedClient, messages.length, otherTyping]);
 
   const filteredAdminClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
@@ -689,7 +760,7 @@ export default function FloatingHelpChat() {
   const latestMessage =
     messages.length > 0 ? messages[messages.length - 1] : null;
   const showWaitingBanner =
-    !isAdmin && latestMessage?.sender_role === "client";
+    !isAdmin && !otherTyping && latestMessage?.sender_role === "client";
 
   const loadErrorText = loadErrorRaw
     ? getFriendlyErrorMessage(loadErrorRaw, language, "loadChat")
@@ -697,14 +768,14 @@ export default function FloatingHelpChat() {
   const sendErrorText = sendErrorRaw
     ? getFriendlyErrorMessage(sendErrorRaw, language, "sendChat")
     : null;
-  const displayError = validationError ?? sendErrorText ?? loadErrorText;
+  const displayError = sendErrorText ?? loadErrorText;
 
   const nextTarget = encodeURIComponent(pathname || "/");
 
   function handleSelectAdminClient(client: AdminChatTargetClient) {
     setSelectedClient(client);
     setMessages([]);
-    setValidationError(null);
+    setOtherTyping(false);
     setSendErrorRaw(null);
     setLoadErrorRaw(null);
     setRefreshTick((n) => n + 1);
@@ -713,27 +784,33 @@ export default function FloatingHelpChat() {
   function handleBackToClients() {
     setSelectedClient(null);
     setMessages([]);
-    setValidationError(null);
+    setOtherTyping(false);
     setSendErrorRaw(null);
     setLoadErrorRaw(null);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function handleTypingChange(isTyping: boolean) {
+    if (!isAuthenticated) return;
+    if (isAdmin && !selectedClient) return;
+
+    if (isDemoMode) {
+      const targetClientId = isAdmin && selectedClient ? selectedClient.id : userId;
+      setDemoTyping(targetClientId, isAdmin ? "admin" : "client", isTyping);
+      return;
+    }
+    if (!isApiConfigured()) return;
+    void sendChatTypingApi({
+      isTyping,
+      clientUserId: isAdmin && selectedClient ? selectedClient.id : undefined,
+    }).catch(() => {
+      // Ignore transient typing indicator errors
+    });
+  }
+
+  async function handleSendRichMessage(payload: ApiRichChatPayload) {
     if (!isAuthenticated || sending) return;
     if (isAdmin && !selectedClient) return;
 
-    const trimmed = draft.trim();
-    if (!trimmed) {
-      setValidationError(c.validationEmpty);
-      return;
-    }
-    if (trimmed.length > 2000) {
-      setValidationError(c.validationTooLong);
-      return;
-    }
-
-    setValidationError(null);
     setSendErrorRaw(null);
     setSending(true);
 
@@ -746,30 +823,37 @@ export default function FloatingHelpChat() {
         const hadPrior = existingAll.some(
           (m) => m.client_user_id === selectedClient.id,
         );
+        const nowIso = new Date().toISOString();
         const nextMsg = buildDemoChatMessage({
           clientUserId: selectedClient.id,
           senderUserId: userId,
           senderRole: "admin",
           senderName: userName || c.dealerLabel,
-          message: trimmed,
+          payload,
           language,
         });
         saveAdminDemoData(DEMO_CHAT_MESSAGES_KEY, [
           ...existingAll.map((m) =>
-            m.client_user_id === selectedClient.id
-              ? { ...m, is_read_by_admin: true }
+            m.client_user_id === selectedClient.id && m.sender_role === "client"
+              ? {
+                  ...m,
+                  is_read_by_admin: true,
+                  delivered_at: m.delivered_at ?? nowIso,
+                  seen_at: m.seen_at ?? nowIso,
+                }
               : m,
           ),
           nextMsg,
         ]);
 
+        const preview = getChatMessagePreviewText(nextMsg, previewLabels);
         const existingClientNotifs = loadAdminDemoData(
           DEMO_ADMIN_CLIENT_NOTIFS_KEY,
           initialDemoClientNotifications,
         );
         const clientNotif = buildDemoClientNotifFromAdmin({
           clientId: selectedClient.id,
-          message: trimmed,
+          preview,
           isNewThread: !hadPrior,
         });
         saveAdminDemoData(DEMO_ADMIN_CLIENT_NOTIFS_KEY, [
@@ -778,7 +862,6 @@ export default function FloatingHelpChat() {
         ]);
 
         setMessages((prev) => [...prev, nextMsg]);
-        setDraft("");
         setSending(false);
         window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
         window.dispatchEvent(new Event(NOTIFS_CHANGE_EVENT));
@@ -790,7 +873,7 @@ export default function FloatingHelpChat() {
         senderUserId: userId,
         senderRole: "client",
         senderName: userName,
-        message: trimmed,
+        payload,
         language,
       });
       const existingAll = loadAdminDemoData(
@@ -799,18 +882,18 @@ export default function FloatingHelpChat() {
       );
       saveAdminDemoData(DEMO_CHAT_MESSAGES_KEY, [...existingAll, nextMsg]);
 
+      const preview = getChatMessagePreviewText(nextMsg, previewLabels);
       const existingNotifs = loadAdminDemoData(
         DEMO_ADMIN_NOTIFS_KEY,
         initialDemoAdminNotifications,
       );
       const adminNotif = buildDemoChatAdminNotif({
         clientName: userName,
-        message: trimmed,
+        preview,
       });
       saveAdminDemoData(DEMO_ADMIN_NOTIFS_KEY, [adminNotif, ...existingNotifs]);
 
       setMessages((prev) => [...prev, nextMsg]);
-      setDraft("");
       setSending(false);
       window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
       window.dispatchEvent(new Event(NOTIFS_CHANGE_EVENT));
@@ -819,24 +902,21 @@ export default function FloatingHelpChat() {
 
     try {
       if (isAdmin && selectedClient) {
-        const res = await replyToClientChatApi(selectedClient.id, {
-          message: trimmed,
-        });
+        const res = await replyToClientChatApi(selectedClient.id, payload);
         setMessages((prev) => [...prev, res.data]);
-        setDraft("");
         window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
         window.dispatchEvent(new Event(NOTIFS_CHANGE_EVENT));
       } else {
         const res = await sendClientChatMessageApi({
-          message: trimmed,
+          ...payload,
           language,
         });
         setMessages((prev) => [...prev, res.data]);
-        setDraft("");
         window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
       }
     } catch (err: unknown) {
       setSendErrorRaw(err);
+      throw err;
     } finally {
       setSending(false);
     }
@@ -850,26 +930,39 @@ export default function FloatingHelpChat() {
           aria-modal="false"
           aria-label={c.panelTitle}
           data-testid="floating-help-chat-panel"
-          className="pointer-events-auto fixed right-4 bottom-20 z-[59] flex max-h-[75dvh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e1015] text-white shadow-[0_20px_55px_rgba(0,0,0,0.8)] sm:right-6 sm:bottom-22"
+          className="pointer-events-auto fixed right-4 bottom-20 z-[59] flex max-h-[78dvh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e1015] text-white shadow-[0_20px_55px_rgba(0,0,0,0.8)] sm:right-6 sm:bottom-22"
         >
           {/* Header */}
           <header className="flex items-start justify-between gap-3 border-b border-white/10 bg-gradient-to-r from-[#180709] via-[#12141b] to-[#12141b] px-4 py-3.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-2 w-2 rounded-full bg-[#E22227]"
-                />
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-sm font-black tracking-tight text-white">
-                  {c.panelTitle}
+                  {isAdmin && selectedClient
+                    ? selectedClient.full_name
+                    : c.panelTitle}
                 </h2>
+                {isAuthenticated && !isAdmin && (
+                  <OnlineStatusBadge online={adminOnline} compact />
+                )}
+                {isAuthenticated && isAdmin && selectedClient && (
+                  <OnlineStatusBadge
+                    online={Boolean(selectedClient.is_online)}
+                    compact
+                  />
+                )}
               </div>
               <p className="mt-0.5 truncate text-xs text-gray-300">
-                {isAdmin && selectedClient
-                  ? selectedClient.full_name
-                  : isAdmin
-                    ? c.adminPickClientTitle
-                    : c.panelSubtitle}
+                {otherTyping ? (
+                  <span className="font-semibold text-emerald-300">
+                    {c.typingIndicator}
+                  </span>
+                ) : isAdmin && selectedClient ? (
+                  selectedClient.email || c.panelTitle
+                ) : isAdmin ? (
+                  c.adminPickClientTitle
+                ) : (
+                  c.panelSubtitle
+                )}
               </p>
             </div>
 
@@ -895,7 +988,7 @@ export default function FloatingHelpChat() {
                 </button>
               ) : (
                 <Link
-                  href="/admin#chat-messages"
+                  href="/admin/chat"
                   onClick={() => setOpen(false)}
                   className="font-bold text-red-200 underline decoration-red-400/60 underline-offset-2 hover:text-white"
                 >
@@ -989,10 +1082,16 @@ export default function FloatingHelpChat() {
                       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-left transition hover:border-red-400/45 hover:bg-red-500/15"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-white">
-                          {client.full_name}
-                        </p>
-                        <p className="truncate text-[11px] text-gray-400">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-xs font-bold text-white">
+                            {client.full_name}
+                          </p>
+                          <OnlineStatusBadge
+                            online={Boolean(client.is_online)}
+                            compact
+                          />
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-gray-400">
                           {[client.email, client.phone]
                             .filter((v) => Boolean(v && v !== "—"))
                             .join(" · ")}
@@ -1022,9 +1121,7 @@ export default function FloatingHelpChat() {
                 ) : (
                   messages.map((msg) => {
                     const isClientSender = msg.sender_role === "client";
-                    const alignRight = isAdmin
-                      ? !isClientSender
-                      : isClientSender;
+                    const isOwn = isAdmin ? !isClientSender : isClientSender;
                     const senderHeading = isClientSender
                       ? isAdmin
                         ? selectedClient?.full_name || msg.sender_name || "Client"
@@ -1034,32 +1131,24 @@ export default function FloatingHelpChat() {
                         : msg.sender_name || c.dealerLabel;
 
                     return (
-                      <div
+                      <ChatMessageBubble
                         key={msg.id}
-                        className={`flex flex-col ${
-                          alignRight ? "items-end" : "items-start"
-                        }`}
-                      >
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                            alignRight
-                              ? "border border-[#E22227]/45 bg-[#E22227]/20 text-white"
-                              : "border border-white/10 bg-white/[0.07] text-gray-100"
-                          }`}
-                        >
-                          <p className="mb-1 text-[10px] font-bold tracking-wide text-gray-300 uppercase">
-                            {senderHeading}
-                          </p>
-                          <p className="break-words whitespace-pre-wrap">
-                            {msg.message}
-                          </p>
-                        </div>
-                        <span className="mt-1 px-1 text-[10px] text-gray-400 tabular-nums">
-                          {formatMessageTime(msg.created_at)}
-                        </span>
-                      </div>
+                        message={msg}
+                        isOwn={isOwn}
+                        senderLabel={senderHeading}
+                        compact
+                      />
                     );
                   })
+                )}
+
+                {otherTyping && (
+                  <div className="flex justify-start">
+                    <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                      <span>{c.typingIndicator}</span>
+                    </div>
+                  </div>
                 )}
 
                 {showWaitingBanner && (
@@ -1083,41 +1172,29 @@ export default function FloatingHelpChat() {
                 <div ref={listEndRef} />
               </div>
 
-              {/* Input Form */}
-              <form
-                onSubmit={handleSubmit}
-                className="border-t border-white/10 bg-black/40 p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={draft}
-                    maxLength={2000}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (validationError) setValidationError(null);
-                    }}
-                    placeholder={
-                      isAdmin && selectedClient
-                        ? c.adminReplyPlaceholder
-                        : c.inputPlaceholder
-                    }
-                    aria-label={
-                      isAdmin && selectedClient
-                        ? c.adminReplyPlaceholder
-                        : c.inputPlaceholder
-                    }
-                    className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/15 bg-[#161922] px-3 py-2 text-xs text-white placeholder-gray-400 focus:border-[#E22227] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending}
-                    className="min-h-[42px] shrink-0 cursor-pointer rounded-xl bg-gradient-to-r from-[#E22227] to-[#C7080C] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {sending ? c.sendingBtn : c.sendBtn}
-                  </button>
-                </div>
-              </form>
+              {/* Rich Input Composer */}
+              <div className="border-t border-white/10 bg-black/40 p-3">
+                <ChatRichComposer
+                  onSendMessage={handleSendRichMessage}
+                  onTypingChange={handleTypingChange}
+                  placeholder={
+                    isAdmin && selectedClient
+                      ? c.adminReplyPlaceholder
+                      : c.inputPlaceholder
+                  }
+                  sendLabel={
+                    isAdmin && selectedClient ? c.adminReplyBtn : c.sendBtn
+                  }
+                  sendingLabel={
+                    isAdmin && selectedClient
+                      ? c.adminSendingReplyBtn
+                      : c.sendingBtn
+                  }
+                  sending={sending}
+                  compact
+                  isDemo={isDemoMode}
+                />
+              </div>
             </>
           )}
         </section>

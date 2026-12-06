@@ -809,6 +809,67 @@ export type ExtraTranslations = {
     adminSelectClientLabel: string;
     adminSelectClientPlaceholder: string;
     adminOpenChatBtn: string;
+    clientPageEyebrow: string;
+    clientPageTitle: string;
+    clientPageSubtitle: string;
+    conversationsHeading: string;
+    unreadBadgeLabel: string;
+    noPreviewMessage: string;
+    adminPageEyebrow: string;
+    adminPageTitle: string;
+    adminPageSubtitle: string;
+    adminTabConversations: string;
+    adminTabAllClients: string;
+    adminSelectConversationPrompt: string;
+    adminViewClientProfile: string;
+    backToListBtn: string;
+    messagesCountLabel: string;
+    onlineLabel: string;
+    offlineLabel: string;
+    appearOnlineLabel: string;
+    appearOnlineOnHint: string;
+    appearOnlineOffHint: string;
+    typingIndicator: string;
+    statusSent: string;
+    statusDelivered: string;
+    statusSeen: string;
+    seenAtPrefix: string;
+    photoLabel: string;
+    videoLabel: string;
+    voiceLabel: string;
+    attachImageBtn: string;
+    attachVideoBtn: string;
+    recordVoiceBtn: string;
+    stopRecordingBtn: string;
+    cancelRecordingBtn: string;
+    sendVoiceBtn: string;
+    recordingLabel: string;
+    uploadingMedia: string;
+    imageTooLarge: string;
+    videoTooLarge: string;
+    voiceTooLarge: string;
+    unsupportedMedia: string;
+    micPermissionError: string;
+    tapToEnlarge: string;
+    playVideoLabel: string;
+    playVoiceLabel: string;
+    pauseVoiceLabel: string;
+    locationLabel: string;
+    shareLocationBtn: string;
+    locationModalTitle: string;
+    locationModalSubtitle: string;
+    locationSearchPlaceholder: string;
+    locationSearchBtn: string;
+    locationSearching: string;
+    locationNoResults: string;
+    locationUseCurrentBtn: string;
+    locationLocating: string;
+    locationGeoError: string;
+    locationPlaceNameLabel: string;
+    locationPlaceNamePlaceholder: string;
+    locationTapMapHint: string;
+    locationSendBtn: string;
+    locationOpenOsmBtn: string;
   };
   clientGuide: {
     eyebrow: string;
@@ -855,6 +916,8 @@ export type ExtraTranslations = {
     tooManyAttempts: string;
     demoResetNote: string;
     loadingPage: string;
+    showPassword: string;
+    hidePassword: string;
   };
 };
 
@@ -1795,6 +1858,79 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientLabel: "Start chat with any client",
       adminSelectClientPlaceholder: "— Choose a client to message —",
       adminOpenChatBtn: "Open chat",
+      clientPageEyebrow: "Direct Messaging",
+      clientPageTitle: "Chat with Mengistu",
+      clientPageSubtitle:
+        "Read all replies from Mengistu and continue your conversation anytime.",
+      conversationsHeading: "Conversations",
+      unreadBadgeLabel: "unread",
+      noPreviewMessage: "No messages yet — start the conversation",
+      adminPageEyebrow: "Client Messaging",
+      adminPageTitle: "Admin Chat",
+      adminPageSubtitle:
+        "All client conversations in one place. Select a client to read messages and reply.",
+      adminTabConversations: "Conversations",
+      adminTabAllClients: "All Clients",
+      adminSelectConversationPrompt:
+        "Select a conversation or client on the left to read messages and send a reply.",
+      adminViewClientProfile: "Client profile",
+      backToListBtn: "Conversations",
+      messagesCountLabel: "messages",
+      onlineLabel: "Online",
+      offlineLabel: "Offline",
+      appearOnlineLabel: "Appear online",
+      appearOnlineOnHint: "Clients see you as Online",
+      appearOnlineOffHint: "Clients see you as Offline",
+      typingIndicator: "Typing…",
+      statusSent: "Sent",
+      statusDelivered: "Delivered",
+      statusSeen: "Seen",
+      seenAtPrefix: "Seen",
+      photoLabel: "Photo",
+      videoLabel: "Video",
+      voiceLabel: "Voice message",
+      attachImageBtn: "Send photo",
+      attachVideoBtn: "Send video",
+      recordVoiceBtn: "Record voice",
+      stopRecordingBtn: "Stop",
+      cancelRecordingBtn: "Cancel",
+      sendVoiceBtn: "Send voice",
+      recordingLabel: "Recording",
+      uploadingMedia: "Uploading…",
+      imageTooLarge: "Image is too large (max 5 MB).",
+      videoTooLarge:
+        "Video is too large (max 15 MB). Please choose a shorter video.",
+      voiceTooLarge: "Voice recording is too large (max 5 MB / 3 min).",
+      unsupportedMedia:
+        "Unsupported file type. Choose an image (JPG, PNG, WebP) or short video (MP4, WebM, MOV).",
+      micPermissionError:
+        "Microphone permission was denied or is unavailable on this device.",
+      tapToEnlarge: "Tap to view full size",
+      playVideoLabel: "Play video",
+      playVoiceLabel: "Play voice message",
+      pauseVoiceLabel: "Pause",
+      locationLabel: "Location",
+      shareLocationBtn: "Share location",
+      locationModalTitle: "Share a location",
+      locationModalSubtitle:
+        "Tap anywhere on the map, search a place, or use your current location.",
+      locationSearchPlaceholder:
+        "Search a place or address (e.g. Bole, Addis Ababa)...",
+      locationSearchBtn: "Search",
+      locationSearching: "Searching…",
+      locationNoResults:
+        "No matching places found. You can tap any spot on the map.",
+      locationUseCurrentBtn: "Use my current location",
+      locationLocating: "Getting location…",
+      locationGeoError:
+        "Could not read your device location. You can still pick a point on the map.",
+      locationPlaceNameLabel: "Place name / note (optional)",
+      locationPlaceNamePlaceholder:
+        "e.g. Meeting point near Bole Medhanialem",
+      locationTapMapHint:
+        "Tap anywhere on the map or drag the red pin to pick a spot.",
+      locationSendBtn: "Send location",
+      locationOpenOsmBtn: "Open in OpenStreetMap",
     },
     clientGuide: {
       eyebrow: "Quick Guide",
@@ -1857,6 +1993,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       demoResetNote:
         "Password reset requires the live server connection and is not active in Demo Preview Mode.",
       loadingPage: "Loading password reset...",
+      showPassword: "Show password",
+      hidePassword: "Hide password",
     },
   },
   "Afaan Oromo": {
@@ -2815,6 +2953,80 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientLabel: "Maamila kamiyyuu waliin haasawa jalqabi",
       adminSelectClientPlaceholder: "— Erguuf maamila filadhu —",
       adminOpenChatBtn: "Haasawa bani",
+      clientPageEyebrow: "Ergaa Kallattii",
+      clientPageTitle: "Mengistu waliin haasa'i",
+      clientPageSubtitle:
+        "Deebiiwwan Mengistu hunda dubbisaa; yeroo kamiyyuu haasaa keessan itti fufaa.",
+      conversationsHeading: "Haasaalee",
+      unreadBadgeLabel: "hin dubbifamne",
+      noPreviewMessage: "Ammatti ergaan hin jiru — haasaa jalqabaa",
+      adminPageEyebrow: "Ergaa Maamilootaa",
+      adminPageTitle: "Haasaa Bulchaa",
+      adminPageSubtitle:
+        "Haasaalee maamilootaa hunda bakka tokkotti. Ergaa dubbisuu fi deebisuuf maamila filadhu.",
+      adminTabConversations: "Haasaalee",
+      adminTabAllClients: "Maamiloota Hunda",
+      adminSelectConversationPrompt:
+        "Ergaa dubbisuu fi deebii erguuf bitaa irraa haasaa ykn maamila filadhu.",
+      adminViewClientProfile: "Eenyummaa maamilaa",
+      backToListBtn: "Haasaalee",
+      messagesCountLabel: "ergaalee",
+      onlineLabel: "Toora irratti",
+      offlineLabel: "Toora irraa ala",
+      appearOnlineLabel: "Toora irratti mul'adhu",
+      appearOnlineOnHint: "Maamiltoonni Toora irratti si argu",
+      appearOnlineOffHint: "Maamiltoonni Toora irraa ala si argu",
+      typingIndicator: "Barreessaa jira…",
+      statusSent: "Ergameera",
+      statusDelivered: "Gaheera",
+      statusSeen: "Ilaalameera",
+      seenAtPrefix: "Ilaalame",
+      photoLabel: "Suuraa",
+      videoLabel: "Viidiyoo",
+      voiceLabel: "Ergaa sagalee",
+      attachImageBtn: "Suuraa ergi",
+      attachVideoBtn: "Viidiyoo ergi",
+      recordVoiceBtn: "Sagalee waraabi",
+      stopRecordingBtn: "Dhaabi",
+      cancelRecordingBtn: "Haqi",
+      sendVoiceBtn: "Sagalee ergi",
+      recordingLabel: "Waraabaa jira",
+      uploadingMedia: "Ol-fe'aa jira…",
+      imageTooLarge: "Suuraan baay'ee guddaadha (ol'aanaan 5 MB).",
+      videoTooLarge:
+        "Viidiyoon baay'ee guddaadha (ol'aanaan 15 MB). Maaloo viidiyoo gabaabaa filadhaa.",
+      voiceTooLarge:
+        "Waraabbiin sagalee baay'ee guddaadha (ol'aanaan 5 MB / daq 3).",
+      unsupportedMedia:
+        "Gosti faayilii hin deeggaramu. Suuraa (JPG, PNG, WebP) ykn viidiyoo gabaabaa (MP4, WebM, MOV) filadhaa.",
+      micPermissionError:
+        "Hayyamni maaykiroofoonii dhorkameera ykn meeshaa kana irratti hin argamu.",
+      tapToEnlarge: "Guutuu ilaaluuf cuqaasi",
+      playVideoLabel: "Viidiyoo taphachiisi",
+      playVoiceLabel: "Ergaa sagalee dhaggeeffadhu",
+      pauseVoiceLabel: "Yeroof dhaabi",
+      locationLabel: "Bakka",
+      shareLocationBtn: "Bakka qoodi",
+      locationModalTitle: "Bakka qoodi",
+      locationModalSubtitle:
+        "Kaartaa irratti bakka barbaadde cuqaasi, maqaa bakkaa barbaadi, ykn bakka amma jirtu fayyadami.",
+      locationSearchPlaceholder:
+        "Bakka ykn teessoo barbaadi (fkn Boolee, Finfinnee)...",
+      locationSearchBtn: "Barbaadi",
+      locationSearching: "Barbaadaa jira…",
+      locationNoResults:
+        "Bakki walsimu hin argamne. Kaartaa irratti bakka feete cuqaasuu dandeessa.",
+      locationUseCurrentBtn: "Bakka amma jiru fayyadami",
+      locationLocating: "Bakka argachaa jira…",
+      locationGeoError:
+        "Bakka meeshaa keetii argachuun hin danda'amne. Ammas kaartaa irratti bakka filachuu dandeessa.",
+      locationPlaceNameLabel: "Maqaa bakkaa / yaadannoo (dirqama miti)",
+      locationPlaceNamePlaceholder:
+        "fkn Bakka wal-argii Boolee Madhaniyaalem bira",
+      locationTapMapHint:
+        "Bakka kamiyyuu filachuuf kaartaa irratti cuqaasi ykn qabduu diimaa harkisi.",
+      locationSendBtn: "Bakka ergi",
+      locationOpenOsmBtn: "OpenStreetMap irratti bani",
     },
     clientGuide: {
       eyebrow: "Qajeelfama",
@@ -2878,6 +3090,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       demoResetNote:
         "Jecha icciitii haaromsuun sarvara kallattii barbaada; Haala Agarsiisa Yaalii keessatti hin hojjetu.",
       loadingPage: "Fuula haaromsa jecha icciitii fe'aa jira...",
+      showPassword: "Jecha icciitii agarsiisi",
+      hidePassword: "Jecha icciitii dhoksi",
     },
   },
   አማርኛ: {
@@ -3810,6 +4024,79 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientLabel: "ከማንኛውም ደንበኛ ጋር ውይይት ጀምር",
       adminSelectClientPlaceholder: "— መልዕክት ለመላክ ደንበኛ ይምረጡ —",
       adminOpenChatBtn: "ውይይቱን ክፈት",
+      clientPageEyebrow: "ቀጥተኛ መልዕክት",
+      clientPageTitle: "ከMengistu ጋር ውይይት",
+      clientPageSubtitle:
+        "የMengistuን መልሶች ሁሉ ያንብቡ እና በማንኛውም ጊዜ ውይይትዎን ይቀጥሉ።",
+      conversationsHeading: "ውይይቶች",
+      unreadBadgeLabel: "ያልተነበበ",
+      noPreviewMessage: "እስካሁን መልዕክት የለም — ውይይቱን ይጀምሩ",
+      adminPageEyebrow: "የደንበኛ መልዕክቶች",
+      adminPageTitle: "የአስተዳዳሪ ውይይት",
+      adminPageSubtitle:
+        "ሁሉም የደንበኛ ውይይቶች በአንድ ቦታ። መልዕክቶችን ለማንበብና መልስ ለመላክ ደንበኛ ይምረጡ።",
+      adminTabConversations: "ውይይቶች",
+      adminTabAllClients: "ሁሉም ደንበኞች",
+      adminSelectConversationPrompt:
+        "መልዕክቶችን ለማንበብ እና መልስ ለመላክ በግራ በኩል ውይይት ወይም ደንበኛ ይምረጡ።",
+      adminViewClientProfile: "የደንበኛ መገለጫ",
+      backToListBtn: "ውይይቶች",
+      messagesCountLabel: "መልዕክቶች",
+      onlineLabel: "መስመር ላይ",
+      offlineLabel: "ከመስመር ውጭ",
+      appearOnlineLabel: "መስመር ላይ ታይ",
+      appearOnlineOnHint: "ደንበኞች መስመር ላይ እንደሆኑ ያዩዎታል",
+      appearOnlineOffHint: "ደንበኞች ከመስመር ውጭ እንደሆኑ ያዩዎታል",
+      typingIndicator: "በመጻፍ ላይ…",
+      statusSent: "ተልኳል",
+      statusDelivered: "ደርሷል",
+      statusSeen: "ታይቷል",
+      seenAtPrefix: "ታይቷል",
+      photoLabel: "ፎቶ",
+      videoLabel: "ቪዲዮ",
+      voiceLabel: "የድምፅ መልዕክት",
+      attachImageBtn: "ፎቶ ላክ",
+      attachVideoBtn: "ቪዲዮ ላክ",
+      recordVoiceBtn: "ድምፅ ቅዳ",
+      stopRecordingBtn: "አቁም",
+      cancelRecordingBtn: "ሰርዝ",
+      sendVoiceBtn: "ድምፅ ላክ",
+      recordingLabel: "በመቅዳት ላይ",
+      uploadingMedia: "በመጫን ላይ…",
+      imageTooLarge: "ፎቶው በጣም ትልቅ ነው (ከፍተኛው 5 MB)።",
+      videoTooLarge:
+        "ቪዲዮው በጣም ትልቅ ነው (ከፍተኛው 15 MB)። እባክዎ አጭር ቪዲዮ ይምረጡ።",
+      voiceTooLarge: "የድምፅ ቅጂው በጣም ትልቅ ነው (ከፍተኛው 5 MB / 3 ደቂቃ)።",
+      unsupportedMedia:
+        "የማይደገፍ የፋይል ዓይነት። ፎቶ (JPG, PNG, WebP) ወይም አጭር ቪዲዮ (MP4, WebM, MOV) ይምረጡ።",
+      micPermissionError:
+        "የማይክሮፎን ፈቃድ ተከልክሏል ወይም በዚህ መሣሪያ ላይ አይገኝም።",
+      tapToEnlarge: "ሙሉ ለማየት ይንኩ",
+      playVideoLabel: "ቪዲዮ አጫውት",
+      playVoiceLabel: "የድምፅ መልዕክት አጫውት",
+      pauseVoiceLabel: "አቁም",
+      locationLabel: "ቦታ",
+      shareLocationBtn: "ቦታ አጋራ",
+      locationModalTitle: "ቦታ ያጋሩ",
+      locationModalSubtitle:
+        "በካርታው ላይ ማንኛውንም ቦታ ይንኩ፣ ቦታ ይፈልጉ ወይም አሁን ያሉበትን ቦታ ይጠቀሙ።",
+      locationSearchPlaceholder:
+        "ቦታ ወይም አድራሻ ይፈልጉ (ለምሳሌ ቦሌ፣ አዲስ አበባ)...",
+      locationSearchBtn: "ፈልግ",
+      locationSearching: "በመፈለግ ላይ…",
+      locationNoResults:
+        "የሚዛመድ ቦታ አልተገኘም። በካርታው ላይ የፈለጉትን ቦታ መንካት ይችላሉ።",
+      locationUseCurrentBtn: "አሁን ያለሁበትን ቦታ ተጠቀም",
+      locationLocating: "ቦታ በማግኘት ላይ…",
+      locationGeoError:
+        "የመሣሪያዎን ቦታ ማግኘት አልተቻለም። አሁንም በካርታው ላይ ቦታ መምረጥ ይችላሉ።",
+      locationPlaceNameLabel: "የቦታ ስም / ማስታወሻ (አማራጭ)",
+      locationPlaceNamePlaceholder:
+        "ለምሳሌ ቦሌ መድኃኔዓለም አጠገብ መገናኛ",
+      locationTapMapHint:
+        "ማንኛውንም ቦታ ለመምረጥ ካርታውን ይንኩ ወይም ቀዩን ምልክት ይጎትቱ።",
+      locationSendBtn: "ቦታ ላክ",
+      locationOpenOsmBtn: "በOpenStreetMap ክፈት",
     },
     clientGuide: {
       eyebrow: "ፈጣን መመሪያ",
@@ -3873,6 +4160,8 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       demoResetNote:
         "የይለፍ ቃል መቀየር የቀጥታ ሰርቨር ግንኙነት ይፈልጋል፤ በሙከራ ቅድመ-እይታ ሁነታ ውስጥ አይሰራም።",
       loadingPage: "የይለፍ ቃል መቀየሪያ ገጽ በመጫን ላይ...",
+      showPassword: "የይለፍ ቃል አሳይ",
+      hidePassword: "የይለፍ ቃል ደብቅ",
     },
   },
 };

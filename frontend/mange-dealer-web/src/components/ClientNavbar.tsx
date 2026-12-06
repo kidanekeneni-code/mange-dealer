@@ -4,13 +4,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { readDemoNotificationsForClient } from "../data/adminDemo";
-import { getNotifications, isApiConfigured } from "../lib/api";
+import {
+  DEMO_CHAT_MESSAGES_KEY,
+  initialDemoChatMessages,
+  loadAdminDemoData,
+  readDemoNotificationsForClient,
+} from "../data/adminDemo";
+import {
+  getClientChatMessagesApi,
+  getNotifications,
+  isApiConfigured,
+} from "../lib/api";
 import {
   isDemoSessionActive,
   signOutSession,
   useAuthSession,
 } from "../lib/auth";
+import {
+  CHAT_CHANGE_EVENT,
+  getClientUnreadChatCount,
+} from "../lib/chatReadState";
 import { useTranslations } from "../lib/i18n";
 import LanguageSwitcher from "./LanguageSwitcher";
 import ThemeToggleButton from "./ThemeToggleButton";
@@ -22,9 +35,13 @@ const colors = {
 
 type ClientNavbarProps = {
   unreadCount?: number;
+  unreadChatCount?: number;
 };
 
-export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
+export default function ClientNavbar({
+  unreadCount,
+  unreadChatCount,
+}: ClientNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const session = useAuthSession();
@@ -32,6 +49,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
   const [fetchedUnread, setFetchedUnread] = useState<number | undefined>(
     undefined,
   );
+  const [fetchedUnreadChat, setFetchedUnreadChat] = useState<number>(0);
   const { t } = useTranslations();
 
   const demoUserId = session.user?.id ?? "demo-preview-client";
@@ -89,14 +107,69 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
     };
   }, [unreadCount, pathname, demoUserId]);
 
+  useEffect(() => {
+    if (typeof unreadChatCount === "number") return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function loadUnreadChat() {
+      if (isDemoSessionActive()) {
+        const all = loadAdminDemoData(
+          DEMO_CHAT_MESSAGES_KEY,
+          initialDemoChatMessages,
+        );
+        const thread = all.filter((m) => m.client_user_id === demoUserId);
+        if (!cancelled) {
+          setFetchedUnreadChat(getClientUnreadChatCount(demoUserId, thread));
+        }
+        return;
+      }
+
+      if (!isApiConfigured() || !session.user?.id) return;
+
+      try {
+        const res = await getClientChatMessagesApi({
+          signal: controller.signal,
+        });
+        if (!cancelled) {
+          setFetchedUnreadChat(
+            getClientUnreadChatCount(session.user.id, res.data ?? []),
+          );
+        }
+      } catch {
+        // Ignore transient badge fetch errors
+      }
+    }
+
+    void loadUnreadChat();
+
+    function handleChatChanged() {
+      void loadUnreadChat();
+    }
+
+    window.addEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+    window.addEventListener("storage", handleChatChanged);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.removeEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+      window.removeEventListener("storage", handleChatChanged);
+    };
+  }, [unreadChatCount, pathname, demoUserId, session.user?.id]);
+
   const effectiveUnreadCount =
     typeof unreadCount === "number" ? unreadCount : fetchedUnread;
+  const effectiveUnreadChatCount =
+    typeof unreadChatCount === "number" ? unreadChatCount : fetchedUnreadChat;
 
   const navLinks = [
     { label: t.clientNav.overview, href: "/dashboard" },
     { label: t.clientNav.saved, href: "/dashboard/saved" },
     { label: t.clientNav.requests, href: "/dashboard/requests" },
     { label: t.clientNav.meetings, href: "/dashboard/meetings" },
+    { label: t.clientNav.chat, href: "/dashboard/chat" },
     { label: t.clientNav.notifications, href: "/dashboard/notifications" },
     { label: t.clientNav.profile, href: "/dashboard/profile" },
   ];
@@ -150,17 +223,20 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
         <div className="hidden items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.href);
-            const showUnread =
-              link.href === "/dashboard/notifications" &&
-              typeof effectiveUnreadCount === "number" &&
-              effectiveUnreadCount > 0;
+            const badgeCount =
+              link.href === "/dashboard/notifications"
+                ? effectiveUnreadCount
+                : link.href === "/dashboard/chat"
+                  ? effectiveUnreadChatCount
+                  : undefined;
+            const showUnread = typeof badgeCount === "number" && badgeCount > 0;
 
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition xl:px-3.5 xl:text-sm ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition xl:px-3 xl:text-sm ${
                   active
                     ? "bg-red-500/20 text-white shadow-inner"
                     : "text-gray-300 hover:bg-white/10 hover:text-white"
@@ -169,7 +245,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
                 <span>{link.label}</span>
                 {showUnread && (
                   <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
-                    {effectiveUnreadCount > 99 ? "99+" : effectiveUnreadCount}
+                    {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
                 )}
               </Link>
@@ -224,10 +300,14 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
           <div className="grid gap-1.5">
             {navLinks.map((link) => {
               const active = isActive(link.href);
+              const badgeCount =
+                link.href === "/dashboard/notifications"
+                  ? effectiveUnreadCount
+                  : link.href === "/dashboard/chat"
+                    ? effectiveUnreadChatCount
+                    : undefined;
               const showUnread =
-                link.href === "/dashboard/notifications" &&
-                typeof effectiveUnreadCount === "number" &&
-                effectiveUnreadCount > 0;
+                typeof badgeCount === "number" && badgeCount > 0;
 
               return (
                 <Link
@@ -244,7 +324,7 @@ export default function ClientNavbar({ unreadCount }: ClientNavbarProps) {
                   <span>{link.label}</span>
                   {showUnread && (
                     <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
-                      {effectiveUnreadCount}
+                      {badgeCount > 99 ? "99+" : badgeCount}
                     </span>
                   )}
                 </Link>

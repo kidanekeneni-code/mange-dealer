@@ -6,11 +6,18 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   DEMO_ADMIN_NOTIFS_KEY,
+  DEMO_CHAT_MESSAGES_KEY,
   initialDemoAdminNotifications,
+  initialDemoChatMessages,
   loadAdminDemoData,
 } from "../data/adminDemo";
-import { getNotifications, isApiConfigured } from "../lib/api";
+import {
+  getAdminChatConversationsApi,
+  getNotifications,
+  isApiConfigured,
+} from "../lib/api";
 import { isDemoAdminSessionActive, signOutSession } from "../lib/auth";
+import { CHAT_CHANGE_EVENT } from "../lib/chatReadState";
 import { useTranslations } from "../lib/i18n";
 import LanguageSwitcher from "./LanguageSwitcher";
 import ThemeToggleButton from "./ThemeToggleButton";
@@ -22,15 +29,20 @@ const colors = {
 
 type AdminNavbarProps = {
   unreadCount?: number;
+  unreadChatCount?: number;
 };
 
-export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
+export default function AdminNavbar({
+  unreadCount,
+  unreadChatCount,
+}: AdminNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [fetchedUnread, setFetchedUnread] = useState<number | undefined>(
     undefined,
   );
+  const [fetchedUnreadChat, setFetchedUnreadChat] = useState<number>(0);
   const { t } = useTranslations();
 
   useEffect(() => {
@@ -89,8 +101,66 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
     };
   }, [unreadCount, pathname]);
 
+  useEffect(() => {
+    if (typeof unreadChatCount === "number") return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function loadUnreadChat() {
+      if (isDemoAdminSessionActive()) {
+        const all = loadAdminDemoData(
+          DEMO_CHAT_MESSAGES_KEY,
+          initialDemoChatMessages,
+        );
+        const total = all.filter(
+          (m) => m.sender_role === "client" && !m.is_read_by_admin,
+        ).length;
+        if (!cancelled) {
+          setFetchedUnreadChat(total);
+        }
+        return;
+      }
+
+      if (!isApiConfigured()) return;
+
+      try {
+        const res = await getAdminChatConversationsApi({
+          signal: controller.signal,
+        });
+        const total = (res.data ?? []).reduce(
+          (sum, conv) => sum + (conv.unread_count ?? 0),
+          0,
+        );
+        if (!cancelled) {
+          setFetchedUnreadChat(total);
+        }
+      } catch {
+        // Ignore transient badge fetch errors
+      }
+    }
+
+    void loadUnreadChat();
+
+    function handleChatChanged() {
+      void loadUnreadChat();
+    }
+
+    window.addEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+    window.addEventListener("storage", handleChatChanged);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.removeEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
+      window.removeEventListener("storage", handleChatChanged);
+    };
+  }, [unreadChatCount, pathname]);
+
   const effectiveUnreadCount =
     typeof unreadCount === "number" ? unreadCount : fetchedUnread;
+  const effectiveUnreadChatCount =
+    typeof unreadChatCount === "number" ? unreadChatCount : fetchedUnreadChat;
 
   const navLinks = [
     { label: t.adminNav.overview, href: "/admin" },
@@ -98,6 +168,7 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
     { label: t.adminNav.clients, href: "/admin/clients" },
     { label: t.adminNav.requests, href: "/admin/requests" },
     { label: t.adminNav.meetings, href: "/admin/meetings" },
+    { label: t.adminNav.chat, href: "/admin/chat" },
     { label: t.adminNav.statistics, href: "/admin/statistics" },
     { label: t.adminNav.settings, href: "/admin/settings" },
     { label: t.adminNav.auditLogs, href: "/admin/audit-logs" },
@@ -159,17 +230,20 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
         <div className="hidden items-center gap-0.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1 lg:flex">
           {navLinks.map((link) => {
             const active = isActive(link.href);
-            const showUnread =
-              link.href === "/admin/notifications" &&
-              typeof effectiveUnreadCount === "number" &&
-              effectiveUnreadCount > 0;
+            const badgeCount =
+              link.href === "/admin/notifications"
+                ? effectiveUnreadCount
+                : link.href === "/admin/chat"
+                  ? effectiveUnreadChatCount
+                  : undefined;
+            const showUnread = typeof badgeCount === "number" && badgeCount > 0;
 
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-bold transition xl:px-2.5 ${
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2 text-xs font-bold transition xl:px-2 ${
                   active
                     ? "bg-red-500/25 text-white shadow-inner"
                     : "text-gray-300 hover:bg-white/10 hover:text-white"
@@ -178,7 +252,7 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
                 <span>{link.label}</span>
                 {showUnread && (
                   <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
-                    {effectiveUnreadCount > 99 ? "99+" : effectiveUnreadCount}
+                    {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
                 )}
               </Link>
@@ -233,10 +307,14 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
           <div className="grid gap-1.5">
             {navLinks.map((link) => {
               const active = isActive(link.href);
+              const badgeCount =
+                link.href === "/admin/notifications"
+                  ? effectiveUnreadCount
+                  : link.href === "/admin/chat"
+                    ? effectiveUnreadChatCount
+                    : undefined;
               const showUnread =
-                link.href === "/admin/notifications" &&
-                typeof effectiveUnreadCount === "number" &&
-                effectiveUnreadCount > 0;
+                typeof badgeCount === "number" && badgeCount > 0;
 
               return (
                 <Link
@@ -253,7 +331,7 @@ export default function AdminNavbar({ unreadCount }: AdminNavbarProps) {
                   <span>{link.label}</span>
                   {showUnread && (
                     <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
-                      {effectiveUnreadCount}
+                      {badgeCount > 99 ? "99+" : badgeCount}
                     </span>
                   )}
                 </Link>

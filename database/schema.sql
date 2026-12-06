@@ -41,11 +41,15 @@ create table if not exists public.app_users (
   preferred_language text not null default 'English'
     check (preferred_language in ('English', 'Afaan Oromo', 'አማርኛ')),
   is_active boolean not null default true,
+  last_active_at timestamptz,
+  appear_online boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 create index if not exists idx_app_users_role on public.app_users (role);
+create index if not exists idx_app_users_role_last_active
+  on public.app_users (role, last_active_at desc);
 
 drop trigger if exists trg_app_users_updated_at on public.app_users;
 create trigger trg_app_users_updated_at
@@ -409,10 +413,24 @@ create table if not exists public.chat_messages (
   sender_role text not null
     check (sender_role in ('client', 'admin')),
   sender_name text,
-  message text not null,
+  message text not null default '',
+  message_type text not null default 'text'
+    check (message_type in ('text', 'image', 'video', 'voice', 'location')),
+  media_url text,
+  media_mime_type text,
+  media_duration_sec integer
+    check (media_duration_sec is null or (media_duration_sec >= 0 and media_duration_sec <= 600)),
+  location_lat double precision
+    check (location_lat is null or (location_lat >= -90 and location_lat <= 90)),
+  location_lng double precision
+    check (location_lng is null or (location_lng >= -180 and location_lng <= 180)),
+  location_label text,
   language text not null default 'English'
     check (language in ('English', 'Afaan Oromo', 'አማርኛ')),
   is_read_by_admin boolean not null default false,
+  is_read_by_client boolean not null default false,
+  delivered_at timestamptz,
+  seen_at timestamptz,
   created_at timestamptz not null default now()
 );
 

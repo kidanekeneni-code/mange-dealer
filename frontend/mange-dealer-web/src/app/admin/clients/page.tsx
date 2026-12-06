@@ -7,6 +7,7 @@ import AdminAuthGuard, {
   useAdminAuth,
 } from "../../../components/AdminAuthGuard";
 import AdminNavbar from "../../../components/AdminNavbar";
+import { OnlineStatusBadge } from "../../../components/ChatPresenceControls";
 import {
   DEMO_ADMIN_CLIENTS_KEY,
   initialDemoAdminClients,
@@ -21,6 +22,10 @@ import {
   type ApiClientRequest,
   type ApiMeeting,
 } from "../../../lib/api";
+import {
+  getDemoClientIsOnline,
+  PRESENCE_CHANGE_EVENT,
+} from "../../../lib/chatPresence";
 import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
@@ -60,6 +65,7 @@ function deriveLiveClients(
       email: userClient.email || "—",
       phone: userClient.phone || "—",
       status: userClient.is_active === false ? "inactive" : "active",
+      is_online: Boolean(userClient.is_online),
       created_at: userClient.created_at || new Date().toISOString(),
     };
     byKey.set(key, record);
@@ -159,6 +165,23 @@ function AdminClientsContent() {
     rawError: unknown | null;
   }>({ key: "", clients: [], rawError: null });
 
+  const [presenceTick, setPresenceTick] = useState(0);
+
+  useEffect(() => {
+    const handlePresence = () => setPresenceTick((n) => n + 1);
+    window.addEventListener(PRESENCE_CHANGE_EVENT, handlePresence);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setReloadTick((n) => n + 1);
+        setPresenceTick((n) => n + 1);
+      }
+    }, 30000);
+    return () => {
+      window.removeEventListener(PRESENCE_CHANGE_EVENT, handlePresence);
+      window.clearInterval(interval);
+    };
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -168,7 +191,10 @@ function AdminClientsContent() {
         const demoClients = loadAdminDemoData(
           DEMO_ADMIN_CLIENTS_KEY,
           initialDemoAdminClients,
-        );
+        ).map((cl) => ({
+          ...cl,
+          is_online: getDemoClientIsOnline(cl.id),
+        }));
         setState({
           key: requestKey,
           clients: demoClients,
@@ -205,7 +231,7 @@ function AdminClientsContent() {
       });
 
     return () => controller.abort();
-  }, [isDemoMode, requestKey]);
+  }, [isDemoMode, requestKey, presenceTick]);
 
   const loading = state.key !== requestKey;
   const loadError = state.rawError
@@ -450,17 +476,23 @@ function AdminClientsContent() {
                               {client.phone}
                             </td>
                             <td className="px-5 py-4">
-                              <span
-                                className={`inline-flex rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${
-                                  isActive
-                                    ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
-                                    : "border-white/20 bg-white/10 text-gray-300"
-                                }`}
-                              >
-                                {isActive
-                                  ? copy.clientsStatusActive
-                                  : copy.clientsStatusInactive}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <OnlineStatusBadge
+                                  online={Boolean(client.is_online)}
+                                  compact
+                                />
+                                <span
+                                  className={`inline-flex rounded-md border px-2.5 py-0.5 text-[11px] font-black uppercase ${
+                                    isActive
+                                      ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                                      : "border-white/20 bg-white/10 text-gray-300"
+                                  }`}
+                                >
+                                  {isActive
+                                    ? copy.clientsStatusActive
+                                    : copy.clientsStatusInactive}
+                                </span>
+                              </div>
                             </td>
                             <td className="px-5 py-4 text-xs text-gray-400 tabular-nums">
                               {formatDateJoined(client.created_at)}
@@ -515,17 +547,23 @@ function AdminClientsContent() {
                         >
                           {client.full_name}
                         </Link>
-                        <span
-                          className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${
-                            isActive
-                              ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
-                              : "border-white/20 bg-white/10 text-gray-300"
-                          }`}
-                        >
-                          {isActive
-                            ? copy.clientsStatusActive
-                            : copy.clientsStatusInactive}
-                        </span>
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                          <OnlineStatusBadge
+                            online={Boolean(client.is_online)}
+                            compact
+                          />
+                          <span
+                            className={`shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-black uppercase ${
+                              isActive
+                                ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                                : "border-white/20 bg-white/10 text-gray-300"
+                            }`}
+                          >
+                            {isActive
+                              ? copy.clientsStatusActive
+                              : copy.clientsStatusInactive}
+                          </span>
+                        </div>
                       </div>
 
                       <dl className="mt-3 space-y-1.5 text-xs">

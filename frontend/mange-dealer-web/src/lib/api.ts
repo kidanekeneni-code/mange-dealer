@@ -1552,6 +1552,13 @@ export async function getAdminWantedRequestsApi(params?: {
 // Help / Contact Chat API Endpoints
 // ============================================================================
 
+export type ApiChatMessageType =
+  | "text"
+  | "image"
+  | "video"
+  | "voice"
+  | "location";
+
 export type ApiChatMessage = {
   id: string;
   client_user_id: string;
@@ -1559,8 +1566,18 @@ export type ApiChatMessage = {
   sender_role: "client" | "admin";
   sender_name?: string | null;
   message: string;
+  message_type?: ApiChatMessageType | null;
+  media_url?: string | null;
+  media_mime_type?: string | null;
+  media_duration_sec?: number | null;
+  location_lat?: number | null;
+  location_lng?: number | null;
+  location_label?: string | null;
   language?: ApiSupportedLanguage | string | null;
   is_read_by_admin?: boolean | null;
+  is_read_by_client?: boolean | null;
+  delivered_at?: string | null;
+  seen_at?: string | null;
   created_at: string;
 };
 
@@ -1572,31 +1589,50 @@ export type ApiChatConversation = {
     email: string;
     phone?: string | null;
     preferred_language?: ApiSupportedLanguage | string | null;
+    is_online?: boolean;
   };
   messages: ApiChatMessage[];
   last_message_at: string;
   awaiting_reply: boolean;
   unread_count: number;
+  client_typing?: boolean;
+};
+
+export type ApiRichChatPayload = {
+  message?: string;
+  messageType?: ApiChatMessageType;
+  mediaUrl?: string;
+  mediaMimeType?: string;
+  mediaDurationSec?: number;
+  locationLat?: number;
+  locationLng?: number;
+  locationLabel?: string;
 };
 
 export async function getClientChatMessagesApi(params?: {
   signal?: AbortSignal;
+  markSeen?: boolean;
 }): Promise<{
   success: boolean;
   message: string;
   data: ApiChatMessage[];
   awaitingReply: boolean;
+  adminOnline?: boolean;
+  adminTyping?: boolean;
 }> {
-  return apiFetch("/api/chat/messages", {
+  const qs = params?.markSeen ? "?markSeen=1" : "";
+  return apiFetch(`/api/chat/messages${qs}`, {
     method: "GET",
+    cache: "no-store",
     signal: params?.signal,
   });
 }
 
-export async function sendClientChatMessageApi(payload: {
-  message: string;
-  language: ApiSupportedLanguage;
-}): Promise<{
+export async function sendClientChatMessageApi(
+  payload: ApiRichChatPayload & {
+    language: ApiSupportedLanguage;
+  },
+): Promise<{
   success: boolean;
   message: string;
   data: ApiChatMessage;
@@ -1616,6 +1652,7 @@ export async function getAdminChatConversationsApi(params?: {
 }> {
   return apiFetch("/api/chat/admin/conversations", {
     method: "GET",
+    cache: "no-store",
     signal: params?.signal,
   });
 }
@@ -1628,6 +1665,7 @@ export type ApiAdminClient = {
   role: "client" | "admin";
   preferred_language?: ApiSupportedLanguage;
   is_active: boolean;
+  is_online?: boolean;
   created_at: string;
 };
 
@@ -1654,6 +1692,7 @@ export async function getAdminClientChatThreadApi(
   data: {
     client: ApiChatConversation["client"];
     messages: ApiChatMessage[];
+    clientTyping?: boolean;
   };
 }> {
   return apiFetch(
@@ -1668,14 +1707,109 @@ export async function getAdminClientChatThreadApi(
 
 export async function replyToClientChatApi(
   clientId: string,
-  payload: { message: string },
+  payload: ApiRichChatPayload,
 ): Promise<{
   success: boolean;
   message: string;
   data: ApiChatMessage;
 }> {
-  return apiFetch(`/api/chat/admin/conversations/${encodeURIComponent(clientId)}/reply`, {
+  return apiFetch(
+    `/api/chat/admin/conversations/${encodeURIComponent(clientId)}/reply`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function sendPresenceHeartbeatApi(
+  offline = false,
+): Promise<{
+  success: boolean;
+  data: { is_online: boolean; appear_online?: boolean };
+}> {
+  return apiFetch("/api/chat/presence/heartbeat", {
+    method: "POST",
+    keepalive: offline,
+    body: JSON.stringify({ offline }),
+  });
+}
+
+export async function getAdminPresenceApi(params?: {
+  signal?: AbortSignal;
+}): Promise<{
+  success: boolean;
+  data: { is_online: boolean };
+}> {
+  return apiFetch("/api/chat/presence/admin", {
+    method: "GET",
+    cache: "no-store",
+    signal: params?.signal,
+  });
+}
+
+export async function getAdminMyPresenceApi(params?: {
+  signal?: AbortSignal;
+}): Promise<{
+  success: boolean;
+  data: { appear_online: boolean; is_online: boolean };
+}> {
+  return apiFetch("/api/chat/presence/me", {
+    method: "GET",
+    cache: "no-store",
+    signal: params?.signal,
+  });
+}
+
+export async function setAdminAppearOnlineApi(
+  appearOnline: boolean,
+): Promise<{
+  success: boolean;
+  message: string;
+  data: { appear_online: boolean; is_online: boolean };
+}> {
+  return apiFetch("/api/chat/presence/visibility", {
+    method: "PATCH",
+    body: JSON.stringify({ appearOnline }),
+  });
+}
+
+export async function sendChatTypingApi(payload: {
+  isTyping: boolean;
+  clientUserId?: string;
+}): Promise<{ success: boolean; data: { isTyping: boolean } }> {
+  return apiFetch("/api/chat/typing", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function markChatThreadReadApi(payload?: {
+  clientUserId?: string;
+}): Promise<{ success: boolean; seenAt?: string }> {
+  return apiFetch("/api/chat/messages/read", {
+    method: "POST",
+    body: JSON.stringify(payload ?? {}),
+  });
+}
+
+export async function uploadChatMediaApi(
+  file: File | Blob,
+  filename: string,
+): Promise<{
+  success: boolean;
+  message: string;
+  data: {
+    mediaType: "image" | "video" | "voice";
+    mediaUrl: string;
+    mediaMimeType: string;
+    storagePath: string;
+  };
+}> {
+  const formData = new FormData();
+  formData.append("file", file, filename);
+  return apiFetch("/api/chat/media", {
+    method: "POST",
+    body: formData,
   });
 }

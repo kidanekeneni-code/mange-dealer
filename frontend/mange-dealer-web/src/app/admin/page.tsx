@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import AdminAuthGuard, { useAdminAuth } from "../../components/AdminAuthGuard";
 import AdminNavbar from "../../components/AdminNavbar";
+import ChatMessageBubble from "../../components/ChatMessageBubble";
+import {
+  AdminOnlineToggle,
+  OnlineStatusBadge,
+} from "../../components/ChatPresenceControls";
 import {
   DEMO_ADMIN_CLIENT_NOTIFS_KEY,
   DEMO_ADMIN_CLIENTS_KEY,
@@ -46,6 +51,7 @@ import {
   type ApiWantedRequest,
 } from "../../lib/api";
 import { DEMO_PREVIEW_USER } from "../../lib/auth";
+import { getDemoClientIsOnline } from "../../lib/chatPresence";
 import { formatDeadlineDisplay } from "../../lib/deadlineLabel";
 import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
@@ -147,6 +153,7 @@ function buildDemoChatConversations(
           knownClient?.full_name || firstClientMsg?.sender_name || "Client",
         email: knownClient?.email || "",
         phone: knownClient?.phone ?? null,
+        is_online: getDemoClientIsOnline(clientId),
       },
       messages: sorted,
       last_message_at: latest?.created_at ?? "",
@@ -847,13 +854,16 @@ function AdminWorkdayContent() {
               </h1>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setReloadTick((n) => n + 1)}
-              className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
-            >
-              {t.common.refresh}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <AdminOnlineToggle />
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
+              >
+                {t.common.refresh}
+              </button>
+            </div>
           </div>
 
           {loadError && (
@@ -1556,9 +1566,15 @@ function AdminWorkdayContent() {
                       <div>
                         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
                           <div className="min-w-0">
-                            <h3 className="truncate text-sm font-bold text-white">
-                              {clientName}
-                            </h3>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h3 className="truncate text-sm font-bold text-white">
+                                {clientName}
+                              </h3>
+                              <OnlineStatusBadge
+                                online={Boolean(conv.client?.is_online)}
+                                compact
+                              />
+                            </div>
                             <p className="mt-0.5 truncate text-xs text-gray-400">
                               {[clientPhone, clientEmail]
                                 .filter(Boolean)
@@ -1588,29 +1604,17 @@ function AdminWorkdayContent() {
                           {conv.messages.map((msg) => {
                             const fromClient = msg.sender_role === "client";
                             return (
-                              <div
+                              <ChatMessageBubble
                                 key={msg.id}
-                                className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                                message={msg}
+                                isOwn={!fromClient}
+                                senderLabel={
                                   fromClient
-                                    ? "border border-white/10 bg-white/[0.04] text-gray-100"
-                                    : "border border-[#E22227]/35 bg-[#E22227]/15 text-white"
-                                }`}
-                              >
-                                <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-gray-400">
-                                  <span className="font-bold tracking-wide text-gray-200 uppercase">
-                                    {fromClient
-                                      ? clientName
-                                      : msg.sender_name ||
-                                        extra.chat.dealerLabel}
-                                  </span>
-                                  <span className="tabular-nums">
-                                    {msg.created_at.slice(0, 16).replace("T", " ")}
-                                  </span>
-                                </div>
-                                <p className="break-words whitespace-pre-wrap">
-                                  {msg.message}
-                                </p>
-                              </div>
+                                    ? clientName
+                                    : msg.sender_name || extra.chat.dealerLabel
+                                }
+                                compact
+                              />
                             );
                           })}
                         </div>

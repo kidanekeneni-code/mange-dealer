@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import AdminAuthGuard, {
   useAdminAuth,
 } from "../../../components/AdminAuthGuard";
@@ -55,6 +56,7 @@ function notifyBadgesChanged() {
 }
 
 function AdminNotificationsContent() {
+  const router = useRouter();
   const { user, isDemoMode } = useAdminAuth();
   const { language, t } = useTranslations();
   const { extra } = useExtraTranslations();
@@ -63,6 +65,7 @@ function AdminNotificationsContent() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -246,6 +249,66 @@ function AdminNotificationsContent() {
       setActionErrorState({ error: err, context: "markNotification" });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleOpenAlert(
+    event: MouseEvent<HTMLAnchorElement>,
+    item: ApiNotification,
+    safeHref: string,
+  ) {
+    const isModifiedClick =
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0;
+
+    if (!isModifiedClick) {
+      event.preventDefault();
+    }
+
+    if (openingId === item.id) return;
+
+    if (!item.is_read) {
+      setOpeningId(item.id);
+      const nowIso = new Date().toISOString();
+
+      setState((prev) => ({
+        ...prev,
+        items: unreadOnly
+          ? prev.items.filter((n) => n.id !== item.id)
+          : prev.items.map((n) =>
+              n.id === item.id ? { ...n, is_read: true, read_at: nowIso } : n,
+            ),
+        unreadCount: Math.max(0, prev.unreadCount - 1),
+      }));
+
+      if (isDemoMode) {
+        const allDemo = loadAdminDemoData(
+          DEMO_ADMIN_NOTIFS_KEY,
+          initialDemoAdminNotifications,
+        );
+        saveAdminDemoData(
+          DEMO_ADMIN_NOTIFS_KEY,
+          allDemo.map((n) =>
+            n.id === item.id ? { ...n, is_read: true, read_at: nowIso } : n,
+          ),
+        );
+        notifyBadgesChanged();
+      } else {
+        try {
+          await markNotificationReadApi(item.id);
+          notifyBadgesChanged();
+        } catch {
+          // Proceed to target even if mark-read encounters a transient error
+        }
+      }
+      setOpeningId(null);
+    }
+
+    if (!isModifiedClick) {
+      router.push(safeHref);
     }
   }
 
@@ -550,6 +613,9 @@ function AdminNotificationsContent() {
                         {safeHref && (
                           <Link
                             href={safeHref}
+                            onClick={(event) =>
+                              void handleOpenAlert(event, item, safeHref)
+                            }
                             className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/20"
                           >
                             {t.common.open} →

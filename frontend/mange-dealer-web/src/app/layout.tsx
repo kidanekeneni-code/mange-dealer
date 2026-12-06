@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import FirstTimeClientGuide from "../components/FirstTimeClientGuide";
 import FloatingHelpChat from "../components/FloatingHelpChat";
 import OfflineBanner from "../components/OfflineBanner";
+import PresenceHeartbeat from "../components/PresenceHeartbeat";
 import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import ThemeLanguageSync from "../components/ThemeLanguageSync";
 import { LanguageProvider } from "../lib/language";
@@ -87,6 +88,7 @@ export default function RootLayout({
           <OfflineBanner />
           {children}
           <FirstTimeClientGuide />
+          <PresenceHeartbeat />
           <FloatingHelpChat />
         </LanguageProvider>
       </body>

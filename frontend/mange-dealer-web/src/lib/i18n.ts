@@ -40,6 +40,7 @@ export type TranslationDictionary = {
     saved: string;
     requests: string;
     meetings: string;
+    chat: string;
     notifications: string;
     profile: string;
     explore: string;
@@ -54,6 +55,7 @@ export type TranslationDictionary = {
     clients: string;
     requests: string;
     meetings: string;
+    chat: string;
     statistics: string;
     settings: string;
     auditLogs: string;
@@ -397,6 +399,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       saved: "Saved",
       requests: "Requests",
       meetings: "Meetings",
+      chat: "Chat",
       notifications: "Notifications",
       profile: "Profile",
       explore: "Explore",
@@ -411,6 +414,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       clients: "Clients",
       requests: "Requests",
       meetings: "Meetings",
+      chat: "Chat",
       statistics: "Statistics",
       settings: "Settings",
       auditLogs: "Audit Logs",
@@ -925,6 +929,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       saved: "Olkaa’aman",
       requests: "Gaaffilee",
       meetings: "Wal-argii",
+      chat: "Haasaa",
       notifications: "Beeksisa",
       profile: "Eenyummaa",
       explore: "Ilaali",
@@ -939,6 +944,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       clients: "Maamiloota",
       requests: "Gaaffilee",
       meetings: "Wal-argii",
+      chat: "Haasaa",
       statistics: "Istaatistiksii",
       settings: "Qindaa’ina",
       auditLogs: "Galmee Hordoffii",
@@ -1453,6 +1459,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       saved: "የተቀመጡ",
       requests: "ጥያቄዎች",
       meetings: "ቀጠሮዎች",
+      chat: "ውይይት",
       notifications: "ማሳወቂያዎች",
       profile: "መገለጫ",
       explore: "ዝርዝሮች",
@@ -1467,6 +1474,7 @@ export const translations: Record<Language, TranslationDictionary> = {
       clients: "ደንበኞች",
       requests: "ጥያቄዎች",
       meetings: "ቀጠሮዎች",
+      chat: "ውይይት",
       statistics: "ስታቲስቲክስ",
       settings: "ቅንብሮች",
       auditLogs: "የክትትል መዝገብ",

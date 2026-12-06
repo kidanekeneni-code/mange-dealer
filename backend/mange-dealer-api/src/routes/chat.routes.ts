@@ -3,13 +3,39 @@ import {
   getAdminAllClients,
   getAdminChatConversations,
   getAdminClientChatThread,
+  getAdminPresence,
   getClientChatMessages,
+  getMyPresenceSettings,
+  markChatThreadRead,
+  recordPresenceHeartbeat,
   replyToClientChat,
   sendClientChatMessage,
+  updateAdminVisibility,
+  updateTypingStatus,
+  uploadChatMedia,
 } from "../controllers/chat.controller";
 import { authenticate, requireAdmin } from "../middleware/authMiddleware";
+import { uploadChatMediaMiddleware } from "../middleware/chatUploadMiddleware";
 
 const router = Router();
+
+// Presence & visibility
+router.post("/presence/heartbeat", authenticate, recordPresenceHeartbeat);
+router.get("/presence/admin", authenticate, getAdminPresence);
+router.get("/presence/me", authenticate, requireAdmin, getMyPresenceSettings);
+router.patch(
+  "/presence/visibility",
+  authenticate,
+  requireAdmin,
+  updateAdminVisibility,
+);
+
+// Typing indicator & read receipts
+router.post("/typing", authenticate, updateTypingStatus);
+router.post("/messages/read", authenticate, markChatThreadRead);
+
+// Chat media upload (images, short videos, voice recordings)
+router.post("/media", authenticate, uploadChatMediaMiddleware, uploadChatMedia);
 
 // Signed-in user: get own chat history and send help/contact messages
 router.get("/messages", authenticate, getClientChatMessages);

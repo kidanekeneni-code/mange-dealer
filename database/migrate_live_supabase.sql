@@ -613,6 +613,64 @@ where type in ('wanted_request', 'request')
   and (action_href is null or action_href in ('/admin', '/admin/notifications'));
 
 -- ============================================================================
+-- 7d. Chat presence (app_users) & rich messages / receipts (chat_messages)
+-- ============================================================================
+alter table public.app_users
+  add column if not exists last_active_at timestamptz,
+  add column if not exists appear_online boolean not null default true;
+
+create index if not exists idx_app_users_role_last_active
+  on public.app_users (role, last_active_at desc);
+
+alter table public.chat_messages
+  add column if not exists message_type text not null default 'text',
+  add column if not exists media_url text,
+  add column if not exists media_mime_type text,
+  add column if not exists media_duration_sec integer,
+  add column if not exists location_lat double precision,
+  add column if not exists location_lng double precision,
+  add column if not exists location_label text,
+  add column if not exists is_read_by_client boolean not null default false,
+  add column if not exists delivered_at timestamptz,
+  add column if not exists seen_at timestamptz;
+
+alter table public.chat_messages
+  alter column message set default '';
+
+alter table public.chat_messages
+  drop constraint if exists chat_messages_message_type_check;
+alter table public.chat_messages
+  add constraint chat_messages_message_type_check
+  check (message_type in ('text', 'image', 'video', 'voice', 'location'));
+
+alter table public.chat_messages
+  drop constraint if exists chat_messages_location_lat_check;
+alter table public.chat_messages
+  add constraint chat_messages_location_lat_check
+  check (location_lat is null or (location_lat >= -90 and location_lat <= 90));
+
+alter table public.chat_messages
+  drop constraint if exists chat_messages_location_lng_check;
+alter table public.chat_messages
+  add constraint chat_messages_location_lng_check
+  check (location_lng is null or (location_lng >= -180 and location_lng <= 180));
+
+alter table public.chat_messages
+  drop constraint if exists chat_messages_media_duration_sec_check;
+alter table public.chat_messages
+  add constraint chat_messages_media_duration_sec_check
+  check (media_duration_sec is null or (media_duration_sec >= 0 and media_duration_sec <= 600));
+
+-- Backfill delivery/seen timestamps on existing read client messages
+update public.chat_messages
+set
+  delivered_at = coalesce(delivered_at, created_at),
+  seen_at = coalesce(seen_at, created_at)
+where sender_role = 'client'
+  and is_read_by_admin = true
+  and seen_at is null;
+
+-- ============================================================================
 -- 8. Reload PostgREST schema cache immediately
 -- ============================================================================
 notify pgrst, 'reload schema';

@@ -67,6 +67,7 @@ export type AdminClientRecord = {
   email: string;
   phone: string;
   status: "active" | "inactive";
+  is_online?: boolean;
   created_at: string;
 };
 

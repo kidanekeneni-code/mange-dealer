@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import PublicNavbar from "../../components/PublicNavbar";
+import PasswordVisibilityButton from "../../components/PasswordVisibilityButton";
 import {
   ApiClientError,
   isApiConfigured,
@@ -38,6 +39,8 @@ function ResetPasswordContent() {
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [tokenInvalid, setTokenInvalid] = useState(false);
@@ -219,26 +222,34 @@ function ResetPasswordContent() {
                         {copy.newPasswordLabel}{" "}
                         <span className="text-red-400">*</span>
                       </label>
-                      <input
-                        id="reset-new-password"
-                        name="password"
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value);
-                          if (fieldErrors.password) {
-                            setFieldErrors((prev) => ({
-                              ...prev,
-                              password: undefined,
-                            }));
-                          }
-                        }}
-                        placeholder={copy.newPasswordPlaceholder}
-                        aria-invalid={Boolean(fieldErrors.password)}
-                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3.5 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                      />
+                      <div className="relative mt-2">
+                        <input
+                          id="reset-new-password"
+                          name="password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="new-password"
+                          required
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            if (fieldErrors.password) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                password: undefined,
+                              }));
+                            }
+                          }}
+                          placeholder={copy.newPasswordPlaceholder}
+                          aria-invalid={Boolean(fieldErrors.password)}
+                          className="w-full rounded-xl border border-white/15 bg-black/40 py-3.5 pr-12 pl-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                        />
+                        <PasswordVisibilityButton
+                          visible={showPassword}
+                          onToggle={() => setShowPassword((prev) => !prev)}
+                          showLabel={copy.showPassword}
+                          hideLabel={copy.hidePassword}
+                        />
+                      </div>
                       {fieldErrors.password && (
                         <p className="mt-1.5 text-xs font-medium text-red-300">
                           {fieldErrors.password}
@@ -254,26 +265,36 @@ function ResetPasswordContent() {
                         {copy.confirmPasswordLabel}{" "}
                         <span className="text-red-400">*</span>
                       </label>
-                      <input
-                        id="reset-confirm-password"
-                        name="confirmPassword"
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        value={confirmPassword}
-                        onChange={(e) => {
-                          setConfirmPassword(e.target.value);
-                          if (fieldErrors.confirmPassword) {
-                            setFieldErrors((prev) => ({
-                              ...prev,
-                              confirmPassword: undefined,
-                            }));
+                      <div className="relative mt-2">
+                        <input
+                          id="reset-confirm-password"
+                          name="confirmPassword"
+                          type={showConfirmPassword ? "text" : "password"}
+                          autoComplete="new-password"
+                          required
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (fieldErrors.confirmPassword) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                confirmPassword: undefined,
+                              }));
+                            }
+                          }}
+                          placeholder={copy.confirmPasswordPlaceholder}
+                          aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                          className="w-full rounded-xl border border-white/15 bg-black/40 py-3.5 pr-12 pl-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
+                        />
+                        <PasswordVisibilityButton
+                          visible={showConfirmPassword}
+                          onToggle={() =>
+                            setShowConfirmPassword((prev) => !prev)
                           }
-                        }}
-                        placeholder={copy.confirmPasswordPlaceholder}
-                        aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                        className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3.5 text-sm text-white outline-none placeholder:text-gray-500 focus:border-red-400"
-                      />
+                          showLabel={copy.showPassword}
+                          hideLabel={copy.hidePassword}
+                        />
+                      </div>
                       {fieldErrors.confirmPassword && (
                         <p className="mt-1.5 text-xs font-medium text-red-300">
                           {fieldErrors.confirmPassword}
