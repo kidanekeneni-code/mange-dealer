@@ -840,6 +840,41 @@ export async function logoutUser(): Promise<{ success: boolean; message: string 
   });
 }
 
+export async function forgotPasswordApi(payload: {
+  email: string;
+  language?: ApiSupportedLanguage;
+}): Promise<{
+  success: boolean;
+  emailConfigured?: boolean;
+  message: string;
+}> {
+  return apiFetch<{
+    success: boolean;
+    emailConfigured?: boolean;
+    message: string;
+  }>("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resetPasswordApi(payload: {
+  token: string;
+  password: string;
+  confirmPassword: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  return apiFetch<{
+    success: boolean;
+    message: string;
+  }>("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function getCurrentUser(
   signal?: AbortSignal,
 ): Promise<ApiCurrentUserResponse> {

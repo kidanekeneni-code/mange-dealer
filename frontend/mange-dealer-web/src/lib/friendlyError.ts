@@ -44,7 +44,9 @@ export type FriendlyErrorContext =
   | "loadWanted"
   | "submitWanted"
   | "loadChat"
-  | "sendChat";
+  | "sendChat"
+  | "forgotPassword"
+  | "resetPassword";
 
 type ErrorCopy = {
   offline: string;
@@ -124,6 +126,10 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
       submitWanted: "Your request could not be sent right now. Please try again.",
       loadChat: "Messages did not load right now. Please try again.",
       sendChat: "Your message could not be sent right now. Please try again.",
+      forgotPassword:
+        "We could not process your request right now. Please try again.",
+      resetPassword:
+        "We could not reset your password right now. Please try again.",
     },
   },
   "Afaan Oromo": {
@@ -216,6 +222,10 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
         "Gaaffiin keessan amma ergamuu hin dandeenye. Maaloo irra deebi'aa yaalaa.",
       loadChat: "Ergaaleen amma hin fe'amne. Maaloo irra deebi'aa yaalaa.",
       sendChat: "Ergaan keessan amma ergamuu hin dandeenye. Maaloo irra deebi'aa yaalaa.",
+      forgotPassword:
+        "Gaaffii keessan amma keessummeessuun hin danda'amne. Maaloo irra deebi'aa yaalaa.",
+      resetPassword:
+        "Jecha icciitii keessan amma haaromsuun hin danda'amne. Maaloo irra deebi'aa yaalaa.",
     },
   },
   አማርኛ: {
@@ -278,6 +288,10 @@ const ERROR_DICTIONARY: Record<Language, ErrorCopy> = {
       submitWanted: "ጥያቄዎ አሁን መላክ አልቻለም። እባክዎ እንደገና ይሞክሩ።",
       loadChat: "መልዕክቶች አሁን መጫን አልቻሉም። እባክዎ እንደገና ይሞክሩ።",
       sendChat: "መልዕክትዎ አሁን መላክ አልቻለም። እባክዎ እንደገና ይሞክሩ።",
+      forgotPassword:
+        "ጥያቄዎን አሁን ማስተናገድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+      resetPassword:
+        "የይለፍ ቃልዎን አሁን መቀየር አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
     },
   },
 };

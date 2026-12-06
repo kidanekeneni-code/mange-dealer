@@ -571,6 +571,25 @@ create index if not exists idx_chat_messages_created_desc
 
 alter table public.chat_messages enable row level security;
 
+-- ============================================================================
+-- 7c. password_reset_tokens (One-time password reset tokens, SHA-256 hashed)
+-- ============================================================================
+create table if not exists public.password_reset_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_password_reset_tokens_user_created
+  on public.password_reset_tokens (user_id, created_at desc);
+create index if not exists idx_password_reset_tokens_expires_at
+  on public.password_reset_tokens (expires_at);
+
+alter table public.password_reset_tokens enable row level security;
+
 -- Normalize legacy admin request / wanted_request alert links away from /admin
 update public.notifications n
 set action_href = '/admin/requests/' || matched.cr_id::text

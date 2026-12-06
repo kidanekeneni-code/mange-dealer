@@ -18,7 +18,8 @@ export default function InstallAppButton({
   variant = "hero",
   onAction,
 }: InstallAppButtonProps) {
-  const { isInstallable, isInstalled, platform, install } = usePWAInstall();
+  const { isReady, isInstallable, isInstalled, platform, install } =
+    usePWAInstall();
   const { extra } = useExtraTranslations();
   const copy = extra.pwa;
   const [showGuide, setShowGuide] = useState(false);
@@ -34,8 +35,8 @@ export default function InstallAppButton({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showGuide]);
 
-  // Hide only when already installed / running in standalone display mode
-  if (isInstalled) {
+  // Wait for client hydration and hide whenever already installed / running in standalone mode
+  if (!isReady || isInstalled) {
     return null;
   }
 

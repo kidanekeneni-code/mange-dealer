@@ -6,6 +6,8 @@ import {
   logout,
   getCurrentUser,
   updatePreferredLanguage,
+  forgotPassword,
+  resetPassword,
 } from "../controllers/auth.controller";
 
 import { authenticate } from "../middleware/authMiddleware";
@@ -19,6 +21,12 @@ router.post("/register", authRateLimiter, register);
 
 // Log in
 router.post("/login", authRateLimiter, login);
+
+// Request a password reset email (rate-limited, anti-enumeration)
+router.post("/forgot-password", authRateLimiter, forgotPassword);
+
+// Complete a password reset using a one-time token (rate-limited)
+router.post("/reset-password", authRateLimiter, resetPassword);
 
 // Log out (clears HttpOnly session cookie)
 router.post("/logout", logout);

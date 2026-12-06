@@ -61,4 +61,10 @@ export const env = {
   maxVideoSizeMb: readPositiveNumber("MAX_VIDEO_SIZE_MB", 50),
   maxImagesPerListing: readPositiveNumber("MAX_IMAGES_PER_LISTING", 20),
   maxVideosPerListing: readPositiveNumber("MAX_VIDEOS_PER_LISTING", 5),
+
+  resendApiKey: process.env.RESEND_API_KEY?.trim() ?? "",
+  resendFrom: readEnv(
+    "RESEND_FROM",
+    "Mengistu Dealer <onboarding@resend.dev>",
+  ),
 };

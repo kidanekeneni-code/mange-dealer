@@ -422,6 +422,23 @@ create index if not exists idx_chat_messages_created_desc
   on public.chat_messages (created_at desc);
 
 -- ============================================================================
+-- 15. password_reset_tokens (One-time password reset tokens, SHA-256 hashed)
+-- ============================================================================
+create table if not exists public.password_reset_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_password_reset_tokens_user_created
+  on public.password_reset_tokens (user_id, created_at desc);
+create index if not exists idx_password_reset_tokens_expires_at
+  on public.password_reset_tokens (expires_at);
+
+-- ============================================================================
 -- Atomic RPC: set_listing_cover(p_listing_id, p_media_id)
 -- Enforces:
 --   1. No cross-listing media (media must belong to p_listing_id -> MEDIA_NOT_FOUND)
@@ -505,6 +522,7 @@ alter table public.audit_logs enable row level security;
 alter table public.admin_notes enable row level security;
 alter table public.wanted_requests enable row level security;
 alter table public.chat_messages enable row level security;
+alter table public.password_reset_tokens enable row level security;
 
 -- Public read access ONLY for published listings and their related records
 drop policy if exists "Public can view published listings" on public.listings;

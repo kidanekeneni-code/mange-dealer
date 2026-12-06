@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { RequestHandler } from "express";
 import bcrypt from "bcryptjs";
 import jwt, { SignOptions } from "jsonwebtoken";
@@ -9,10 +10,26 @@ import {
   setSessionCookie,
   verifyCookieCsrfOrigin,
 } from "../utils/authCookie";
-import { isMissingColumnError } from "../utils/supabaseErrors";
+import {
+  isMissingColumnError,
+  isMissingRelationError,
+  logSupabaseError,
+} from "../utils/supabaseErrors";
 import { normalizeSupportedLanguage } from "../utils/wantedMatching";
 import { notifyActiveAdmins } from "../services/notification.service";
 import { recordAuditLog } from "../services/audit.service";
+import { sendPasswordResetEmail } from "../services/email.service";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESET_TOKEN_HEX_REGEX = /^[a-f0-9]{64}$/i;
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function hashResetToken(rawToken: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(rawToken.trim().toLowerCase())
+    .digest("hex");
+}
 
 // CLIENT REGISTRATION
 export const register: RequestHandler = async (req, res, next) => {
@@ -437,4 +454,296 @@ export const logout: RequestHandler = (req, res) => {
     success: true,
     message: "Signed out successfully.",
   });
+};
+
+// FORGOT PASSWORD (generates 1-hour one-time SHA-256 hashed reset token & emails link via Resend)
+export const forgotPassword: RequestHandler = async (req, res, next) => {
+  try {
+    const { email, language } = req.body ?? {};
+
+    if (typeof email !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Please provide a valid email address.",
+      });
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_REGEX.test(cleanEmail)) {
+      res.status(400).json({
+        success: false,
+        message: "Please provide a valid email address.",
+      });
+      return;
+    }
+
+    // If Resend is not configured on this server, never crash, never call Resend,
+    // never pretend a live email was sent, and never reveal whether the email exists.
+    if (!env.resendApiKey) {
+      console.warn(
+        "[auth] Password reset requested while RESEND_API_KEY is not configured.",
+      );
+      res.status(200).json({
+        success: true,
+        emailConfigured: false,
+        message:
+          "Password reset email delivery is not configured yet on this server.",
+      });
+      return;
+    }
+
+    // Generic response used for all outcomes (prevents account enumeration)
+    const genericResponse = {
+      success: true,
+      emailConfigured: true,
+      message: "If that email has an account, a reset link was sent.",
+    };
+
+    // Works for both client and admin active accounts
+    let { data: user, error: userError } = await supabase
+      .from("app_users")
+      .select("id, full_name, email, role, preferred_language, is_active")
+      .eq("email", cleanEmail)
+      .maybeSingle();
+
+    if (userError && isMissingColumnError(userError)) {
+      const retry = await supabase
+        .from("app_users")
+        .select("id, full_name, email, role, is_active")
+        .eq("email", cleanEmail)
+        .maybeSingle();
+      user = retry.data
+        ? { ...retry.data, preferred_language: "English" }
+        : null;
+      userError = retry.error;
+    }
+
+    if (userError) {
+      logSupabaseError("auth.forgot_password.lookup", userError);
+      res.status(200).json(genericResponse);
+      return;
+    }
+
+    if (!user || !user.is_active) {
+      res.status(200).json(genericResponse);
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashResetToken(rawToken);
+
+    // Invalidate any previous unused tokens for this user
+    const { error: invalidateError } = await supabase
+      .from("password_reset_tokens")
+      .update({ used_at: nowIso })
+      .eq("user_id", user.id)
+      .is("used_at", null);
+
+    if (invalidateError) {
+      if (isMissingRelationError(invalidateError)) {
+        logSupabaseError("password_reset_tokens.missing", invalidateError);
+        res.status(200).json(genericResponse);
+        return;
+      }
+      logSupabaseError("password_reset_tokens.invalidate", invalidateError);
+    }
+
+    const { error: insertError } = await supabase
+      .from("password_reset_tokens")
+      .insert({
+        user_id: user.id,
+        token_hash: tokenHash,
+        expires_at: expiresAt,
+      });
+
+    if (insertError) {
+      logSupabaseError("password_reset_tokens.insert", insertError);
+      res.status(200).json(genericResponse);
+      return;
+    }
+
+    // Build reset URL strictly from server-configured FRONTEND_URL (never trust Host/Origin)
+    const resetUrl = `${env.frontendUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    const preferredLang =
+      language === "English" ||
+      language === "Afaan Oromo" ||
+      language === "አማርኛ"
+        ? language
+        : normalizeSupportedLanguage(user.preferred_language);
+
+    await sendPasswordResetEmail({
+      to: user.email,
+      fullName: user.full_name ?? "",
+      resetUrl,
+      language: preferredLang,
+    });
+
+    try {
+      await recordAuditLog({
+        actorId: user.id,
+        action: "user.password_reset_requested",
+        entityType: "app_user",
+        entityId: user.id,
+        details: {
+          role: user.role,
+        },
+        req,
+      });
+    } catch (auditErr) {
+      console.error("Password reset request audit log error:", auditErr);
+    }
+
+    res.status(200).json(genericResponse);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// RESET PASSWORD (consumes one-time 1-hour token atomically & replaces bcrypt password hash)
+export const resetPassword: RequestHandler = async (req, res, next) => {
+  try {
+    const { token, password, confirmPassword } = req.body ?? {};
+
+    if (typeof token !== "string" || !RESET_TOKEN_HEX_REGEX.test(token.trim())) {
+      res.status(400).json({
+        success: false,
+        code: "invalid_or_expired_token",
+        message:
+          "This reset link is invalid or has expired. Please request a new one.",
+      });
+      return;
+    }
+
+    if (typeof password !== "string" || password.length < 8) {
+      res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters.",
+      });
+      return;
+    }
+
+    if (password.length > 72) {
+      res.status(400).json({
+        success: false,
+        message: "Password cannot exceed 72 characters.",
+      });
+      return;
+    }
+
+    if (
+      confirmPassword !== undefined &&
+      (typeof confirmPassword !== "string" || password !== confirmPassword)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Passwords do not match.",
+      });
+      return;
+    }
+
+    const tokenHash = hashResetToken(token);
+    const nowIso = new Date().toISOString();
+
+    // Atomically mark unused, unexpired token as used (prevents replay/race reuse)
+    const { data: claimedToken, error: claimError } = await supabase
+      .from("password_reset_tokens")
+      .update({ used_at: nowIso })
+      .eq("token_hash", tokenHash)
+      .is("used_at", null)
+      .gt("expires_at", nowIso)
+      .select("id, user_id")
+      .maybeSingle();
+
+    if (claimError) {
+      if (isMissingRelationError(claimError)) {
+        logSupabaseError("password_reset_tokens.missing", claimError);
+        res.status(503).json({
+          success: false,
+          message:
+            "Password reset is not available right now. Please try again later.",
+        });
+        return;
+      }
+      logSupabaseError("password_reset_tokens.claim", claimError);
+      res.status(500).json({
+        success: false,
+        message: "Unable to reset your password right now. Please try again.",
+      });
+      return;
+    }
+
+    if (!claimedToken) {
+      res.status(400).json({
+        success: false,
+        code: "invalid_or_expired_token",
+        message:
+          "This reset link is invalid or has expired. Please request a new one.",
+      });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const { data: updatedUser, error: updateError } = await supabase
+      .from("app_users")
+      .update({ password_hash: passwordHash })
+      .eq("id", claimedToken.user_id)
+      .eq("is_active", true)
+      .select("id, role")
+      .maybeSingle();
+
+    if (updateError) {
+      logSupabaseError("app_users.reset_password", updateError);
+      res.status(500).json({
+        success: false,
+        message: "Unable to reset your password right now. Please try again.",
+      });
+      return;
+    }
+
+    if (!updatedUser) {
+      res.status(400).json({
+        success: false,
+        code: "invalid_or_expired_token",
+        message:
+          "This reset link is invalid or has expired. Please request a new one.",
+      });
+      return;
+    }
+
+    // Invalidate any other unused tokens for this account
+    await supabase
+      .from("password_reset_tokens")
+      .update({ used_at: nowIso })
+      .eq("user_id", claimedToken.user_id)
+      .is("used_at", null);
+
+    // Clear any existing session cookie so user signs in fresh with the new password
+    clearSessionCookie(res, req);
+
+    try {
+      await recordAuditLog({
+        actorId: updatedUser.id,
+        action: "user.password_reset",
+        entityType: "app_user",
+        entityId: updatedUser.id,
+        details: {
+          role: updatedUser.role,
+        },
+        req,
+      });
+    } catch (auditErr) {
+      console.error("Password reset audit log error:", auditErr);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Password changed, please log in.",
+    });
+  } catch (error) {
+    next(error);
+  }
 };

@@ -131,9 +131,11 @@ function LoginContent() {
   const { extra } = useExtraTranslations();
   const copy = t.login;
   const loginExtra = extra.loginExtra;
+  const resetCopy = extra.passwordReset;
 
   const apiConfigured = isApiConfigured();
   const nextPath = sanitizeNextPath(searchParams.get("next"), "/dashboard");
+  const passwordJustReset = searchParams.get("reset") === "1";
 
   const urlMode: "login" | "signup" =
     searchParams.get("mode") === "signup" ? "signup" : "login";
@@ -453,6 +455,15 @@ function LoginContent() {
                 </p>
               </div>
 
+              {passwordJustReset && mode === "login" && (
+                <div
+                  role="status"
+                  className="mt-5 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3.5 text-sm font-semibold leading-6 text-emerald-100"
+                >
+                  {resetCopy.resetSuccessBanner}
+                </div>
+              )}
+
               {serverError && (
                 <div
                   role="alert"
@@ -606,6 +617,16 @@ function LoginContent() {
                     <p className="mt-1.5 text-xs font-medium text-red-300">
                       {fieldErrors.password}
                     </p>
+                  )}
+                  {mode === "login" && (
+                    <div className="mt-2 flex justify-end">
+                      <Link
+                        href="/forgot-password"
+                        className="text-xs font-bold text-red-300 underline decoration-red-500/60 underline-offset-4 transition hover:text-white"
+                      >
+                        {resetCopy.forgotLink}
+                      </Link>
+                    </div>
                   )}
                 </div>
 

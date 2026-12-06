@@ -810,6 +810,55 @@ export type ExtraTranslations = {
     adminSelectClientPlaceholder: string;
     adminOpenChatBtn: string;
   };
+  clientGuide: {
+    eyebrow: string;
+    stepOf: string;
+    backBtn: string;
+    nextBtn: string;
+    finishBtn: string;
+    skipBtn: string;
+    closeAria: string;
+    steps: {
+      title: string;
+      description: string;
+    }[];
+  };
+  passwordReset: {
+    forgotLink: string;
+    resetSuccessBanner: string;
+    forgotEyebrow: string;
+    forgotTitle: string;
+    forgotSubtitle: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    emailInvalid: string;
+    sendLinkBtn: string;
+    sendingLinkBtn: string;
+    genericSentTitle: string;
+    genericSentBody: string;
+    emailNotConfiguredTitle: string;
+    emailNotConfiguredBody: string;
+    demoEmailNotConfiguredBody: string;
+    backToLogin: string;
+    resetEyebrow: string;
+    resetTitle: string;
+    resetSubtitle: string;
+    newPasswordLabel: string;
+    newPasswordPlaceholder: string;
+    confirmPasswordLabel: string;
+    confirmPasswordPlaceholder: string;
+    passwordShort: string;
+    passwordLong: string;
+    passwordMismatch: string;
+    resetBtn: string;
+    resettingBtn: string;
+    invalidLinkTitle: string;
+    invalidLinkBody: string;
+    requestNewLinkBtn: string;
+    tooManyAttempts: string;
+    demoResetNote: string;
+    loadingPage: string;
+  };
 };
 
 export const extraTranslations: Record<Language, ExtraTranslations> = {
@@ -1749,6 +1798,93 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientLabel: "Start chat with any client",
       adminSelectClientPlaceholder: "— Choose a client to message —",
       adminOpenChatBtn: "Open chat",
+    },
+    clientGuide: {
+      eyebrow: "Quick Guide",
+      stepOf: "Step {current} of {total}",
+      backBtn: "Back",
+      nextBtn: "Next",
+      finishBtn: "Done",
+      skipBtn: "Skip",
+      closeAria: "Close guide",
+      steps: [
+        {
+          title: "Explore listings",
+          description: "Browse Explore to find a house, apartment, land, or car.",
+        },
+        {
+          title: "Open a listing",
+          description:
+            "Tap the picture to see full details, photos, and the map.",
+        },
+        {
+          title: "Save a listing",
+          description:
+            'Tap Save — it turns red "Saved" so you can find it later in Saved Listings.',
+        },
+        {
+          title: "Send a request",
+          description:
+            "Ask for a viewing or more info, and the admin will answer you.",
+        },
+        {
+          title: "Notifications",
+          description: "Check Notifications when the admin answers your request.",
+        },
+        {
+          title: "Chat",
+          description: "Tap the chat icon at the bottom-right if you need help.",
+        },
+        {
+          title: "Language",
+          description:
+            "Switch between English, Amharic, and Afaan Oromo at any time.",
+        },
+      ],
+    },
+    passwordReset: {
+      forgotLink: "Forgot password?",
+      resetSuccessBanner: "Password changed, please log in.",
+      forgotEyebrow: "Account Recovery",
+      forgotTitle: "Forgot your password?",
+      forgotSubtitle:
+        "Enter the email address on your account and we will send you a one-time reset link valid for 1 hour.",
+      emailLabel: "Account Email",
+      emailPlaceholder: "you@example.com",
+      emailInvalid: "Please enter a valid email address.",
+      sendLinkBtn: "Send reset link",
+      sendingLinkBtn: "Sending...",
+      genericSentTitle: "Check your email",
+      genericSentBody:
+        "If that email has an account, a reset link was sent.",
+      emailNotConfiguredTitle: "Email delivery not set up yet",
+      emailNotConfiguredBody:
+        "Live reset emails are not configured on this server yet, so no email was sent. Please contact Mengistu directly for help.",
+      demoEmailNotConfiguredBody:
+        "Demo Preview Mode is active and live email is not configured here, so no email was sent.",
+      backToLogin: "Back to Sign In",
+      resetEyebrow: "New Password",
+      resetTitle: "Choose a new password",
+      resetSubtitle:
+        "Enter your new password twice below. This reset link can only be used once.",
+      newPasswordLabel: "New Password",
+      newPasswordPlaceholder: "At least 8 characters",
+      confirmPasswordLabel: "Confirm New Password",
+      confirmPasswordPlaceholder: "Type your new password again",
+      passwordShort: "Password must be at least 8 characters.",
+      passwordLong: "Password cannot exceed 72 characters.",
+      passwordMismatch: "Passwords do not match. Please type the same password twice.",
+      resetBtn: "Reset password",
+      resettingBtn: "Updating password...",
+      invalidLinkTitle: "Reset link invalid or expired",
+      invalidLinkBody:
+        "This password reset link is invalid, already used, or has expired (links expire after 1 hour). Please request a new link.",
+      requestNewLinkBtn: "Request a new reset link",
+      tooManyAttempts:
+        "Too many attempts right now. Please wait a few minutes and try again.",
+      demoResetNote:
+        "Password reset requires the live server connection and is not active in Demo Preview Mode.",
+      loadingPage: "Loading password reset...",
     },
   },
   "Afaan Oromo": {
@@ -2708,6 +2844,97 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientPlaceholder: "— Erguuf maamila filadhu —",
       adminOpenChatBtn: "Haasawa bani",
     },
+    clientGuide: {
+      eyebrow: "Qajeelfama Gabaabaa",
+      stepOf: "Tarkaanfii {current} / {total}",
+      backBtn: "Duubatti",
+      nextBtn: "Itti fufi",
+      finishBtn: "Xumuri",
+      skipBtn: "Irra darbi",
+      closeAria: "Qajeelfama cufi",
+      steps: [
+        {
+          title: "Tarreeffama sakatta'i",
+          description:
+            "Mana, apaartaamaa, lafa ykn konkolaataa argachuuf Sakatta'i bani.",
+        },
+        {
+          title: "Tarreeffama bani",
+          description:
+            "Bal'ina guutuu, suuraalee fi kaartaa ilaaluuf suuraa cuqaasi.",
+        },
+        {
+          title: "Tarreeffama olkaa'i",
+          description:
+            'Olkaa\'i cuqaasi — diimaa "Olkaa\'ame" ta\'a; booda Tarreeffama Olkaa\'aman keessatti argatta.',
+        },
+        {
+          title: "Gaaffii ergi",
+          description:
+            "Daawwannaa ykn odeeffannoo dabalataa gaafadhu; bulchaan siif deebisa.",
+        },
+        {
+          title: "Beeksisoota",
+          description:
+            "Yeroo bulchaan gaaffii keetiif deebisu Beeksisoota keessatti ilaali.",
+        },
+        {
+          title: "Haasaa",
+          description:
+            "Yoo gargaarsa barbaadde mallattoo haasaa mirga gadii cuqaasi.",
+        },
+        {
+          title: "Afaan",
+          description:
+            "Yeroo kamiyyuu English, Afaan Oromo fi አማርኛ gidduutti jijjiiri.",
+        },
+      ],
+    },
+    passwordReset: {
+      forgotLink: "Jecha icciitii dagattee?",
+      resetSuccessBanner: "Jechi icciitii jijjiirameera, maaloo seeni.",
+      forgotEyebrow: "Herrega Deebisuu",
+      forgotTitle: "Jecha icciitii kee dagattee?",
+      forgotSubtitle:
+        "Imeelii herrega keetii galchi; liinkii haaromsaa si'a tokko qofa fayyadamu fi sa'aatii 1 turu siif ergina.",
+      emailLabel: "Imeelii Herregaa",
+      emailPlaceholder: "you@example.com",
+      emailInvalid: "Maaloo imeelii sirrii galchi.",
+      sendLinkBtn: "Liinkii haaromsaa ergi",
+      sendingLinkBtn: "Ergaa jira...",
+      genericSentTitle: "Imeelii kee ilaali",
+      genericSentBody:
+        "Yoo imeeliin sun herrega qabaate, liinkiin haaromsaa ergameera.",
+      emailNotConfiguredTitle: "Ergaan imeelii amma hin qophoofne",
+      emailNotConfiguredBody:
+        "Ergaan imeelii kallattii sarvara kana irratti amma hin qophoofne, kanaaf imeeliin hin ergamne. Gargaarsaaf kallattiin Mengistu quunnami.",
+      demoEmailNotConfiguredBody:
+        "Haalli Agarsiisa Yaalii banaadha; imeeliin kallattii asitti hin qophoofne, kanaaf imeeliin hin ergamne.",
+      backToLogin: "Gara Seensaatti Deebi'i",
+      resetEyebrow: "Jecha Icciitii Haaraa",
+      resetTitle: "Jecha icciitii haaraa filadhu",
+      resetSubtitle:
+        "Jecha icciitii haaraa kee gadiitti si'a lama barreessi. Liinkiin kun si'a tokko qofa fayyadama.",
+      newPasswordLabel: "Jecha Icciitii Haaraa",
+      newPasswordPlaceholder: "Yoo xiqqaate arfiiwwan 8",
+      confirmPasswordLabel: "Jecha Icciitii Haaraa Mirkaneessi",
+      confirmPasswordPlaceholder: "Jecha icciitii haaraa kee irra deebi'ii barreessi",
+      passwordShort: "Jechi icciitii yoo xiqqaate arfiiwwan 8 qabaachuu qaba.",
+      passwordLong: "Jechi icciitii arfiiwwan 72 caaluu hin danda'u.",
+      passwordMismatch:
+        "Jechoonni icciitii wal hin simne. Maaloo jecha icciitii tokko si'a lama barreessi.",
+      resetBtn: "Jecha icciitii haaromsi",
+      resettingBtn: "Haaromsaa jira...",
+      invalidLinkTitle: "Liinkiin sirrii miti ykn yeroon isaa darbeera",
+      invalidLinkBody:
+        "Liinkiin haaromsaa kun sirrii miti, duraan fayyadamameera, ykn yeroon isaa darbeera (liinkiin sa'aatii 1 booda ni xumurama). Maaloo liinkii haaraa gaafadhu.",
+      requestNewLinkBtn: "Liinkii haaromsaa haaraa gaafadhu",
+      tooManyAttempts:
+        "Yaaliin baay'ateera. Maaloo daqiiqaa muraasa eegii irra deebi'ii yaali.",
+      demoResetNote:
+        "Jecha icciitii haaromsuun sarvara kallattii barbaada; Haala Agarsiisa Yaalii keessatti hin hojjetu.",
+      loadingPage: "Fuula haaromsa jecha icciitii fe'aa jira...",
+    },
   },
   አማርኛ: {
     guards: {
@@ -3639,6 +3866,92 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminSelectClientLabel: "ከማንኛውም ደንበኛ ጋር ውይይት ጀምር",
       adminSelectClientPlaceholder: "— መልዕክት ለመላክ ደንበኛ ይምረጡ —",
       adminOpenChatBtn: "ውይይቱን ክፈት",
+    },
+    clientGuide: {
+      eyebrow: "ፈጣን መመሪያ",
+      stepOf: "ደረጃ {current} ከ {total}",
+      backBtn: "ተመለስ",
+      nextBtn: "ቀጣይ",
+      finishBtn: "ጨርስ",
+      skipBtn: "ዝለል",
+      closeAria: "መመሪያውን ዝጋ",
+      steps: [
+        {
+          title: "ዝርዝሮችን ያስሱ",
+          description: "ቤት፣ አፓርታማ፣ መሬት ወይም መኪና ለማግኘት ዝርዝሮችን ያስሱ።",
+        },
+        {
+          title: "ዝርዝር ይክፈቱ",
+          description: "ሙሉ ዝርዝሮችን እና ካርታውን ለማየት ፎቶውን ይንኩ።",
+        },
+        {
+          title: "ዝርዝር ያስቀምጡ",
+          description:
+            "አስቀምጥን ይንኩ — ቀይ «ተቀምጧል» ይሆናል፤ በኋላ በተቀመጡ ዝርዝሮች ውስጥ ያገኙታል።",
+        },
+        {
+          title: "ጥያቄ ይላኩ",
+          description: "ጉብኝት ወይም ተጨማሪ መረጃ ይጠይቁ፤ አስተዳዳሪው መልስ ይሰጥዎታል።",
+        },
+        {
+          title: "ማሳወቂያዎች",
+          description: "አስተዳዳሪው መልስ ሲሰጥዎት እዚህ ማሳወቂያዎች ላይ ይመልከቱ።",
+        },
+        {
+          title: "ውይይት",
+          description: "እርዳታ ከፈለጉ ከታች በቀኝ ያለውን የውይይት ምልክት ይንኩ።",
+        },
+        {
+          title: "ቋንቋ",
+          description:
+            "በማንኛውም ጊዜ በEnglish፣ አማርኛ እና Afaan Oromo መካከል ይቀይሩ።",
+        },
+      ],
+    },
+    passwordReset: {
+      forgotLink: "የይለፍ ቃል ረሱ?",
+      resetSuccessBanner: "የይለፍ ቃል ተቀይሯል፣ እባክዎ ይግቡ።",
+      forgotEyebrow: "የመለያ መመለሻ",
+      forgotTitle: "የይለፍ ቃልዎን ረሱ?",
+      forgotSubtitle:
+        "የመለያዎን ኢሜይል ያስገቡና ለ1 ሰዓት የሚያገለግል የአንድ ጊዜ የመቀየሪያ ሊንክ እንልክልዎታለን።",
+      emailLabel: "የመለያ ኢሜይል",
+      emailPlaceholder: "you@example.com",
+      emailInvalid: "እባክዎ ትክክለኛ የኢሜይል አድራሻ ያስገቡ።",
+      sendLinkBtn: "የመቀየሪያ ሊንክ ላክ",
+      sendingLinkBtn: "በመላክ ላይ...",
+      genericSentTitle: "ኢሜይልዎን ይመልከቱ",
+      genericSentBody:
+        "ያ ኢሜይል መለያ ካለው፣ የይለፍ ቃል መቀየሪያ ሊንክ ተልኳል።",
+      emailNotConfiguredTitle: "የኢሜይል መላኪያ ገና አልተዋቀረም",
+      emailNotConfiguredBody:
+        "በዚህ ሰርቨር ላይ የቀጥታ ኢሜይል መላኪያ ገና ስላልተዋቀረ ምንም ኢሜይል አልተላከም። ለእርዳታ እባክዎ መንግስቱን በቀጥታ ያግኙ።",
+      demoEmailNotConfiguredBody:
+        "የሙከራ ቅድመ-እይታ ሁነታ ላይ ስለሆኑ እና የቀጥታ ኢሜይል እዚህ ስላልተዋቀረ ምንም ኢሜይል አልተላከም።",
+      backToLogin: "ወደ መግቢያ ተመለስ",
+      resetEyebrow: "አዲስ የይለፍ ቃል",
+      resetTitle: "አዲስ የይለፍ ቃል ይምረጡ",
+      resetSubtitle:
+        "አዲሱን የይለፍ ቃልዎን ከታች ሁለት ጊዜ ያስገቡ። ይህ ሊንክ አንድ ጊዜ ብቻ ያገለግላል።",
+      newPasswordLabel: "አዲስ የይለፍ ቃል",
+      newPasswordPlaceholder: "ቢያንስ 8 ፊደላት/ቁጥሮች",
+      confirmPasswordLabel: "አዲሱን የይለፍ ቃል ያረጋግጡ",
+      confirmPasswordPlaceholder: "አዲሱን የይለፍ ቃልዎን እንደገና ይጻፉ",
+      passwordShort: "የይለፍ ቃል ቢያንስ 8 ቁምፊዎች መሆን አለበት።",
+      passwordLong: "የይለፍ ቃል ከ72 ቁምፊዎች መብለጥ የለበትም።",
+      passwordMismatch:
+        "የይለፍ ቃሎቹ አይመሳሰሉም። እባክዎ ተመሳሳይ የይለፍ ቃል ሁለት ጊዜ ይጻፉ።",
+      resetBtn: "የይለፍ ቃል ቀይር",
+      resettingBtn: "በማዘመን ላይ...",
+      invalidLinkTitle: "ሊንኩ ትክክል አይደለም ወይም ጊዜው አልፏል",
+      invalidLinkBody:
+        "ይህ የይለፍ ቃል መቀየሪያ ሊንክ ትክክል አይደለም፣ ቀደም ብሎ ጥቅም ላይ ውሏል፣ ወይም ጊዜው አልፏል (ሊንኮች ከ1 ሰዓት በኋላ ጊዜያቸው ያልፋል)። እባክዎ አዲስ ሊንክ ይጠይቁ።",
+      requestNewLinkBtn: "አዲስ የመቀየሪያ ሊንክ ጠይቅ",
+      tooManyAttempts:
+        "በጣም ብዙ ሙከራዎች ተደርገዋል። እባክዎ ጥቂት ደቂቃዎች ይጠብቁና እንደገና ይሞክሩ።",
+      demoResetNote:
+        "የይለፍ ቃል መቀየር የቀጥታ ሰርቨር ግንኙነት ይፈልጋል፤ በሙከራ ቅድመ-እይታ ሁነታ ውስጥ አይሰራም።",
+      loadingPage: "የይለፍ ቃል መቀየሪያ ገጽ በመጫን ላይ...",
     },
   },
 };

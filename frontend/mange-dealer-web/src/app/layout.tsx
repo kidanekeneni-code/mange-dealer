@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import FirstTimeClientGuide from "../components/FirstTimeClientGuide";
 import FloatingHelpChat from "../components/FloatingHelpChat";
 import OfflineBanner from "../components/OfflineBanner";
 import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
@@ -85,6 +86,7 @@ export default function RootLayout({
           <ServiceWorkerRegister />
           <OfflineBanner />
           {children}
+          <FirstTimeClientGuide />
           <FloatingHelpChat />
         </LanguageProvider>
       </body>
