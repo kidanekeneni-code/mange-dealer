@@ -818,10 +818,7 @@ export type ExtraTranslations = {
     finishBtn: string;
     skipBtn: string;
     closeAria: string;
-    steps: {
-      title: string;
-      description: string;
-    }[];
+    steps: string[];
   };
   passwordReset: {
     forgotLink: string;
@@ -1801,45 +1798,20 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
     },
     clientGuide: {
       eyebrow: "Quick Guide",
-      stepOf: "Step {current} of {total}",
+      stepOf: "{current} of {total}",
       backBtn: "Back",
       nextBtn: "Next",
       finishBtn: "Done",
       skipBtn: "Skip",
       closeAria: "Close guide",
       steps: [
-        {
-          title: "Explore listings",
-          description: "Browse Explore to find a house, apartment, land, or car.",
-        },
-        {
-          title: "Open a listing",
-          description:
-            "Tap the picture to see full details, photos, and the map.",
-        },
-        {
-          title: "Save a listing",
-          description:
-            'Tap Save — it turns red "Saved" so you can find it later in Saved Listings.',
-        },
-        {
-          title: "Send a request",
-          description:
-            "Ask for a viewing or more info, and the admin will answer you.",
-        },
-        {
-          title: "Notifications",
-          description: "Check Notifications when the admin answers your request.",
-        },
-        {
-          title: "Chat",
-          description: "Tap the chat icon at the bottom-right if you need help.",
-        },
-        {
-          title: "Language",
-          description:
-            "Switch between English, Amharic, and Afaan Oromo at any time.",
-        },
+        "Explore — find a house or car",
+        "Open a listing — photos and details",
+        "Save — tap to save it",
+        "Request — ask for a viewing",
+        "Notifications — admin answers here",
+        "Chat — need help? Tap here",
+        "Language — English / Amharic / Afaan Oromo",
       ],
     },
     passwordReset: {
@@ -2845,49 +2817,21 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       adminOpenChatBtn: "Haasawa bani",
     },
     clientGuide: {
-      eyebrow: "Qajeelfama Gabaabaa",
-      stepOf: "Tarkaanfii {current} / {total}",
+      eyebrow: "Qajeelfama",
+      stepOf: "{current} / {total}",
       backBtn: "Duubatti",
       nextBtn: "Itti fufi",
       finishBtn: "Xumuri",
       skipBtn: "Irra darbi",
       closeAria: "Qajeelfama cufi",
       steps: [
-        {
-          title: "Tarreeffama sakatta'i",
-          description:
-            "Mana, apaartaamaa, lafa ykn konkolaataa argachuuf Sakatta'i bani.",
-        },
-        {
-          title: "Tarreeffama bani",
-          description:
-            "Bal'ina guutuu, suuraalee fi kaartaa ilaaluuf suuraa cuqaasi.",
-        },
-        {
-          title: "Tarreeffama olkaa'i",
-          description:
-            'Olkaa\'i cuqaasi — diimaa "Olkaa\'ame" ta\'a; booda Tarreeffama Olkaa\'aman keessatti argatta.',
-        },
-        {
-          title: "Gaaffii ergi",
-          description:
-            "Daawwannaa ykn odeeffannoo dabalataa gaafadhu; bulchaan siif deebisa.",
-        },
-        {
-          title: "Beeksisoota",
-          description:
-            "Yeroo bulchaan gaaffii keetiif deebisu Beeksisoota keessatti ilaali.",
-        },
-        {
-          title: "Haasaa",
-          description:
-            "Yoo gargaarsa barbaadde mallattoo haasaa mirga gadii cuqaasi.",
-        },
-        {
-          title: "Afaan",
-          description:
-            "Yeroo kamiyyuu English, Afaan Oromo fi አማርኛ gidduutti jijjiiri.",
-        },
+        "Sakatta'i — mana ykn konkolaataa barbaadi",
+        "Tarreeffama bani — suuraalee fi bal'ina",
+        "Olkaa'i — olkaa'uuf cuqaasi",
+        "Gaaffii — daawwannaa gaafadhu",
+        "Beeksisoota — deebiin bulchaa asitti",
+        "Haasaa — gargaarsa barbaaddaa? As cuqaasi",
+        "Afaan — English / Afaan Oromo / አማርኛ",
       ],
     },
     passwordReset: {
@@ -3869,43 +3813,20 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
     },
     clientGuide: {
       eyebrow: "ፈጣን መመሪያ",
-      stepOf: "ደረጃ {current} ከ {total}",
+      stepOf: "{current} ከ {total}",
       backBtn: "ተመለስ",
       nextBtn: "ቀጣይ",
       finishBtn: "ጨርስ",
       skipBtn: "ዝለል",
       closeAria: "መመሪያውን ዝጋ",
       steps: [
-        {
-          title: "ዝርዝሮችን ያስሱ",
-          description: "ቤት፣ አፓርታማ፣ መሬት ወይም መኪና ለማግኘት ዝርዝሮችን ያስሱ።",
-        },
-        {
-          title: "ዝርዝር ይክፈቱ",
-          description: "ሙሉ ዝርዝሮችን እና ካርታውን ለማየት ፎቶውን ይንኩ።",
-        },
-        {
-          title: "ዝርዝር ያስቀምጡ",
-          description:
-            "አስቀምጥን ይንኩ — ቀይ «ተቀምጧል» ይሆናል፤ በኋላ በተቀመጡ ዝርዝሮች ውስጥ ያገኙታል።",
-        },
-        {
-          title: "ጥያቄ ይላኩ",
-          description: "ጉብኝት ወይም ተጨማሪ መረጃ ይጠይቁ፤ አስተዳዳሪው መልስ ይሰጥዎታል።",
-        },
-        {
-          title: "ማሳወቂያዎች",
-          description: "አስተዳዳሪው መልስ ሲሰጥዎት እዚህ ማሳወቂያዎች ላይ ይመልከቱ።",
-        },
-        {
-          title: "ውይይት",
-          description: "እርዳታ ከፈለጉ ከታች በቀኝ ያለውን የውይይት ምልክት ይንኩ።",
-        },
-        {
-          title: "ቋንቋ",
-          description:
-            "በማንኛውም ጊዜ በEnglish፣ አማርኛ እና Afaan Oromo መካከል ይቀይሩ።",
-        },
+        "ዝርዝሮችን አስስ — ቤት ወይም መኪና አግኝ",
+        "ዝርዝር ክፈት — ፎቶዎች እና ዝርዝር መረጃ",
+        "አስቀምጥ — ለማስቀመጥ ይንኩ",
+        "ጥያቄ — ጉብኝት ይጠይቁ",
+        "ማሳወቂያዎች — የአስተዳዳሪው መልስ እዚህ",
+        "ውይይት — እርዳታ ይፈልጋሉ? እዚህ ይንኩ",
+        "ቋንቋ — English / አማርኛ / Afaan Oromo",
       ],
     },
     passwordReset: {

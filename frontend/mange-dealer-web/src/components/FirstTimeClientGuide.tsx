@@ -1,13 +1,26 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useAuthSession } from "../lib/auth";
 import { useExtraTranslations } from "../lib/i18nExtra";
 
 const GUIDE_CHANGE_EVENT = "mengistu:client-guide-changed";
+const CHAT_BUTTON_MOVED_EVENT = "mengistu:chat-button-moved";
 const DEVICE_GUIDE_KEY = "mengistuClientGuideSeen:device";
 const TOTAL_STEPS = 7;
+const VIEWPORT_MARGIN = 10;
+const TARGET_GAP = 10;
+const HIGHLIGHT_PAD = 5;
+const FALLBACK_CARD_WIDTH = 256;
+const FALLBACK_CARD_HEIGHT = 108;
 
 const STEP_SELECTORS: readonly string[] = [
   // 1. Explore listings
@@ -33,6 +46,18 @@ type HighlightBox = {
   height: number;
 };
 
+type MeasurementState = {
+  key: string;
+  box: HighlightBox | null;
+  viewport: { width: number; height: number };
+  card: { width: number; height: number };
+};
+
+function clamp(value: number, min: number, max: number): number {
+  if (max <= min) return min;
+  return Math.min(Math.max(value, min), max);
+}
+
 function getStorageKey(userId: string | null): string {
   return userId ? `mengistuClientGuideSeen:user:${userId}` : DEVICE_GUIDE_KEY;
 }
@@ -40,7 +65,10 @@ function getStorageKey(userId: string | null): string {
 function readSeenFlag(key: string): boolean {
   if (typeof window === "undefined") return true;
   try {
-    return window.localStorage.getItem(key) === "1";
+    return (
+      window.localStorage.getItem(key) === "1" ||
+      window.localStorage.getItem(DEVICE_GUIDE_KEY) === "1"
+    );
   } catch {
     return true;
   }
@@ -50,9 +78,9 @@ function markSeenFlag(userId: string | null): void {
   if (typeof window === "undefined") return;
   const activeKey = getStorageKey(userId);
   try {
-    window.localStorage.setItem(activeKey, "1");
+    window.localStorage.setItem(DEVICE_GUIDE_KEY, "1");
     if (userId) {
-      window.localStorage.setItem(DEVICE_GUIDE_KEY, "1");
+      window.localStorage.setItem(activeKey, "1");
     }
   } catch {
     // Ignore storage errors in restricted browsing contexts
@@ -93,12 +121,15 @@ function findVisibleControlRect(selector: string): HighlightBox | null {
       if (rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw) {
         continue;
       }
-      const pad = 6;
+      const top = Math.max(4, rect.top - HIGHLIGHT_PAD);
+      const left = Math.max(4, rect.left - HIGHLIGHT_PAD);
+      const maxWidth = Math.max(8, vw - left - 4);
+      const maxHeight = Math.max(8, vh - top - 4);
       return {
-        top: Math.max(4, rect.top - pad),
-        left: Math.max(4, rect.left - pad),
-        width: Math.min(vw - 8, rect.width + pad * 2),
-        height: Math.min(vh - 8, rect.height + pad * 2),
+        top,
+        left,
+        width: Math.min(maxWidth, rect.width + HIGHLIGHT_PAD * 2),
+        height: Math.min(maxHeight, rect.height + HIGHLIGHT_PAD * 2),
       };
     }
   } catch {
@@ -107,8 +138,110 @@ function findVisibleControlRect(selector: string): HighlightBox | null {
   return null;
 }
 
+/**
+ * Computes tooltip coordinates that never overlap the highlighted target:
+ * 1) ABOVE target (horizontally centered, clamped inside viewport)
+ * 2) BESIDE RIGHT of target
+ * 3) BESIDE LEFT of target
+ * 4) BELOW target
+ * Fallback: side with the most free space, clamped inside viewport.
+ */
+function computeTooltipAnchor(
+  target: HighlightBox | null,
+  cardWidth: number,
+  cardHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { left: number; top: number } {
+  const maxLeft = Math.max(
+    VIEWPORT_MARGIN,
+    viewportWidth - cardWidth - VIEWPORT_MARGIN,
+  );
+  const maxTop = Math.max(
+    VIEWPORT_MARGIN,
+    viewportHeight - cardHeight - VIEWPORT_MARGIN,
+  );
+
+  if (!target) {
+    return {
+      left: clamp(16, VIEWPORT_MARGIN, maxLeft),
+      top: clamp(viewportHeight - cardHeight - 20, VIEWPORT_MARGIN, maxTop),
+    };
+  }
+
+  const targetRight = target.left + target.width;
+  const targetBottom = target.top + target.height;
+  const targetCenterX = target.left + target.width / 2;
+  const targetCenterY = target.top + target.height / 2;
+
+  const centeredLeft = clamp(
+    targetCenterX - cardWidth / 2,
+    VIEWPORT_MARGIN,
+    maxLeft,
+  );
+  const centeredTop = clamp(
+    targetCenterY - cardHeight / 2,
+    VIEWPORT_MARGIN,
+    maxTop,
+  );
+
+  // 1. Above target
+  const aboveTop = target.top - TARGET_GAP - cardHeight;
+  if (aboveTop >= VIEWPORT_MARGIN) {
+    return { left: centeredLeft, top: aboveTop };
+  }
+
+  // 2. Right of target
+  const rightLeft = targetRight + TARGET_GAP;
+  if (rightLeft + cardWidth <= viewportWidth - VIEWPORT_MARGIN) {
+    return { left: rightLeft, top: centeredTop };
+  }
+
+  // 3. Left of target
+  const leftPos = target.left - TARGET_GAP - cardWidth;
+  if (leftPos >= VIEWPORT_MARGIN) {
+    return { left: leftPos, top: centeredTop };
+  }
+
+  // 4. Below target
+  const belowTop = targetBottom + TARGET_GAP;
+  if (belowTop + cardHeight <= viewportHeight - VIEWPORT_MARGIN) {
+    return { left: centeredLeft, top: belowTop };
+  }
+
+  // 5. Fallback: place on side with most available space
+  const spaceAbove = target.top;
+  const spaceBelow = viewportHeight - targetBottom;
+  const spaceRight = viewportWidth - targetRight;
+  const spaceLeft = target.left;
+  const best = Math.max(spaceAbove, spaceBelow, spaceRight, spaceLeft);
+
+  if (best === spaceBelow) {
+    return {
+      left: centeredLeft,
+      top: clamp(belowTop, VIEWPORT_MARGIN, maxTop),
+    };
+  }
+  if (best === spaceAbove) {
+    return {
+      left: centeredLeft,
+      top: clamp(aboveTop, VIEWPORT_MARGIN, maxTop),
+    };
+  }
+  if (best === spaceRight) {
+    return {
+      left: clamp(rightLeft, VIEWPORT_MARGIN, maxLeft),
+      top: centeredTop,
+    };
+  }
+  return {
+    left: clamp(leftPos, VIEWPORT_MARGIN, maxLeft),
+    top: centeredTop,
+  };
+}
+
 function StepIcon({ stepIndex }: { stepIndex: number }) {
-  const iconClass = "h-5 w-5 text-[#E22227]";
+  const iconClass = "h-3.5 w-3.5 shrink-0 text-[#E22227]";
   switch (stepIndex) {
     case 0: // Explore
       return (
@@ -117,7 +250,7 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -126,14 +259,14 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           <path d="m21 21-4.35-4.35" />
         </svg>
       );
-    case 1: // Open listing + map
+    case 1: // Open listing
       return (
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -153,14 +286,14 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
         </svg>
       );
-    case 3: // Send request
+    case 3: // Request
       return (
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -176,7 +309,7 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -192,7 +325,7 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -207,7 +340,7 @@ function StepIcon({ stepIndex }: { stepIndex: number }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={iconClass}
@@ -227,10 +360,28 @@ export default function FirstTimeClientGuide() {
   const copy = extra.clientGuide;
 
   const [stepIndex, setStepIndex] = useState(0);
-  const [highlight, setHighlight] = useState<{
+  const [measurement, setMeasurement] = useState<MeasurementState>({
+    key: "",
+    box: null,
+    viewport: { width: 1024, height: 768 },
+    card: { width: FALLBACK_CARD_WIDTH, height: FALLBACK_CARD_HEIGHT },
+  });
+  // Manual drag offset is scoped to the active step key, so changing steps automatically re-anchors
+  const [dragOffset, setDragOffset] = useState<{
     key: string;
-    box: HighlightBox | null;
-  }>({ key: "", box: null });
+    dx: number;
+    dy: number;
+  }>({ key: "", dx: 0, dy: 0 });
+  const [dragging, setDragging] = useState(false);
+
+  const cardRef = useRef<HTMLElement | null>(null);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseDx: number;
+    baseDy: number;
+  } | null>(null);
 
   const isAdminRoute =
     pathname === "/admin" || pathname.startsWith("/admin/");
@@ -270,7 +421,7 @@ export default function FirstTimeClientGuide() {
     markSeenFlag(signedInClientId);
   }, [signedInClientId]);
 
-  // Allow Escape key to dismiss cleanly (ignore while landing intro video overlay is active)
+  // Escape key dismisses cleanly (ignore while landing intro video overlay is active)
   useEffect(() => {
     if (!shouldShow) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -285,9 +436,9 @@ export default function FirstTimeClientGuide() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [shouldShow, dismissGuide]);
 
-  const highlightKey = `${pathname}:${stepIndex}`;
+  const stepKey = `${pathname}:${stepIndex}`;
 
-  // Gently highlight the matching on-screen control if visible (never blocks clicks or breaks layout)
+  // Measure target rect, card dimensions, and viewport on step change, resize, scroll, and chat button moves
   useEffect(() => {
     if (!shouldShow) return;
 
@@ -298,20 +449,86 @@ export default function FirstTimeClientGuide() {
       cancelAnimationFrame(rafId);
       rafId = window.requestAnimationFrame(() => {
         const box = selector ? findVisibleControlRect(selector) : null;
-        setHighlight({ key: highlightKey, box });
+        const cardRect = cardRef.current?.getBoundingClientRect();
+        setMeasurement({
+          key: stepKey,
+          box,
+          viewport: {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          },
+          card: {
+            width:
+              cardRect && cardRect.width > 0
+                ? cardRect.width
+                : Math.min(window.innerWidth - 32, FALLBACK_CARD_WIDTH),
+            height:
+              cardRect && cardRect.height > 0
+                ? cardRect.height
+                : FALLBACK_CARD_HEIGHT,
+          },
+        });
       });
     }
 
     measure();
+    // Second pass after paint so newly rendered card height is exact
+    const settleTimer = window.setTimeout(measure, 60);
+
     window.addEventListener("resize", measure, { passive: true });
     window.addEventListener("scroll", measure, { passive: true, capture: true });
+    window.addEventListener(CHAT_BUTTON_MOVED_EVENT, measure);
 
     return () => {
       cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      window.removeEventListener(CHAT_BUTTON_MOVED_EVENT, measure);
     };
-  }, [shouldShow, stepIndex, highlightKey]);
+  }, [shouldShow, stepIndex, stepKey]);
+
+  const activeOffset =
+    dragOffset.key === stepKey ? { dx: dragOffset.dx, dy: dragOffset.dy } : { dx: 0, dy: 0 };
+
+  function handleHeaderPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    // Ignore button presses inside the header (e.g. close X)
+    if ((event.target as HTMLElement).closest("button")) {
+      return;
+    }
+    if (event.button !== 0 && event.pointerType === "mouse") {
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragSessionRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseDx: activeOffset.dx,
+      baseDy: activeOffset.dy,
+    };
+    setDragging(true);
+  }
+
+  function handleHeaderPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const active = dragSessionRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+
+    const dx = active.baseDx + (event.clientX - active.startX);
+    const dy = active.baseDy + (event.clientY - active.startY);
+    setDragOffset({ key: stepKey, dx, dy });
+  }
+
+  function handleHeaderPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const active = dragSessionRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    dragSessionRef.current = null;
+    setDragging(false);
+  }
 
   if (!shouldShow) {
     return null;
@@ -319,7 +536,7 @@ export default function FirstTimeClientGuide() {
 
   const totalSteps = Math.min(TOTAL_STEPS, copy.steps.length);
   const safeIndex = Math.min(Math.max(stepIndex, 0), totalSteps - 1);
-  const currentStep = copy.steps[safeIndex];
+  const currentStepText = copy.steps[safeIndex] ?? "";
   const isFirst = safeIndex === 0;
   const isLast = safeIndex === totalSteps - 1;
   const stepCounterText = copy.stepOf
@@ -327,14 +544,34 @@ export default function FirstTimeClientGuide() {
     .replace("{total}", String(totalSteps));
 
   const visibleHighlight =
-    highlight.key === highlightKey ? highlight.box : null;
+    measurement.key === stepKey ? measurement.box : null;
+
+  const anchor = computeTooltipAnchor(
+    visibleHighlight,
+    measurement.card.width,
+    measurement.card.height,
+    measurement.viewport.width,
+    measurement.viewport.height,
+  );
+
+  const maxLeft = Math.max(
+    VIEWPORT_MARGIN,
+    measurement.viewport.width - measurement.card.width - VIEWPORT_MARGIN,
+  );
+  const maxTop = Math.max(
+    VIEWPORT_MARGIN,
+    measurement.viewport.height - measurement.card.height - VIEWPORT_MARGIN,
+  );
+
+  const finalLeft = clamp(anchor.left + activeOffset.dx, VIEWPORT_MARGIN, maxLeft);
+  const finalTop = clamp(anchor.top + activeOffset.dy, VIEWPORT_MARGIN, maxTop);
 
   return (
     <>
       {visibleHighlight && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-[69] rounded-2xl border-2 border-[#E22227] shadow-[0_0_0_4px_rgba(226,34,39,0.28),0_0_24px_rgba(226,34,39,0.45)] transition-all duration-300"
+          className="pointer-events-none fixed z-[69] rounded-xl border-2 border-[#E22227] shadow-[0_0_0_3px_rgba(226,34,39,0.28),0_0_20px_rgba(226,34,39,0.45)] transition-all duration-200"
           style={{
             top: visibleHighlight.top,
             left: visibleHighlight.left,
@@ -345,82 +582,87 @@ export default function FirstTimeClientGuide() {
       )}
 
       <aside
+        ref={cardRef}
         role="dialog"
         aria-modal="false"
         aria-label={copy.eyebrow}
         data-testid="first-time-client-guide"
-        className="fixed bottom-5 left-4 z-[70] w-[min(calc(100vw-2rem),356px)] rounded-2xl border border-[#E22227]/45 bg-[#0d0e13]/95 p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.82)] backdrop-blur-xl sm:bottom-6 sm:left-6 sm:p-5"
+        className={`pointer-events-auto fixed z-[70] w-[min(calc(100vw-2rem),260px)] rounded-xl p-3 text-slate-100 shadow-[0_14px_38px_rgba(0,0,0,0.55)] ${
+          dragging ? "" : "transition-[left,top] duration-200 ease-out"
+        }`}
+        style={{
+          left: finalLeft,
+          top: finalTop,
+          backgroundColor: "rgba(10, 10, 14, 0.72)",
+          backdropFilter: "blur(10px)",
+          WebkitBackdropFilter: "blur(10px)",
+          border: "1px solid rgba(255, 255, 255, 0.14)",
+        }}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#E22227]" />
-            <span className="text-[11px] font-black uppercase tracking-[0.18em] text-red-400">
-              {copy.eyebrow}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="rounded-md border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold text-gray-200 tabular-nums">
+        {/* Draggable header / grip area */}
+        <div
+          onPointerDown={handleHeaderPointerDown}
+          onPointerMove={handleHeaderPointerMove}
+          onPointerUp={handleHeaderPointerUp}
+          onPointerCancel={handleHeaderPointerUp}
+          className="flex touch-none select-none items-center justify-between gap-2 pb-1.5 cursor-grab active:cursor-grabbing"
+        >
+          <div className="flex items-center gap-1.5">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 12 12"
+              fill="currentColor"
+              className="h-3 w-3 text-white/45"
+            >
+              <circle cx="3" cy="2.5" r="1" />
+              <circle cx="9" cy="2.5" r="1" />
+              <circle cx="3" cy="6" r="1" />
+              <circle cx="9" cy="6" r="1" />
+              <circle cx="3" cy="9.5" r="1" />
+              <circle cx="9" cy="9.5" r="1" />
+            </svg>
+            <span className="text-[11px] font-black tracking-wide text-[#E22227] tabular-nums">
               {stepCounterText}
             </span>
-            <button
-              type="button"
-              onClick={dismissGuide}
-              aria-label={copy.closeAria}
-              data-testid="client-guide-close"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-xs font-bold text-gray-300 transition hover:border-red-400/50 hover:bg-white/15 hover:text-white"
-            >
-              ✕
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={dismissGuide}
+            aria-label={copy.closeAria}
+            data-testid="client-guide-close"
+            className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-md border border-white/15 bg-white/[0.06] text-[10px] font-bold text-slate-200 transition hover:border-[#E22227]/60 hover:bg-white/15 hover:text-white"
+          >
+            ✕
+          </button>
         </div>
 
-        {/* 7-step progress bar */}
-        <div
-          aria-hidden="true"
-          className="mt-3 grid grid-cols-7 gap-1"
-        >
-          {Array.from({ length: totalSteps }).map((_, idx) => (
-            <span
-              key={idx}
-              className={`h-1 rounded-full transition-colors ${
-                idx <= safeIndex ? "bg-[#E22227]" : "bg-white/15"
-              }`}
-            />
-          ))}
+        {/* Single short step line */}
+        <div className="flex items-center gap-2 py-1">
+          <StepIcon stepIndex={safeIndex} />
+          <p className="min-w-0 flex-1 text-xs font-medium leading-snug text-slate-100">
+            {currentStepText}
+          </p>
         </div>
 
-        <div className="mt-4 flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E22227]/35 bg-[#E22227]/12">
-            <StepIcon stepIndex={safeIndex} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-heading text-base font-black leading-snug text-white">
-              {currentStep.title}
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-gray-200 sm:text-sm sm:leading-6">
-              {currentStep.description}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3.5">
+        {/* Compact controls */}
+        <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-white/10 pt-2">
           <button
             type="button"
             onClick={dismissGuide}
             data-testid="client-guide-skip"
-            className="cursor-pointer rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-bold text-gray-300 transition hover:bg-white/10 hover:text-white"
+            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
             {copy.skipBtn}
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {!isFirst && (
               <button
                 type="button"
                 onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
                 data-testid="client-guide-back"
-                className="cursor-pointer rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                className="cursor-pointer rounded-lg border border-white/15 bg-white/[0.08] px-2.5 py-1 text-[11px] font-bold text-slate-100 transition hover:bg-white/15"
               >
                 {copy.backBtn}
               </button>
@@ -436,7 +678,7 @@ export default function FirstTimeClientGuide() {
                 }
               }}
               data-testid="client-guide-next"
-              className="cursor-pointer rounded-xl bg-gradient-to-r from-[#E22227] to-[#C7080C] px-4 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.35)] transition hover:brightness-110"
+              className="cursor-pointer rounded-lg bg-gradient-to-r from-[#E22227] to-[#C7080C] px-2.5 py-1 text-[11px] font-black text-white shadow-[0_4px_12px_rgba(226,34,39,0.35)] transition hover:brightness-110"
             >
               {isLast ? copy.finishBtn : copy.nextBtn}
             </button>

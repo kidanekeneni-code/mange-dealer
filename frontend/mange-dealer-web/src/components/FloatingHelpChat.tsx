@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   DEMO_ADMIN_CLIENTS_KEY,
   DEMO_ADMIN_CLIENT_NOTIFS_KEY,
@@ -32,7 +39,106 @@ import { useExtraTranslations } from "../lib/i18nExtra";
 
 export const CHAT_CHANGE_EVENT = "mengistu:chat-changed";
 export const OPEN_CHAT_EVENT = "mengistu:open-chat";
+const CHAT_BUTTON_MOVED_EVENT = "mengistu:chat-button-moved";
 const NOTIFS_CHANGE_EVENT = "mengistu:notifications-changed";
+const CHAT_BUTTON_POS_STORAGE_KEY = "mengistuChatButtonPos:device";
+const CHAT_BUTTON_VIEWPORT_MARGIN = 8;
+const CHAT_BUTTON_DEFAULT_SIZE = 52;
+const DRAG_MOVE_THRESHOLD_PX = 8;
+const TAP_MAX_DURATION_MS = 300;
+
+type SavedChatButtonFractions = {
+  fx: number;
+  fy: number;
+};
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (max <= min) return min;
+  return Math.min(Math.max(value, min), max);
+}
+
+function readSavedChatButtonFractions(): SavedChatButtonFractions | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CHAT_BUTTON_POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedChatButtonFractions>;
+    if (
+      typeof parsed.fx === "number" &&
+      Number.isFinite(parsed.fx) &&
+      typeof parsed.fy === "number" &&
+      Number.isFinite(parsed.fy)
+    ) {
+      return {
+        fx: clampNumber(parsed.fx, 0, 1),
+        fy: clampNumber(parsed.fy, 0, 1),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function saveChatButtonFractions(fractions: SavedChatButtonFractions): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      CHAT_BUTTON_POS_STORAGE_KEY,
+      JSON.stringify({
+        fx: clampNumber(fractions.fx, 0, 1),
+        fy: clampNumber(fractions.fy, 0, 1),
+      }),
+    );
+  } catch {
+    // Ignore storage errors in restricted browsing contexts
+  }
+}
+
+function fractionsToPixels(
+  fractions: SavedChatButtonFractions,
+  btnWidth: number,
+  btnHeight: number,
+): { left: number; top: number } {
+  const minLeft = CHAT_BUTTON_VIEWPORT_MARGIN;
+  const maxLeft = Math.max(
+    minLeft,
+    window.innerWidth - btnWidth - CHAT_BUTTON_VIEWPORT_MARGIN,
+  );
+  const minTop = CHAT_BUTTON_VIEWPORT_MARGIN;
+  const maxTop = Math.max(
+    minTop,
+    window.innerHeight - btnHeight - CHAT_BUTTON_VIEWPORT_MARGIN,
+  );
+  return {
+    left: minLeft + clampNumber(fractions.fx, 0, 1) * (maxLeft - minLeft),
+    top: minTop + clampNumber(fractions.fy, 0, 1) * (maxTop - minTop),
+  };
+}
+
+function pixelsToFractions(
+  left: number,
+  top: number,
+  btnWidth: number,
+  btnHeight: number,
+): SavedChatButtonFractions {
+  const minLeft = CHAT_BUTTON_VIEWPORT_MARGIN;
+  const maxLeft = Math.max(
+    minLeft,
+    window.innerWidth - btnWidth - CHAT_BUTTON_VIEWPORT_MARGIN,
+  );
+  const minTop = CHAT_BUTTON_VIEWPORT_MARGIN;
+  const maxTop = Math.max(
+    minTop,
+    window.innerHeight - btnHeight - CHAT_BUTTON_VIEWPORT_MARGIN,
+  );
+  const spanX = maxLeft - minLeft;
+  const spanY = maxTop - minTop;
+  return {
+    fx: spanX > 0 ? clampNumber((left - minLeft) / spanX, 0, 1) : 1,
+    fy: spanY > 0 ? clampNumber((top - minTop) / spanY, 0, 1) : 1,
+  };
+}
 
 export type OpenChatEventDetail = {
   clientId?: string;
@@ -190,6 +296,168 @@ export default function FloatingHelpChat() {
     useState<AdminChatTargetClient | null>(null);
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const [buttonPos, setButtonPos] = useState<{ left: number; top: number } | null>(
+    null,
+  );
+  const [isDraggingButton, setIsDraggingButton] = useState(false);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    originLeft: number;
+    originTop: number;
+    btnWidth: number;
+    btnHeight: number;
+    didDrag: boolean;
+    lastLeft: number;
+    lastTop: number;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  // Restore saved floating button position from localStorage and clamp on viewport resize
+  useEffect(() => {
+    let rafId = 0;
+
+    function syncSavedPosition() {
+      cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        const saved = readSavedChatButtonFractions();
+        if (!saved) return;
+        const rect = buttonRef.current?.getBoundingClientRect();
+        const btnWidth =
+          rect && rect.width > 0 ? rect.width : CHAT_BUTTON_DEFAULT_SIZE;
+        const btnHeight =
+          rect && rect.height > 0 ? rect.height : CHAT_BUTTON_DEFAULT_SIZE;
+        setButtonPos(fractionsToPixels(saved, btnWidth, btnHeight));
+        window.dispatchEvent(new Event(CHAT_BUTTON_MOVED_EVENT));
+      });
+    }
+
+    syncSavedPosition();
+    window.addEventListener("resize", syncSavedPosition, { passive: true });
+    window.addEventListener("storage", syncSavedPosition);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncSavedPosition);
+      window.removeEventListener("storage", syncSavedPosition);
+    };
+  }, []);
+
+  function handleButtonPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 && event.pointerType === "mouse") {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startTime: Date.now(),
+      originLeft: rect.left,
+      originTop: rect.top,
+      btnWidth: rect.width || CHAT_BUTTON_DEFAULT_SIZE,
+      btnHeight: rect.height || CHAT_BUTTON_DEFAULT_SIZE,
+      didDrag: false,
+      lastLeft: rect.left,
+      lastTop: rect.top,
+    };
+  }
+
+  function handleButtonPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+    const distance = Math.hypot(dx, dy);
+
+    if (!state.didDrag && distance >= DRAG_MOVE_THRESHOLD_PX) {
+      state.didDrag = true;
+      setIsDraggingButton(true);
+    }
+
+    if (!state.didDrag) return;
+
+    const maxLeft = Math.max(
+      CHAT_BUTTON_VIEWPORT_MARGIN,
+      window.innerWidth - state.btnWidth - CHAT_BUTTON_VIEWPORT_MARGIN,
+    );
+    const maxTop = Math.max(
+      CHAT_BUTTON_VIEWPORT_MARGIN,
+      window.innerHeight - state.btnHeight - CHAT_BUTTON_VIEWPORT_MARGIN,
+    );
+    const nextLeft = clampNumber(
+      state.originLeft + dx,
+      CHAT_BUTTON_VIEWPORT_MARGIN,
+      maxLeft,
+    );
+    const nextTop = clampNumber(
+      state.originTop + dy,
+      CHAT_BUTTON_VIEWPORT_MARGIN,
+      maxTop,
+    );
+    state.lastLeft = nextLeft;
+    state.lastTop = nextTop;
+    setButtonPos({ left: nextLeft, top: nextTop });
+    window.dispatchEvent(new Event(CHAT_BUTTON_MOVED_EVENT));
+  }
+
+  function finishButtonDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    cancelled: boolean,
+  ) {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    const elapsed = Date.now() - state.startTime;
+    const movedDistance = Math.hypot(
+      event.clientX - state.startX,
+      event.clientY - state.startY,
+    );
+
+    if (state.didDrag) {
+      saveChatButtonFractions(
+        pixelsToFractions(
+          state.lastLeft,
+          state.lastTop,
+          state.btnWidth,
+          state.btnHeight,
+        ),
+      );
+      window.dispatchEvent(new Event(CHAT_BUTTON_MOVED_EVENT));
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 80);
+    } else if (
+      cancelled ||
+      elapsed >= TAP_MAX_DURATION_MS ||
+      movedDistance >= DRAG_MOVE_THRESHOLD_PX
+    ) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 80);
+    }
+
+    dragStateRef.current = null;
+    setIsDraggingButton(false);
+  }
+
+  function handleButtonClick() {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    setOpen((prev) => !prev);
+  }
 
   const userId = session.user?.id ?? "";
   const userName = session.user?.full_name ?? "Client";
@@ -575,14 +843,14 @@ export default function FloatingHelpChat() {
   }
 
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+    <>
       {open && (
         <section
           role="dialog"
           aria-modal="false"
           aria-label={c.panelTitle}
           data-testid="floating-help-chat-panel"
-          className="pointer-events-auto flex max-h-[75dvh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e1015] text-white shadow-[0_20px_55px_rgba(0,0,0,0.8)]"
+          className="pointer-events-auto fixed right-4 bottom-20 z-[59] flex max-h-[75dvh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e1015] text-white shadow-[0_20px_55px_rgba(0,0,0,0.8)] sm:right-6 sm:bottom-22"
         >
           {/* Header */}
           <header className="flex items-start justify-between gap-3 border-b border-white/10 bg-gradient-to-r from-[#180709] via-[#12141b] to-[#12141b] px-4 py-3.5">
@@ -855,15 +1123,34 @@ export default function FloatingHelpChat() {
         </section>
       )}
 
-      {/* Floating Chat Button (bottom-right on every page, phone and PC) */}
+      {/* Draggable Floating Chat Button (default bottom-right on every page, phone and PC) */}
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onPointerDown={handleButtonPointerDown}
+        onPointerMove={handleButtonPointerMove}
+        onPointerUp={(e) => finishButtonDrag(e, false)}
+        onPointerCancel={(e) => finishButtonDrag(e, true)}
+        onClick={handleButtonClick}
         aria-label={open ? c.closeBtn : c.fabLabel}
         aria-expanded={open}
         data-testid="floating-help-chat-button"
         title={c.fabLabel}
-        className="pointer-events-auto flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-[#E22227]/80 bg-[#0d0e13] text-white shadow-[0_10px_28px_rgba(0,0,0,0.75)] transition hover:scale-105 hover:border-[#E22227] hover:bg-[#1a090c] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E22227] sm:h-13 sm:w-13"
+        style={
+          buttonPos
+            ? {
+                left: buttonPos.left,
+                top: buttonPos.top,
+                right: "auto",
+                bottom: "auto",
+              }
+            : undefined
+        }
+        className={`pointer-events-auto fixed right-4 bottom-4 z-[60] flex h-12 w-12 touch-none select-none items-center justify-center rounded-full border border-[#E22227]/80 bg-[#0d0e13] text-white shadow-[0_10px_28px_rgba(0,0,0,0.75)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E22227] sm:right-6 sm:bottom-6 sm:h-13 sm:w-13 ${
+          isDraggingButton
+            ? "scale-105 cursor-grabbing border-[#E22227] bg-[#1a090c]"
+            : "cursor-grab transition hover:scale-105 hover:border-[#E22227] hover:bg-[#1a090c]"
+        }`}
       >
         {open ? (
           <svg
@@ -894,6 +1181,6 @@ export default function FloatingHelpChat() {
           </svg>
         )}
       </button>
-    </div>
+    </>
   );
 }
