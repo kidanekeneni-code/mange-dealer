@@ -131,7 +131,7 @@ export default function ForgotPasswordPage() {
                 </p>
               </div>
 
-              {outcome.kind === "sent" && (
+              {outcome.kind !== "idle" && (
                 <div
                   role="status"
                   className="mt-6 rounded-2xl border border-emerald-400/35 bg-emerald-500/15 p-5"
@@ -148,7 +148,7 @@ export default function ForgotPasswordPage() {
               {outcome.kind === "email_not_configured" && (
                 <div
                   role="status"
-                  className="mt-6 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-5"
+                  className="mt-4 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-5"
                 >
                   <p className="text-sm font-black text-amber-200">
                     {copy.emailNotConfiguredTitle}
@@ -162,7 +162,7 @@ export default function ForgotPasswordPage() {
               {outcome.kind === "demo_not_configured" && (
                 <div
                   role="status"
-                  className="mt-6 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-5"
+                  className="mt-4 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-5"
                 >
                   <p className="text-sm font-black text-amber-200">
                     {copy.emailNotConfiguredTitle}
