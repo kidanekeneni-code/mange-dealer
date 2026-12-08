@@ -41,6 +41,7 @@ export function getClientUnreadChatCount(
   let unread = 0;
   for (const msg of messages) {
     if (msg.sender_role !== "admin") continue;
+    if (msg.is_read_by_client === true || Boolean(msg.seen_at)) continue;
     const ts = Date.parse(msg.created_at);
     if (!Number.isFinite(ts) || ts > baselineMs) {
       unread += 1;

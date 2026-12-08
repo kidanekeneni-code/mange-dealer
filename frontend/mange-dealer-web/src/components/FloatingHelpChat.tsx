@@ -22,6 +22,7 @@ import {
   saveAdminDemoData,
 } from "../data/adminDemo";
 import {
+  getAdminChatConversationsApi,
   getAdminClientChatThreadApi,
   getAdminClientsApi,
   getClientChatMessagesApi,
@@ -43,6 +44,10 @@ import {
   setDemoTyping,
   TYPING_CHANGE_EVENT,
 } from "../lib/chatPresence";
+import {
+  getClientUnreadChatCount,
+  markClientChatRead,
+} from "../lib/chatReadState";
 import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useTranslations, type Language } from "../lib/i18n";
 import { useExtraTranslations } from "../lib/i18nExtra";
@@ -301,6 +306,8 @@ export default function FloatingHelpChat() {
   const [sendErrorRaw, setSendErrorRaw] = useState<unknown | null>(null);
   const [sending, setSending] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadPollTick, setUnreadPollTick] = useState(0);
 
   // Admin mode: client directory & chosen thread
   const [adminClients, setAdminClients] = useState<AdminChatTargetClient[]>([]);
@@ -310,6 +317,8 @@ export default function FloatingHelpChat() {
     useState<AdminChatTargetClient | null>(null);
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const lastMarkedClientReadKeyRef = useRef<string>("");
+  const lastMarkedAdminReadKeyRef = useRef<string>("");
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [buttonPos, setButtonPos] = useState<{ left: number; top: number } | null>(
     null,
@@ -534,6 +543,7 @@ export default function FloatingHelpChat() {
   useEffect(() => {
     function handleChatChanged() {
       setRefreshTick((n) => n + 1);
+      setUnreadPollTick((n) => n + 1);
     }
     window.addEventListener(CHAT_CHANGE_EVENT, handleChatChanged);
     window.addEventListener(PRESENCE_CHANGE_EVENT, handleChatChanged);
@@ -556,6 +566,96 @@ export default function FloatingHelpChat() {
     }, 4000);
     return () => window.clearInterval(interval);
   }, [open, isAuthenticated]);
+
+  // Background poll (20s while visible & signed in) so the floating unread badge updates live
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setUnreadPollTick((n) => n + 1);
+      }
+    }, 20000);
+    function handleVisibility() {
+      if (document.visibilityState === "visible") {
+        setUnreadPollTick((n) => n + 1);
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      Promise.resolve().then(() => setUnreadCount(0));
+      return;
+    }
+
+    const controller = new AbortController();
+
+    if (isDemoMode) {
+      Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
+        const all = loadAdminDemoData(
+          DEMO_CHAT_MESSAGES_KEY,
+          initialDemoChatMessages,
+        );
+        if (isAdmin) {
+          const total = all.filter(
+            (m) => m.sender_role === "client" && !m.is_read_by_admin,
+          ).length;
+          setUnreadCount(total);
+        } else {
+          const thread = all.filter((m) => m.client_user_id === userId);
+          setUnreadCount(getClientUnreadChatCount(userId, thread));
+        }
+      });
+      return () => controller.abort();
+    }
+
+    if (!isApiConfigured()) {
+      Promise.resolve().then(() => {
+        if (!controller.signal.aborted) setUnreadCount(0);
+      });
+      return () => controller.abort();
+    }
+
+    if (isAdmin) {
+      getAdminChatConversationsApi({ signal: controller.signal })
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          const total = (res.data ?? []).reduce(
+            (sum, conv) => sum + (conv.unread_count ?? 0),
+            0,
+          );
+          setUnreadCount(total);
+        })
+        .catch(() => {
+          // Ignore transient unread poll errors
+        });
+    } else if (!open) {
+      getClientChatMessagesApi({ signal: controller.signal })
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setUnreadCount(getClientUnreadChatCount(userId, res.data ?? []));
+        })
+        .catch(() => {
+          // Ignore transient unread poll errors
+        });
+    }
+
+    return () => controller.abort();
+  }, [
+    isAuthenticated,
+    isAdmin,
+    isDemoMode,
+    userId,
+    pathname,
+    open,
+    unreadPollTick,
+  ]);
 
   // Load all clients when admin opens the floating chat panel without a chosen client
   useEffect(() => {
@@ -672,9 +772,18 @@ export default function FloatingHelpChat() {
               ? { ...prev, is_online: getDemoClientIsOnline(activeThreadClientId) }
               : prev,
           );
+          if (changed) {
+            window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+          }
         } else {
           setAdminOnline(getDemoAdminIsOnline());
           setOtherTyping(getDemoIsTyping(activeThreadClientId, "admin"));
+          setUnreadCount(0);
+          const latestIso =
+            thread.length > 0 ? thread[thread.length - 1]?.created_at : undefined;
+          if (changed || getClientUnreadChatCount(userId, thread) > 0) {
+            markClientChatRead(userId, latestIso);
+          }
         }
         setLoadingMessages(false);
         setLoadErrorRaw(null);
@@ -697,7 +806,8 @@ export default function FloatingHelpChat() {
       })
         .then((res) => {
           if (controller.signal.aborted) return;
-          setMessages(res.data?.messages ?? []);
+          const msgs = res.data?.messages ?? [];
+          setMessages(msgs);
           setOtherTyping(Boolean(res.data?.clientTyping));
           if (res.data?.client) {
             setSelectedClient({
@@ -709,6 +819,16 @@ export default function FloatingHelpChat() {
             });
           }
           setLoadErrorRaw(null);
+          const latestClientMsg = [...msgs]
+            .reverse()
+            .find((m) => m.sender_role === "client");
+          if (latestClientMsg) {
+            const syncKey = `${activeThreadClientId}:${latestClientMsg.id}`;
+            if (lastMarkedAdminReadKeyRef.current !== syncKey) {
+              lastMarkedAdminReadKeyRef.current = syncKey;
+              window.dispatchEvent(new Event(CHAT_CHANGE_EVENT));
+            }
+          }
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
@@ -722,10 +842,23 @@ export default function FloatingHelpChat() {
       getClientChatMessagesApi({ signal: controller.signal, markSeen: true })
         .then((res) => {
           if (controller.signal.aborted) return;
-          setMessages(res.data ?? []);
+          const msgs = res.data ?? [];
+          setMessages(msgs);
           setAdminOnline(Boolean(res.adminOnline));
           setOtherTyping(Boolean(res.adminTyping));
+          setUnreadCount(0);
           setLoadErrorRaw(null);
+          const latestAdminMsg = [...msgs]
+            .reverse()
+            .find((m) => m.sender_role === "admin");
+          const readKey = `${userId}:${latestAdminMsg?.id ?? "none"}`;
+          if (lastMarkedClientReadKeyRef.current !== readKey) {
+            lastMarkedClientReadKeyRef.current = readKey;
+            markClientChatRead(
+              userId,
+              msgs.length > 0 ? msgs[msgs.length - 1]?.created_at : undefined,
+            );
+          }
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
@@ -1256,6 +1389,15 @@ export default function FloatingHelpChat() {
           >
             <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
           </svg>
+        )}
+        {isAuthenticated && unreadCount > 0 && (
+          <span
+            data-testid="floating-chat-unread-badge"
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0d0e13] bg-[#E22227] px-1 text-[10px] font-black leading-none text-white tabular-nums shadow-[0_2px_8px_rgba(226,34,39,0.55)]"
+          >
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
         )}
       </button>
     </>
