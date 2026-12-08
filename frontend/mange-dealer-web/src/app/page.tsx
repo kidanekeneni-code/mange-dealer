@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import InstallAppButton from "../components/InstallAppButton";
 import LanguageSwitcher from "../components/LanguageSwitcher";
+import NotificationBell from "../components/NotificationBell";
 import ThemeToggleButton from "../components/ThemeToggleButton";
 import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
@@ -234,6 +235,7 @@ export default function Home() {
 
         <header className="relative z-30 mx-auto flex w-full max-w-7xl items-center justify-end gap-2 px-4 pt-3 sm:px-8 sm:pt-5 lg:px-12">
           <ThemeToggleButton />
+          <NotificationBell pill />
           <LanguageSwitcher id="home-language-select" pill />
         </header>
 

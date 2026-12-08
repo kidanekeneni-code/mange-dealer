@@ -7,6 +7,7 @@ import AdminAuthGuard, {
   useAdminAuth,
 } from "../../../components/AdminAuthGuard";
 import AdminNavbar from "../../../components/AdminNavbar";
+import SwipeableNotificationItem from "../../../components/SwipeableNotificationItem";
 import {
   DEMO_ADMIN_NOTIFS_KEY,
   initialDemoAdminNotifications,
@@ -367,12 +368,19 @@ function AdminNotificationsContent() {
 
     try {
       const res = await deleteNotificationApi(id);
-      setState((prev) => ({
-        ...prev,
-        items: prev.items.filter((item) => item.id !== id),
-        unreadCount: res.data?.unreadCount ?? prev.unreadCount,
-        totalCount: Math.max(0, prev.totalCount - 1),
-      }));
+      setState((prev) => {
+        const deletedItem = prev.items.find((item) => item.id === id);
+        const fallbackUnread =
+          deletedItem && !deletedItem.is_read
+            ? Math.max(0, prev.unreadCount - 1)
+            : prev.unreadCount;
+        return {
+          ...prev,
+          items: prev.items.filter((item) => item.id !== id),
+          unreadCount: res.data?.unreadCount ?? fallbackUnread,
+          totalCount: Math.max(0, prev.totalCount - 1),
+        };
+      });
       notifyBadgesChanged();
     } catch (err: unknown) {
       setActionErrorState({ error: err, context: "deleteNotification" });
@@ -416,7 +424,7 @@ function AdminNotificationsContent() {
 
   return (
     <main className="min-h-screen bg-[#08080a] text-white">
-      <AdminNavbar unreadCount={state.unreadCount} />
+      <AdminNavbar unreadCount={!loading ? state.unreadCount : undefined} />
 
       <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
@@ -568,13 +576,14 @@ function AdminNotificationsContent() {
                 const isDeletingThis = deletingId === item.id;
 
                 return (
-                  <li
+                  <SwipeableNotificationItem
                     key={item.id}
-                    className={`rounded-2xl border p-5 ${
-                      item.is_read
-                        ? "border-white/10 bg-white/[0.04]"
-                        : "border-red-400/40 bg-red-500/10"
-                    }`}
+                    id={item.id}
+                    isRead={item.is_read}
+                    deleting={isDeletingThis}
+                    disabled={clearingAll}
+                    deleteLabel={clientCopy.deleteNotificationLabel}
+                    onSwipeDelete={handleDeleteOne}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1">
@@ -665,7 +674,7 @@ function AdminNotificationsContent() {
                         </button>
                       </div>
                     </div>
-                  </li>
+                  </SwipeableNotificationItem>
                 );
               })}
             </ul>

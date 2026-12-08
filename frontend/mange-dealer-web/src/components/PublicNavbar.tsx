@@ -8,6 +8,7 @@ import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
 import InstallAppButton from "./InstallAppButton";
 import LanguageSwitcher from "./LanguageSwitcher";
+import NotificationBell from "./NotificationBell";
 import ThemeToggleButton from "./ThemeToggleButton";
 
 const colors = {
@@ -96,35 +97,39 @@ export default function PublicNavbar() {
           })}
         </div>
 
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          <ThemeToggleButton />
-          <LanguageSwitcher id="nav-language-select" pill />
-          <InstallAppButton variant="navbar" />
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+          <NotificationBell pill />
 
-          <Link
-            href={isSignedIn ? accountHref : "/login"}
-            className="whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-            style={{
-              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-            }}
-          >
-            {isSignedIn ? accountLabel : t.nav.signIn}
-          </Link>
-        </div>
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+            <ThemeToggleButton />
+            <LanguageSwitcher id="nav-language-select" pill />
+            <InstallAppButton variant="navbar" />
 
-        <div className="flex items-center gap-1.5 lg:hidden">
-          <ThemeToggleButton compact />
-          <LanguageSwitcher id="mobile-language-select" pill compact />
+            <Link
+              href={isSignedIn ? accountHref : "/login"}
+              className="whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110"
+              style={{
+                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+              }}
+            >
+              {isSignedIn ? accountLabel : t.nav.signIn}
+            </Link>
+          </div>
 
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="public-mobile-menu"
-            onClick={() => setMenuOpen((value) => !value)}
-            className="min-h-[40px] whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-          >
-            {menuOpen ? t.nav.close : t.nav.menu}
-          </button>
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <ThemeToggleButton compact />
+            <LanguageSwitcher id="mobile-language-select" pill compact />
+
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="public-mobile-menu"
+              onClick={() => setMenuOpen((value) => !value)}
+              className="min-h-[40px] whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 sm:px-3.5"
+            >
+              {menuOpen ? t.nav.close : t.nav.menu}
+            </button>
+          </div>
         </div>
       </nav>
 

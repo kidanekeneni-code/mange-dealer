@@ -26,6 +26,7 @@ import {
 } from "../lib/chatReadState";
 import { useTranslations } from "../lib/i18n";
 import LanguageSwitcher from "./LanguageSwitcher";
+import NotificationBell from "./NotificationBell";
 import ThemeToggleButton from "./ThemeToggleButton";
 
 const colors = {
@@ -92,18 +93,37 @@ export default function ClientNavbar({
       void loadUnread();
     }
 
+    function handleVisibility() {
+      if (document.visibilityState === "visible") {
+        void loadUnread();
+      }
+    }
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadUnread();
+      }
+    }, 20000);
+
     window.addEventListener(
       "mengistu:notifications-changed",
       handleNotificationsChanged,
     );
+    window.addEventListener("storage", handleNotificationsChanged);
+    window.addEventListener("focus", handleNotificationsChanged);
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       cancelled = true;
       controller.abort();
+      window.clearInterval(interval);
       window.removeEventListener(
         "mengistu:notifications-changed",
         handleNotificationsChanged,
       );
+      window.removeEventListener("storage", handleNotificationsChanged);
+      window.removeEventListener("focus", handleNotificationsChanged);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [unreadCount, pathname, demoUserId]);
 
@@ -253,42 +273,46 @@ export default function ClientNavbar({
           })}
         </div>
 
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          <ThemeToggleButton compact />
-          <LanguageSwitcher id="client-language-select" compact />
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+          <NotificationBell unreadCount={effectiveUnreadCount} />
 
-          <Link
-            href="/explore"
-            className="whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
-          >
-            {t.clientNav.explore}
-          </Link>
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+            <ThemeToggleButton compact />
+            <LanguageSwitcher id="client-language-select" compact />
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-            style={{
-              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-            }}
-          >
-            {t.clientNav.signOut}
-          </button>
-        </div>
+            <Link
+              href="/explore"
+              className="whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-gray-200 transition hover:bg-white/15 hover:text-white"
+            >
+              {t.clientNav.explore}
+            </Link>
 
-        <div className="flex items-center gap-1.5 lg:hidden">
-          <ThemeToggleButton compact />
-          <LanguageSwitcher id="client-mobile-language-select" compact />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:brightness-110"
+              style={{
+                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
+              }}
+            >
+              {t.clientNav.signOut}
+            </button>
+          </div>
 
-          <button
-            type="button"
-            aria-expanded={menuOpen}
-            aria-controls="client-mobile-nav"
-            onClick={() => setMenuOpen((value) => !value)}
-            className="min-h-[40px] rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/20"
-          >
-            {menuOpen ? t.nav.close : t.nav.menu}
-          </button>
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <ThemeToggleButton compact />
+            <LanguageSwitcher id="client-mobile-language-select" compact />
+
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="client-mobile-nav"
+              onClick={() => setMenuOpen((value) => !value)}
+              className="min-h-[40px] rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-black text-white transition hover:bg-white/20 sm:px-3.5"
+            >
+              {menuOpen ? t.nav.close : t.nav.menu}
+            </button>
+          </div>
         </div>
       </nav>
 
