@@ -23,12 +23,6 @@ import {
   writeBrowserSavedListingIds,
 } from "../../../lib/savedListings";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 type SavedDisplayItem = {
   savedId: string;
   listingId: string;
@@ -161,11 +155,7 @@ function SavedListingsContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -181,7 +171,7 @@ function SavedListingsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.savedEyebrow}
               </p>
@@ -195,10 +185,7 @@ function SavedListingsContent() {
 
             <Link
               href="/explore"
-              className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient rounded-xl px-5 py-3 text-sm font-black shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
             >
               {copy.exploreMoreListings}
             </Link>
@@ -241,10 +228,7 @@ function SavedListingsContent() {
               </p>
               <Link
                 href="/explore"
-                className="mt-6 inline-flex rounded-xl px-6 py-3 text-sm font-black text-white shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient mt-6 inline-flex rounded-xl px-6 py-3 text-sm font-black shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
               >
                 {copy.browseListings}
               </Link>
@@ -272,16 +256,19 @@ function SavedListingsContent() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
                     <div className="absolute left-4 top-4 flex items-center gap-2">
                       <span
-                        className="rounded-lg px-2.5 py-1 text-[11px] font-black uppercase tracking-wide text-white"
-                        style={{ backgroundColor: colors.darkRed }}
+                        className="rounded-lg px-2.5 py-1 text-[11px] font-black uppercase tracking-wide"
+                        style={{
+                          backgroundColor: "var(--theme-accent-deep)",
+                          color: "#ffffff",
+                        }}
                       >
                         {listing.category}
                       </span>
-                      <span className="rounded-lg border border-white/20 bg-black/50 px-2.5 py-1 text-[11px] font-bold text-gray-100">
+                      <span className="photo-caption-overlay rounded-lg border border-white/20 bg-black/50 px-2.5 py-1 text-[11px] font-bold text-gray-100">
                         {listing.type}
                       </span>
                     </div>
-                    <div className="absolute bottom-4 left-4 right-4">
+                    <div className="photo-caption-overlay absolute bottom-4 left-4 right-4">
                       <p className="text-xs font-medium text-gray-200">
                         {listing.location}
                       </p>
@@ -295,7 +282,7 @@ function SavedListingsContent() {
                     <div>
                       <p
                         className="text-2xl font-black tabular-nums"
-                        style={{ color: colors.brightRed }}
+                        style={{ color: "var(--theme-accent)" }}
                       >
                         {listing.priceLabel}
                       </p>
@@ -313,10 +300,7 @@ function SavedListingsContent() {
                       </Link>
                       <Link
                         href={`/dashboard/requests?listing=${encodeURIComponent(listing.id)}`}
-                        className="rounded-xl px-3 py-2.5 text-center text-xs font-black text-white transition hover:brightness-110"
-                        style={{
-                          background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                        }}
+                        className="theme-cta-gradient rounded-xl px-3 py-2.5 text-center text-xs font-black transition hover:brightness-110"
                       >
                         {copy.requestBtn}
                       </Link>

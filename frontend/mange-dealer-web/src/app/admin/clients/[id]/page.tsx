@@ -43,10 +43,6 @@ import { getFriendlyErrorMessage } from "../../../../lib/friendlyError";
 import { useTranslations } from "../../../../lib/i18n";
 import { useExtraTranslations } from "../../../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-};
-
 type SavedListingSummary = {
   id: string;
   title: string;
@@ -680,11 +676,7 @@ function AdminClientDetailContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -733,7 +725,7 @@ function AdminClientDetailContent() {
             <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-10 text-center backdrop-blur-xl">
               <p
                 className="text-xs font-black uppercase tracking-[0.28em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.clientDetailsHeading}
               </p>
@@ -765,7 +757,7 @@ function AdminClientDetailContent() {
                 <div>
                   <p
                     className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                    style={{ color: colors.brightRed }}
+                    style={{ color: "var(--theme-accent)" }}
                   >
                     {copy.clientDetailsHeading}
                   </p>
@@ -794,7 +786,7 @@ function AdminClientDetailContent() {
                   <button
                     type="button"
                     onClick={() => openAdminChatForClient(client)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-br from-[#E22227] to-[#6C0102] px-4 py-2.5 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.3)] transition hover:brightness-110"
+                    className="theme-cta-gradient-deep inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black shadow-[0_6px_18px_rgba(226,34,39,0.3)] transition hover:brightness-110"
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -905,7 +897,7 @@ function AdminClientDetailContent() {
                     <div className="p-6">
                       <p
                         className="text-[11px] font-black uppercase tracking-[0.26em]"
-                        style={{ color: colors.brightRed }}
+                        style={{ color: "var(--theme-accent)" }}
                       >
                         {copy.lastBusinessEyebrow}
                       </p>
@@ -938,7 +930,7 @@ function AdminClientDetailContent() {
                           <div>
                             <p
                               className="text-[11px] font-black uppercase tracking-[0.26em]"
-                              style={{ color: colors.brightRed }}
+                              style={{ color: "var(--theme-accent)" }}
                             >
                               {copy.lastBusinessEyebrow}
                             </p>

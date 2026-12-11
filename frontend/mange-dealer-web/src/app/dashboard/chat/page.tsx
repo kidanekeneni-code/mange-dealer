@@ -45,10 +45,6 @@ import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations, type Language } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-};
-
 const NOTIFS_CHANGE_EVENT = "mengistu:notifications-changed";
 
 function buildDemoClientMessage(input: {
@@ -333,11 +329,7 @@ function ClientChatContent() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -353,7 +345,7 @@ function ClientChatContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {c.clientPageEyebrow}
               </p>
@@ -444,7 +436,10 @@ function ClientChatContent() {
                 mobileShowThread ? "flex" : "hidden lg:flex"
               }`}
             >
-              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-gradient-to-r from-[#180709] via-[#12141b] to-[#12141b] px-5 py-4">
+              <header
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4"
+                style={{ background: "var(--theme-hero-bg)" }}
+              >
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"

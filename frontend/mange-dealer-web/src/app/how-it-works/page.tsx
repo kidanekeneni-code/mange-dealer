@@ -5,11 +5,6 @@ import Link from "next/link";
 import PublicNavbar from "../../components/PublicNavbar";
 import { useTranslations } from "../../lib/i18n";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 export default function HowItWorksPage() {
   const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const { t } = useTranslations();
@@ -33,11 +28,7 @@ export default function HowItWorksPage() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 18% 20%, rgba(226,34,39,0.20), transparent 30%),
-              radial-gradient(circle at 88% 15%, rgba(199,8,12,0.18), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 55%, #440101 100%)
-            `,
+            background: "var(--theme-hero-bg-alt)",
           }}
         />
 
@@ -49,9 +40,12 @@ export default function HowItWorksPage() {
             muted
             loop
             playsInline
-            className="h-full w-full object-cover opacity-30 mix-blend-screen"
+            className="theme-ambient-video h-full w-full object-cover opacity-30 mix-blend-screen"
           />
-          <div className="absolute inset-0 bg-black/45" />
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: "var(--theme-scrim-overlay)" }}
+          />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08080a]/90 via-[#222831]/60 to-[#6C0102]/75" />
           <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#08080a]" />
         </div>
@@ -72,10 +66,7 @@ export default function HowItWorksPage() {
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/explore"
-              className="flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_8px_28px_var(--theme-glow-soft)] transition hover:brightness-110"
             >
               {copy.exploreCta}
             </Link>

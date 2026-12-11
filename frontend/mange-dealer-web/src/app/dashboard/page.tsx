@@ -29,12 +29,6 @@ import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 type OverviewData = {
   savedCount: number;
   requestsCount: number;
@@ -242,11 +236,7 @@ function DashboardOverviewContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 14% 18%, rgba(226,34,39,0.2), transparent 32%),
-              radial-gradient(circle at 88% 12%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 58%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -255,7 +245,7 @@ function DashboardOverviewContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.overviewEyebrow}
               </p>
@@ -276,10 +266,7 @@ function DashboardOverviewContent() {
               </Link>
               <Link
                 href="/dashboard/requests"
-                className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_0_26px_rgba(226,34,39,0.3)] transition hover:brightness-110"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient rounded-xl px-5 py-3 text-sm font-black shadow-[0_0_26px_rgba(226,34,39,0.3)] transition hover:brightness-110"
               >
                 {copy.newRequest}
               </Link>

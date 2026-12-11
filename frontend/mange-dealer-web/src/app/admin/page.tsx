@@ -57,11 +57,6 @@ import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 type CalendarRange = "today" | "week" | "month";
 
 type WorkJobKind = "meeting" | "viewing" | "inspection" | "deadline";
@@ -832,10 +827,7 @@ function AdminWorkdayContent() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 12% 14%, rgba(226,34,39,0.18), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #14171d 60%, #2a0405 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -845,7 +837,7 @@ function AdminWorkdayContent() {
             <div>
               <p
                 className="text-xs font-bold tracking-wider uppercase"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {w.pageEyebrow} · <span className="tabular-nums">{todayStr}</span>
               </p>
@@ -1143,10 +1135,7 @@ function AdminWorkdayContent() {
                     <button
                       type="submit"
                       disabled={savingNote || noteInput.trim().length === 0}
-                      className="min-h-[40px] shrink-0 cursor-pointer rounded-xl px-4 py-2 text-xs font-black text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                      style={{
-                        background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                      }}
+                      className="theme-cta-gradient min-h-[40px] shrink-0 cursor-pointer rounded-xl px-4 py-2 text-xs font-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {savingNote ? w.savingNoteBtn : w.saveNoteBtn}
                     </button>
@@ -1220,7 +1209,7 @@ function AdminWorkdayContent() {
               <div>
                 <p
                   className="text-xs font-bold uppercase tracking-wider"
-                  style={{ color: colors.brightRed }}
+                  style={{ color: "var(--theme-accent)" }}
                 >
                   {extra.wanted.adminSectionEyebrow}
                 </p>
@@ -1434,7 +1423,7 @@ function AdminWorkdayContent() {
               <div>
                 <p
                   className="text-xs font-bold uppercase tracking-wider"
-                  style={{ color: colors.brightRed }}
+                  style={{ color: "var(--theme-accent)" }}
                 >
                   {extra.chat.adminSectionEyebrow}
                 </p>

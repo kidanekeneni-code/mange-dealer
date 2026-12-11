@@ -13,7 +13,7 @@ import { useTranslations } from "../lib/i18n";
 import { extraTranslations } from "../lib/i18nExtra";
 
 const MINI_PIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" width="28" height="36" aria-hidden="true">
-  <path d="M14 1C7.373 1 2 6.373 2 13c0 8.8 12 22 12 22s12-13.2 12-22C26 6.373 20.627 1 14 1z" fill="#E22227" stroke="#6C0102" stroke-width="2"/>
+  <path d="M14 1C7.373 1 2 6.373 2 13c0 8.8 12 22 12 22s12-13.2 12-22C26 6.373 20.627 1 14 1z" fill="var(--theme-accent)" stroke="var(--theme-accent-deep)" stroke-width="2"/>
   <circle cx="14" cy="13" r="4.5" fill="#FFFFFF"/>
 </svg>`;
 
@@ -189,7 +189,7 @@ function VoicePlayer({
         aria-label={playing ? pauseLabel : playLabel}
         className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
           isOwn
-            ? "bg-white text-[#6C0102] hover:bg-gray-100"
+            ? "chat-bubble-own-btn hover:opacity-90"
             : "bg-[#E22227] text-white hover:bg-[#c81b20]"
         }`}
       >
@@ -236,10 +236,13 @@ function VoicePlayer({
           className="h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/20"
         >
           <div
-            className={`h-full rounded-full transition-all ${
-              isOwn ? "bg-white" : "bg-[#E22227]"
-            }`}
-            style={{ width: `${progress}%` }}
+            className="h-full rounded-full transition-all"
+            style={{
+              width: `${progress}%`,
+              backgroundColor: isOwn
+                ? "var(--theme-bubble-own-btn-bg)"
+                : "var(--theme-accent)",
+            }}
           />
         </div>
         <div className="mt-1 flex items-center justify-between text-[10px] text-white/75 tabular-nums">
@@ -386,7 +389,7 @@ export default function ChatMessageBubble({
             compact ? "px-3 py-2" : "px-4 py-3"
           } ${
             isOwn
-              ? "rounded-br-sm bg-[#E22227] text-white"
+              ? "chat-bubble-own rounded-br-sm"
               : "rounded-bl-sm border border-white/12 bg-white/[0.08] text-gray-100"
           }`}
         >
@@ -471,7 +474,7 @@ export default function ChatMessageBubble({
                     rel="noopener noreferrer"
                     className={`mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                       isOwn
-                        ? "bg-white text-[#6C0102] hover:bg-gray-100"
+                        ? "chat-bubble-own-btn hover:opacity-90"
                         : "border border-red-400/40 bg-red-500/20 text-red-200 hover:bg-red-500/30"
                     }`}
                   >

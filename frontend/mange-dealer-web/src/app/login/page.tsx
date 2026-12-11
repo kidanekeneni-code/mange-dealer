@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import BrandLogo from "../../components/BrandLogo";
 import PublicNavbar from "../../components/PublicNavbar";
 import PasswordVisibilityButton from "../../components/PasswordVisibilityButton";
 import {
@@ -33,12 +33,6 @@ import {
 import { getFriendlyErrorMessage } from "../../lib/friendlyError";
 import { useTranslations } from "../../lib/i18n";
 import { useExtraTranslations } from "../../lib/i18nExtra";
-
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
 
 type FieldErrors = {
   fullName?: string;
@@ -295,12 +289,7 @@ function LoginContent() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.22), transparent 32%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.18), transparent 28%),
-              radial-gradient(circle at 72% 82%, rgba(85,96,110,0.16), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #1a1f27 54%, #3c0203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -308,7 +297,7 @@ function LoginContent() {
           <div className="lg:pt-4">
             <p
               className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-              style={{ color: colors.brightRed }}
+              style={{ color: "var(--theme-accent)" }}
             >
               {copy.eyebrow}
             </p>
@@ -360,13 +349,10 @@ function LoginContent() {
             <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-[#111319]/90 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:p-8">
               <div className="flex justify-center">
                 <div className="relative h-20 w-40 sm:h-24 sm:w-48">
-                  <Image
-                    src="/images/mengistu-logo-big.png"
-                    alt="Mengistu logo"
-                    fill
+                  <BrandLogo
                     priority
                     sizes="192px"
-                    className="object-contain drop-shadow-[0_0_28px_rgba(226,34,39,0.85)]"
+                    className="drop-shadow-[0_0_28px_rgba(226,34,39,0.85)]"
                   />
                 </div>
               </div>
@@ -385,10 +371,7 @@ function LoginContent() {
                   <div className="mt-4 flex flex-wrap gap-3">
                     <Link
                       href={nextPath}
-                      className="rounded-xl px-5 py-2.5 text-sm font-black text-white transition hover:brightness-110"
-                      style={{
-                        background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                      }}
+                      className="theme-cta-gradient-deep rounded-xl px-5 py-2.5 text-sm font-black transition hover:brightness-110"
                     >
                       {copy.continueToClient}
                     </Link>
@@ -415,15 +398,9 @@ function LoginContent() {
                   onClick={() => switchMode("login")}
                   className={`rounded-xl px-4 py-3 text-sm font-black transition ${
                     mode === "login"
-                      ? "text-white shadow-md"
+                      ? "theme-cta-gradient-deep shadow-md"
                       : "text-gray-300 hover:text-white"
                   }`}
-                  style={{
-                    background:
-                      mode === "login"
-                        ? `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`
-                        : "transparent",
-                  }}
                 >
                   {copy.tabSignIn}
                 </button>
@@ -435,15 +412,9 @@ function LoginContent() {
                   onClick={() => switchMode("signup")}
                   className={`rounded-xl px-4 py-3 text-sm font-black transition ${
                     mode === "signup"
-                      ? "text-white shadow-md"
+                      ? "theme-cta-gradient-deep shadow-md"
                       : "text-gray-300 hover:text-white"
                   }`}
-                  style={{
-                    background:
-                      mode === "signup"
-                        ? `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`
-                        : "transparent",
-                  }}
                 >
                   {copy.tabCreateAccount}
                 </button>
@@ -644,10 +615,7 @@ function LoginContent() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mt-2 w-full rounded-xl px-6 py-3.5 text-sm font-black uppercase tracking-wide text-white shadow-[0_8px_24px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
+                  className="theme-cta-gradient-deep mt-2 w-full rounded-xl px-6 py-3.5 text-sm font-black uppercase tracking-wide shadow-[0_8px_24px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting
                     ? mode === "login"

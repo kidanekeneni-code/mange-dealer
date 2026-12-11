@@ -5,11 +5,6 @@ import PublicNavbar from "../../../components/PublicNavbar";
 import AboutVideoBackground from "../../../components/AboutVideoBackground";
 import { useTranslations } from "../../../lib/i18n";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 export default function AboutServicesPage() {
   const { t } = useTranslations();
   const copy = t.aboutServices;
@@ -89,10 +84,7 @@ export default function AboutServicesPage() {
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
               <Link
                 href="/explore"
-                className="flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
               >
                 {copy.exploreCta}
               </Link>

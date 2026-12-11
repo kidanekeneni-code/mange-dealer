@@ -6,6 +6,7 @@ import ClientAuthGuard, {
   useClientAuth,
 } from "../../../components/ClientAuthGuard";
 import ClientNavbar from "../../../components/ClientNavbar";
+import ThemePicker from "../../../components/ThemePicker";
 import {
   DEMO_MEETINGS_STORAGE_KEY,
   DEMO_REQUESTS_STORAGE_KEY,
@@ -20,12 +21,6 @@ import {
 } from "../../../lib/api";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
-
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
 
 type ProfileCounts = {
   saved: number;
@@ -124,11 +119,7 @@ function ProfileContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -144,7 +135,7 @@ function ProfileContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.profileEyebrow}
               </p>
@@ -216,7 +207,7 @@ function ProfileContent() {
             <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl sm:p-8">
               <p
                 className="text-xs font-black uppercase tracking-[0.28em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.verifiedDetailsEyebrow}
               </p>
@@ -277,7 +268,7 @@ function ProfileContent() {
             <aside className="rounded-2xl border border-red-400/20 bg-red-500/10 p-6 backdrop-blur-xl sm:p-8">
               <p
                 className="text-xs font-black uppercase tracking-[0.28em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.directProcessEyebrow}
               </p>
@@ -291,10 +282,7 @@ function ProfileContent() {
               <div className="mt-6 space-y-3">
                 <Link
                   href="/dashboard/requests"
-                  className="block rounded-xl px-5 py-3 text-center text-sm font-black text-white transition hover:brightness-110"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
+                  className="theme-cta-gradient-deep block rounded-xl px-5 py-3 text-center text-sm font-black text-white transition hover:brightness-110"
                 >
                   {copy.submitViewingOrPurchase}
                 </Link>
@@ -307,6 +295,10 @@ function ProfileContent() {
               </div>
             </aside>
           </div>
+
+          <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl sm:p-8">
+            <ThemePicker testId="settings-theme-picker" />
+          </section>
         </div>
       </section>
     </main>

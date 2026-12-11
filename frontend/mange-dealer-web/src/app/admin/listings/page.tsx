@@ -47,12 +47,6 @@ import {
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 const MAX_IMAGES = 20;
 const MAX_VIDEOS = 5;
 const MAX_IMAGE_MB = 5;
@@ -943,11 +937,7 @@ function AdminListingsContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -956,7 +946,7 @@ function AdminListingsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.listingsEyebrow}
               </p>
@@ -971,10 +961,7 @@ function AdminListingsContent() {
             <button
               type="button"
               onClick={openCreateForm}
-              className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient rounded-xl px-5 py-3 text-sm font-black shadow-[0_0_24px_rgba(226,34,39,0.3)] transition hover:brightness-110"
             >
               {copy.createListingBtn}
             </button>
@@ -1437,10 +1424,7 @@ function AdminListingsContent() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-xl px-6 py-3 text-sm font-black text-white disabled:opacity-50"
-                    style={{
-                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                    }}
+                    className="theme-cta-gradient-deep rounded-xl px-6 py-3 text-sm font-black disabled:opacity-50"
                   >
                     {saving
                       ? extra.client.saving

@@ -31,11 +31,6 @@ import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useTranslations } from "../lib/i18n";
 import { extraTranslations, useExtraTranslations } from "../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 type WantedRequestTriggerProps = {
   variant?: "banner" | "empty" | "sidebar";
   nextPath: string;
@@ -756,10 +751,7 @@ export default function WantedRequestTrigger({
           <button
             type="button"
             onClick={openModal}
-            className="inline-flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-            style={{
-              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-            }}
+            className="theme-cta-gradient inline-flex min-h-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full px-7 py-3 text-sm font-bold shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110"
           >
             {w.openFormBtn}
           </button>
@@ -819,10 +811,7 @@ export default function WantedRequestTrigger({
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <Link
                     href={loginHref}
-                    className="flex min-h-[46px] flex-1 items-center justify-center rounded-full px-6 py-3 text-center text-sm font-bold text-white transition hover:brightness-110"
-                    style={{
-                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                    }}
+                    className="theme-cta-gradient flex min-h-[46px] flex-1 items-center justify-center rounded-full px-6 py-3 text-center text-sm font-bold transition hover:brightness-110"
                   >
                     {w.signInBtn}
                   </Link>
@@ -854,10 +843,7 @@ export default function WantedRequestTrigger({
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="min-h-[44px] cursor-pointer rounded-full px-6 py-2.5 text-sm font-bold text-white transition hover:brightness-110"
-                    style={{
-                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                    }}
+                    className="theme-cta-gradient min-h-[44px] cursor-pointer rounded-full px-6 py-2.5 text-sm font-bold transition hover:brightness-110"
                   >
                     {w.closeBtn}
                   </button>
@@ -878,7 +864,7 @@ export default function WantedRequestTrigger({
                       className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${progressPercent}%`,
-                        background: `linear-gradient(90deg, ${colors.brightRed}, ${colors.mainRed})`,
+                        background: "var(--theme-btn-gradient)",
                       }}
                     />
                   </div>
@@ -1439,10 +1425,7 @@ export default function WantedRequestTrigger({
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="min-h-[44px] cursor-pointer rounded-full px-7 py-2.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-                      style={{
-                        background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                      }}
+                      className="theme-cta-gradient min-h-[44px] cursor-pointer rounded-full px-7 py-2.5 text-sm font-bold shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110"
                     >
                       {step === 7 ? w.reviewBtn : w.nextBtn}
                     </button>
@@ -1451,10 +1434,7 @@ export default function WantedRequestTrigger({
                       type="button"
                       onClick={handleFinalSend}
                       disabled={submitting}
-                      className="min-h-[44px] cursor-pointer rounded-full px-7 py-2.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{
-                        background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                      }}
+                      className="theme-cta-gradient min-h-[44px] cursor-pointer rounded-full px-7 py-2.5 text-sm font-bold shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {submitting ? w.submittingBtn : w.submitBtn}
                     </button>

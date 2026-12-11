@@ -40,10 +40,6 @@ import {
   loadRecordedEmailReplies,
 } from "../../../lib/sendClientReply";
 
-const colors = {
-  brightRed: "#E22227",
-};
-
 const STATUS_FILTERS: { value: "all" | ApiRequestStatus; label: string }[] = [
   { value: "all", label: "All" },
   { value: "pending", label: "Pending" },
@@ -352,11 +348,7 @@ function AdminRequestsContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -365,7 +357,7 @@ function AdminRequestsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.requestsEyebrow}
               </p>

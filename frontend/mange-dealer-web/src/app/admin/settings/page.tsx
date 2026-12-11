@@ -6,6 +6,7 @@ import AdminAuthGuard, {
   useAdminAuth,
 } from "../../../components/AdminAuthGuard";
 import AdminNavbar from "../../../components/AdminNavbar";
+import ThemePicker from "../../../components/ThemePicker";
 import {
   DEMO_ADMIN_SETTINGS_KEY,
   initialDemoAdminSettings,
@@ -20,11 +21,6 @@ import {
 import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
-
-const colors = {
-  brightRed: "#E22227",
-  darkRed: "#6C0102",
-};
 
 const CONTACT_FIELDS: {
   key: ApiContactFieldKey;
@@ -251,11 +247,7 @@ function AdminSettingsContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -264,7 +256,7 @@ function AdminSettingsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.settingsEyebrow}
               </p>
@@ -412,10 +404,7 @@ function AdminSettingsContent() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="mt-2 w-full rounded-xl px-6 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-[0_0_24px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:opacity-50"
-                    style={{
-                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                    }}
+                    className="theme-cta-gradient-deep mt-2 w-full rounded-xl px-6 py-3.5 text-sm font-black uppercase tracking-wider text-white shadow-[0_0_24px_var(--theme-glow-soft)] transition hover:brightness-110 disabled:opacity-50"
                   >
                     {saving ? copy.savingSettings : copy.saveSettingsBtn}
                   </button>
@@ -427,7 +416,7 @@ function AdminSettingsContent() {
             <aside className="rounded-2xl border border-red-400/25 bg-red-500/10 p-6 backdrop-blur-xl sm:p-8">
               <p
                 className="text-xs font-black uppercase tracking-[0.25em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.publicPreviewEyebrow}
               </p>
@@ -468,6 +457,10 @@ function AdminSettingsContent() {
               </Link>
             </aside>
           </div>
+
+          <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl sm:p-8">
+            <ThemePicker testId="settings-theme-picker" />
+          </section>
         </div>
       </section>
     </main>

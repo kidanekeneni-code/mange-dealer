@@ -30,11 +30,6 @@ import {
   writeBrowserSavedListingIds,
 } from "../../../lib/savedListings";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 type ListingDetailState = {
   status: "loading" | "ready" | "not_found" | "error";
   listing: Listing | null;
@@ -361,10 +356,7 @@ export default function ListingDetailsPage() {
               <button
                 type="button"
                 onClick={handleRetry}
-                className="min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white"
               >
                 {copy.tryAgain}
               </button>
@@ -402,10 +394,7 @@ export default function ListingDetailsPage() {
 
             <Link
               href="/explore"
-              className="mt-6 inline-flex min-h-[44px] items-center rounded-full px-6 py-3 text-sm font-bold text-white"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient mt-6 inline-flex min-h-[44px] items-center rounded-full px-6 py-3 text-sm font-bold text-white"
             >
               {copy.backToExplore}
             </Link>
@@ -437,11 +426,7 @@ export default function ListingDetailsPage() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 18% 20%, rgba(226,34,39,0.18), transparent 30%),
-              radial-gradient(circle at 88% 15%, rgba(199,8,12,0.18), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 55%, #440101 100%)
-            `,
+            background: "var(--theme-hero-bg-alt)",
           }}
         />
 
@@ -553,10 +538,7 @@ export default function ListingDetailsPage() {
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 <Link
                   href={requestHref}
-                  className="flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-center text-sm font-bold text-white shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-center text-sm font-bold text-white shadow-[0_8px_28px_var(--theme-glow-soft)] transition hover:brightness-110"
                 >
                   {isSignedIn ? copy.requestListing : copy.signInToRequest}
                 </Link>
@@ -615,6 +597,7 @@ export default function ListingDetailsPage() {
                     referrerPolicy="no-referrer"
                     onError={(e) => {
                       e.currentTarget.src = "/images/mengistu-logo-big.png";
+                      e.currentTarget.classList.add("theme-fallback-logo");
                     }}
                     className="h-full w-full object-cover"
                   />
@@ -774,10 +757,7 @@ export default function ListingDetailsPage() {
 
             <Link
               href={requestHref}
-              className="mt-5 flex min-h-[48px] w-full items-center justify-center rounded-full px-6 py-3 text-center text-sm font-bold text-white shadow-[0_8px_24px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient mt-5 flex min-h-[48px] w-full items-center justify-center rounded-full px-6 py-3 text-center text-sm font-bold text-white shadow-[0_8px_24px_var(--theme-glow-soft)] transition hover:brightness-110"
             >
               {isSignedIn ? copy.requestListing : copy.signInToRequest}
             </Link>

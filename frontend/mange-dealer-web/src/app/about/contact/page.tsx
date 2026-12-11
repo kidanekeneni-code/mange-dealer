@@ -14,11 +14,6 @@ import {
 import { getFriendlyErrorMessage } from "../../../lib/friendlyError";
 import { useTranslations } from "../../../lib/i18n";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 const FALLBACK_CONTACT_SETTINGS: ApiContactSettings = {
   phone: "+251 9XX XXX XXX",
   whatsapp: "+251 9XX XXX XXX",
@@ -449,10 +444,7 @@ export default function AboutContactPage() {
           <div className="mt-8 text-center">
             <Link
               href="/login?mode=signup"
-              className="inline-flex min-h-[48px] items-center justify-center rounded-full px-8 py-3 text-sm font-bold text-white shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient inline-flex min-h-[48px] items-center justify-center rounded-full px-8 py-3 text-sm font-bold shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
             >
               {copy.ctaButton}
             </Link>

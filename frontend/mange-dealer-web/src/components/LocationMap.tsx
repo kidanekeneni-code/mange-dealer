@@ -89,7 +89,7 @@ function extractCoordsFromMapLink(
 }
 
 const PIN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 42" width="32" height="42" aria-hidden="true">
-  <path d="M16 1C8.268 1 2 7.268 2 15c0 10.2 14 25.5 14 25.5S30 25.2 30 15C30 7.268 23.732 1 16 1z" fill="#E22227" stroke="#6C0102" stroke-width="2"/>
+  <path d="M16 1C8.268 1 2 7.268 2 15c0 10.2 14 25.5 14 25.5S30 25.2 30 15C30 7.268 23.732 1 16 1z" fill="var(--theme-accent)" stroke="var(--theme-accent-deep)" stroke-width="2"/>
   <circle cx="16" cy="15" r="5.5" fill="#FFFFFF"/>
 </svg>`;
 

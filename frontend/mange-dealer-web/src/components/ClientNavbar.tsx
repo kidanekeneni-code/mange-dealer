@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,14 +24,11 @@ import {
   getClientUnreadChatCount,
 } from "../lib/chatReadState";
 import { useTranslations } from "../lib/i18n";
+import BrandLogo from "./BrandLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
 import NotificationBell from "./NotificationBell";
+import ThemePicker from "./ThemePicker";
 import ThemeToggleButton from "./ThemeToggleButton";
-
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
 
 type ClientNavbarProps = {
   unreadCount?: number;
@@ -219,14 +215,12 @@ export default function ClientNavbar({
         className="mx-auto flex max-w-7xl items-center justify-between gap-2.5"
       >
         <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
-          <div className="relative flex h-10 w-16 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] shadow-[0_0_24px_rgba(226,34,39,0.28)] sm:h-11 sm:w-18">
-            <Image
-              src="/images/mengistu-logo-big.png"
+          <div className="relative flex h-10 w-16 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] shadow-[0_0_24px_var(--theme-glow-soft)] sm:h-11 sm:w-18">
+            <BrandLogo
               alt="Mengistu logo"
-              fill
               priority
               sizes="72px"
-              className="object-contain p-1 drop-shadow-[0_0_16px_rgba(226,34,39,0.85)]"
+              className="p-1 drop-shadow-[0_0_16px_rgba(226,34,39,0.85)]"
             />
           </div>
 
@@ -264,7 +258,10 @@ export default function ClientNavbar({
               >
                 <span>{link.label}</span>
                 {showUnread && (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums">
+                  <span
+                    data-unread-badge="true"
+                    className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#E22227] px-1.5 py-0.5 text-[10px] font-black leading-none text-white tabular-nums"
+                  >
                     {badgeCount > 99 ? "99+" : badgeCount}
                   </span>
                 )}
@@ -290,10 +287,7 @@ export default function ClientNavbar({
             <button
               type="button"
               onClick={handleSignOut}
-              className="whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-[0_6px_18px_var(--theme-glow-soft)] transition hover:brightness-110"
             >
               {t.clientNav.signOut}
             </button>
@@ -347,7 +341,10 @@ export default function ClientNavbar({
                 >
                   <span>{link.label}</span>
                   {showUnread && (
-                    <span className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                    <span
+                      data-unread-badge="true"
+                      className="rounded-md bg-[#E22227] px-2 py-0.5 text-xs font-black text-white tabular-nums"
+                    >
                       {badgeCount > 99 ? "99+" : badgeCount}
                     </span>
                   )}
@@ -363,13 +360,17 @@ export default function ClientNavbar({
               {t.clientNav.explorePublic}
             </Link>
 
+            <div
+              className="mt-1.5 rounded-xl border p-2.5"
+              style={{ borderColor: "var(--theme-border-subtle)" }}
+            >
+              <ThemePicker compact />
+            </div>
+
             <button
               type="button"
               onClick={handleSignOut}
-              className="mt-1.5 rounded-xl px-4 py-3 text-center text-sm font-black text-white"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient mt-1.5 rounded-xl px-4 py-3 text-center text-sm font-black text-white"
             >
               {t.clientNav.signOut}
             </button>

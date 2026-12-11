@@ -3,17 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import BrandLogo from "../components/BrandLogo";
 import InstallAppButton from "../components/InstallAppButton";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import ThemeToggleButton from "../components/ThemeToggleButton";
 import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
-
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
 
 function subscribeNoop() {
   return () => {};
@@ -115,8 +110,7 @@ export default function Home() {
           style={
             isMobileViewport
               ? {
-                  background:
-                    "linear-gradient(180deg, #1f0d09 0%, #200d09 50%, #210e0a 100%)",
+                  background: "var(--theme-intro-mobile-bg)",
                 }
               : undefined
           }
@@ -153,8 +147,7 @@ export default function Home() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
-                background:
-                  "linear-gradient(180deg, #1f0d09 0%, rgba(31,13,9,0.92) 9%, rgba(31,13,9,0) 20%, rgba(33,14,10,0) 80%, rgba(33,14,10,0.92) 91%, #210e0a 100%)",
+                background: "var(--theme-intro-mobile-scrim)",
               }}
             />
           )}
@@ -174,8 +167,7 @@ export default function Home() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background:
-              "radial-gradient(circle at 16% 14%, rgba(226,34,39,0.28) 0%, transparent 46%), radial-gradient(circle at 86% 82%, rgba(199,8,12,0.24) 0%, transparent 52%), radial-gradient(circle at 82% 22%, rgba(85,96,110,0.16) 0%, transparent 48%), linear-gradient(135deg, #222831 0%, #440101 50%, #050505 100%)",
+            background: "var(--theme-home-bg)",
           }}
         />
 
@@ -214,7 +206,7 @@ export default function Home() {
                 fill
                 priority
                 sizes="(max-width: 640px) 56vw, (max-width: 768px) 66vw, 58vw"
-                className="scale-90 object-contain object-right-bottom opacity-[0.16] blur-[1px] sm:scale-105 sm:object-cover sm:object-center sm:opacity-30 lg:opacity-35"
+                className="home-landing-portrait scale-90 object-contain object-right-bottom opacity-[0.16] blur-[1px] sm:scale-105 sm:object-cover sm:object-center sm:opacity-30 lg:opacity-35"
               />
             </div>
           </div>
@@ -222,7 +214,8 @@ export default function Home() {
 
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-black/45 sm:bg-black/42 md:bg-black/40"
+          className="absolute inset-0"
+          style={{ backgroundColor: "var(--theme-scrim-overlay)" }}
         />
 
         <div
@@ -232,7 +225,7 @@ export default function Home() {
           <div className="home-scan-line absolute left-0 top-0 h-[2px] w-full bg-gradient-to-r from-transparent via-red-500/35 to-transparent" />
         </div>
 
-        <header className="relative z-30 mx-auto flex w-full max-w-7xl items-center justify-end gap-2 px-4 pt-3 sm:px-8 sm:pt-5 lg:px-12">
+        <header className="relative z-[80] mx-auto flex w-full max-w-7xl items-center justify-end gap-2 px-4 pt-3 sm:px-8 sm:pt-5 lg:px-12">
           <ThemeToggleButton />
           <LanguageSwitcher id="home-language-select" pill />
         </header>
@@ -253,13 +246,12 @@ export default function Home() {
 
             <div className="relative text-center md:text-left">
               <div className="home-logo-pulse relative mx-auto mb-2.5 h-[74px] w-[190px] max-w-full sm:mb-4 sm:h-[84px] sm:w-[210px] md:mx-0 lg:h-[96px] lg:w-[244px]">
-                <Image
-                  src="/images/mengistu-logo-big.png"
+                <BrandLogo
                   alt="Mengistu Dealer Platform logo"
-                  fill
                   priority
+                  alignLeftOnDesktop
                   sizes="(max-width: 640px) 190px, (max-width: 1024px) 210px, 244px"
-                  className="object-contain object-center drop-shadow-[0_0_40px_rgba(226,34,39,0.85)] md:object-left"
+                  className="drop-shadow-[0_0_40px_rgba(226,34,39,0.85)]"
                 />
               </div>
 
@@ -293,10 +285,7 @@ export default function Home() {
 
                 <Link
                   href="/explore"
-                  className="motion-button font-heading flex min-h-[44px] items-center justify-center rounded-full px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white shadow-[0_8px_28px_rgba(226,34,39,0.38)] transition hover:brightness-110 sm:px-4 sm:py-3 sm:text-sm"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="motion-button theme-cta-gradient font-heading flex min-h-[44px] items-center justify-center rounded-full px-3 py-2.5 text-center text-xs font-bold tracking-wide text-white shadow-[0_8px_28px_var(--theme-glow-soft)] transition hover:brightness-110 sm:px-4 sm:py-3 sm:text-sm"
                 >
                   {copy.explore}
                 </Link>

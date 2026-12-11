@@ -16,11 +16,6 @@ import { getFriendlyErrorMessage } from "../lib/friendlyError";
 import { useExtraTranslations } from "../lib/i18nExtra";
 import type { Language } from "../lib/language";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 const EMAIL_LANGUAGES: { value: Language; label: string }[] = [
   { value: "English", label: "English" },
   { value: "አማርኛ", label: "አማርኛ" },
@@ -189,7 +184,7 @@ export default function AdminClientReplyModal({
           <div className="min-w-0">
             <p
               className="text-[11px] font-black uppercase tracking-[0.26em]"
-              style={{ color: colors.brightRed }}
+              style={{ color: "var(--theme-accent)" }}
             >
               {copy.modalEyebrow}
             </p>
@@ -271,10 +266,7 @@ export default function AdminClientReplyModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full cursor-pointer rounded-xl px-4 py-3 text-center text-sm font-black text-white transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient w-full cursor-pointer rounded-xl px-4 py-3 text-center text-sm font-black transition hover:brightness-110"
             >
               {copy.doneBtn}
             </button>
@@ -613,10 +605,7 @@ export default function AdminClientReplyModal({
                   type="button"
                   disabled={!canGoNext}
                   onClick={handleNext}
-                  className="cursor-pointer rounded-xl px-5 py-2.5 text-xs font-black text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient cursor-pointer rounded-xl px-5 py-2.5 text-xs font-black shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
                 >
                   {copy.nextBtn} →
                 </button>
@@ -625,10 +614,7 @@ export default function AdminClientReplyModal({
                   type="button"
                   disabled={sending || !builtPreview}
                   onClick={handleConfirmSend}
-                  className="cursor-pointer rounded-xl px-5 py-2.5 text-xs font-black text-white shadow-[0_6px_20px_rgba(226,34,39,0.32)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient cursor-pointer rounded-xl px-5 py-2.5 text-xs font-black shadow-[0_6px_20px_rgba(226,34,39,0.32)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
                 >
                   {sending ? copy.sendingBtn : copy.sendBtn}
                 </button>

@@ -77,7 +77,7 @@ export default function AboutPage() {
                 className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"
               />
 
-              <div className="absolute inset-x-5 bottom-5">
+              <div className="photo-caption-overlay absolute inset-x-5 bottom-5">
                 <p className="text-xs font-bold tracking-[0.2em] text-red-300">
                   {copy.roleLabel}
                 </p>

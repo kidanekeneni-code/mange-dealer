@@ -32,12 +32,6 @@ import {
   type ExtraTranslations,
 } from "../../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 function statusBadge(status: ApiMeetingStatus): string {
   switch (status) {
     case "scheduled":
@@ -370,7 +364,8 @@ function MeetingsContent() {
       <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_16%_22%,rgba(226,34,39,0.2),transparent_30%),radial-gradient(circle_at_88%_18%,rgba(199,8,12,0.16),transparent_28%),linear-gradient(135deg,#08080a_0%,#171b22_56%,#350203_100%)]"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: "var(--theme-hero-bg)" }}
         />
 
         <div className="relative z-10 mx-auto max-w-7xl">
@@ -385,7 +380,7 @@ function MeetingsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {t.meetings.clientEyebrow}
               </p>
@@ -399,10 +394,7 @@ function MeetingsContent() {
 
             <Link
               href="/dashboard/requests"
-              className="rounded-xl px-5 py-3 text-sm font-black text-white shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient rounded-xl px-5 py-3 text-sm font-black shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110"
             >
               {t.meetings.requestViewingCta}
             </Link>
@@ -557,10 +549,7 @@ function MeetingsContent() {
                 )}
                 <Link
                   href="/dashboard/requests"
-                  className="inline-flex rounded-xl px-6 py-3 text-sm font-black text-white shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient inline-flex rounded-xl px-6 py-3 text-sm font-black shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110"
                 >
                   {t.meetings.goToRequests}
                 </Link>
@@ -860,10 +849,7 @@ function MeetingsContent() {
                           <button
                             type="submit"
                             disabled={busyId === meeting.id}
-                            className="rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50"
-                            style={{
-                              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                            }}
+                            className="theme-cta-gradient-deep rounded-xl px-4 py-2 text-xs font-black disabled:opacity-50"
                           >
                             {busyId === meeting.id
                               ? t.meetings.saving

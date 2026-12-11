@@ -6,11 +6,6 @@ import PublicNavbar from "../../../components/PublicNavbar";
 import AboutVideoBackground from "../../../components/AboutVideoBackground";
 import { useTranslations } from "../../../lib/i18n";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 export default function AboutProfilePage() {
   const { t } = useTranslations();
   const copy = t.aboutProfile;
@@ -50,10 +45,7 @@ export default function AboutProfilePage() {
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Link
                   href="/about/contact"
-                  className="flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient flex min-h-[48px] items-center justify-center rounded-full px-7 py-3 text-sm font-bold shadow-[0_8px_28px_rgba(226,34,39,0.32)] transition hover:brightness-110"
                 >
                   {copy.contactCta}
                 </Link>
@@ -83,7 +75,7 @@ export default function AboutProfilePage() {
                   className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"
                 />
 
-                <div className="absolute inset-x-5 bottom-5">
+                <div className="photo-caption-overlay absolute inset-x-5 bottom-5">
                   <p className="text-xs font-bold tracking-[0.2em] text-red-300">
                     {copy.roleLabel}
                   </p>

@@ -919,6 +919,12 @@ export type ExtraTranslations = {
     showPassword: string;
     hidePassword: string;
   };
+  themePicker: {
+    heading: string;
+    subtitle: string;
+    defaultTag: string;
+    lightTag: string;
+  };
 };
 
 export const extraTranslations: Record<Language, ExtraTranslations> = {
@@ -1995,6 +2001,12 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       loadingPage: "Loading password reset...",
       showPassword: "Show password",
       hidePassword: "Hide password",
+    },
+    themePicker: {
+      heading: "Theme",
+      subtitle: "Choose your colour palette",
+      defaultTag: "Default",
+      lightTag: "Light",
     },
   },
   "Afaan Oromo": {
@@ -3093,6 +3105,12 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       showPassword: "Jecha icciitii agarsiisi",
       hidePassword: "Jecha icciitii dhoksi",
     },
+    themePicker: {
+      heading: "Bifa",
+      subtitle: "Halluu fuulaa filadhu",
+      defaultTag: "Durtii",
+      lightTag: "Ifaa",
+    },
   },
   አማርኛ: {
     guards: {
@@ -4162,6 +4180,12 @@ export const extraTranslations: Record<Language, ExtraTranslations> = {
       loadingPage: "የይለፍ ቃል መቀየሪያ ገጽ በመጫን ላይ...",
       showPassword: "የይለፍ ቃል አሳይ",
       hidePassword: "የይለፍ ቃል ደብቅ",
+    },
+    themePicker: {
+      heading: "ገጽታ",
+      subtitle: "የቀለም ምርጫ ይምረጡ",
+      defaultTag: "መደበኛ",
+      lightTag: "ብሩህ",
     },
   },
 };

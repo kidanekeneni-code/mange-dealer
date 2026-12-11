@@ -29,11 +29,6 @@ import {
   writeBrowserSavedListingIds,
 } from "../../lib/savedListings";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 const categories = [
   "All",
   "Apartment",
@@ -461,12 +456,7 @@ export default function ExplorePage() {
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 15% 20%, rgba(226,34,39,0.20), transparent 30%),
-              radial-gradient(circle at 85% 10%, rgba(199,8,12,0.18), transparent 30%),
-              radial-gradient(circle at 75% 75%, rgba(85,96,110,0.16), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 52%, #440101 100%)
-            `,
+            background: "var(--theme-hero-bg-alt)",
           }}
         />
 
@@ -478,9 +468,12 @@ export default function ExplorePage() {
             muted
             loop
             playsInline
-            className="h-full w-full object-cover opacity-30 mix-blend-screen"
+            className="theme-ambient-video h-full w-full object-cover opacity-30 mix-blend-screen"
           />
-          <div className="absolute inset-0 bg-black/45" />
+          <div
+            className="absolute inset-0"
+            style={{ backgroundColor: "var(--theme-scrim-overlay)" }}
+          />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08080a]/90 via-[#222831]/60 to-[#6C0102]/75" />
           <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-[#08080a]" />
         </div>
@@ -799,10 +792,7 @@ export default function ExplorePage() {
               <button
                 type="button"
                 onClick={handleRetryFetch}
-                className="mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white transition hover:brightness-110"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white transition hover:brightness-110"
               >
                 {t.common.retryLiveApi}
               </button>
@@ -832,6 +822,7 @@ export default function ExplorePage() {
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.src = "/images/mengistu-logo-big.png";
+                            e.currentTarget.classList.add("theme-fallback-logo");
                           }}
                           className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                         />
@@ -841,7 +832,7 @@ export default function ExplorePage() {
                           className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"
                         />
 
-                        <div className="absolute inset-x-4 bottom-4">
+                        <div className="photo-caption-overlay absolute inset-x-4 bottom-4">
                           <p className="text-xs font-medium text-gray-200">
                             {copy.categories[listing.category]}
                             <span aria-hidden="true"> · </span>
@@ -919,10 +910,7 @@ export default function ExplorePage() {
                                 ? `/dashboard/requests?listing=${encodeURIComponent(listing.id)}`
                                 : `/login?mode=login&next=${encodeURIComponent(`/listings/${listing.id}`)}`
                             }
-                            className="flex min-h-[44px] items-center justify-center rounded-full px-3 py-2 text-center text-xs font-bold text-white transition hover:brightness-110 sm:text-sm"
-                            style={{
-                              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                            }}
+                            className="theme-cta-gradient flex min-h-[44px] items-center justify-center rounded-full px-3 py-2 text-center text-xs font-bold text-white transition hover:brightness-110 sm:text-sm"
                           >
                             {copy.contact}
                           </Link>
@@ -968,10 +956,7 @@ export default function ExplorePage() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white"
-                    style={{
-                      background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                    }}
+                    className="theme-cta-gradient mt-6 min-h-[44px] rounded-full px-6 py-3 text-sm font-bold text-white"
                   >
                     {copy.clearFilters}
                   </button>

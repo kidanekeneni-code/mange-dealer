@@ -1,19 +1,15 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useAuthSession } from "../lib/auth";
 import { useTranslations } from "../lib/i18n";
+import BrandLogo from "./BrandLogo";
 import InstallAppButton from "./InstallAppButton";
 import LanguageSwitcher from "./LanguageSwitcher";
+import ThemePicker from "./ThemePicker";
 import ThemeToggleButton from "./ThemeToggleButton";
-
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
 
 export default function PublicNavbar() {
   const pathname = usePathname();
@@ -60,13 +56,11 @@ export default function PublicNavbar() {
           className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl py-0.5"
         >
           <div className="relative flex h-10 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] sm:h-11 sm:w-20">
-            <Image
-              src="/images/mengistu-logo-big.png"
+            <BrandLogo
               alt="Mengistu Dealer Platform logo"
-              fill
               priority
               sizes="80px"
-              className="object-contain p-1 drop-shadow-[0_0_14px_rgba(226,34,39,0.75)]"
+              className="p-1 drop-shadow-[0_0_14px_rgba(226,34,39,0.75)]"
             />
           </div>
 
@@ -103,10 +97,7 @@ export default function PublicNavbar() {
 
           <Link
             href={isSignedIn ? accountHref : "/login"}
-            className="whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_rgba(226,34,39,0.28)] transition hover:brightness-110"
-            style={{
-              background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-            }}
+            className="theme-cta-gradient whitespace-nowrap shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white shadow-[0_6px_20px_var(--theme-glow-soft)] transition hover:brightness-110"
           >
             {isSignedIn ? accountLabel : t.nav.signIn}
           </Link>
@@ -161,13 +152,17 @@ export default function PublicNavbar() {
               />
             </div>
 
+            <div
+              className="mt-1.5 rounded-xl border p-2.5"
+              style={{ borderColor: "var(--theme-border-subtle)" }}
+            >
+              <ThemePicker compact />
+            </div>
+
             <Link
               href={isSignedIn ? accountHref : "/login"}
               onClick={() => setMenuOpen(false)}
-              className="mt-1.5 flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-center text-sm font-bold text-white"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient mt-1.5 flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2.5 text-center text-sm font-bold text-white"
             >
               {isSignedIn ? accountLabel : t.nav.signIn}
             </Link>

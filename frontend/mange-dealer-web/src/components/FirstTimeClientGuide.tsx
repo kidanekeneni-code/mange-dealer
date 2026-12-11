@@ -571,12 +571,15 @@ export default function FirstTimeClientGuide() {
       {visibleHighlight && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-[69] rounded-xl border-2 border-[#E22227] shadow-[0_0_0_3px_rgba(226,34,39,0.28),0_0_20px_rgba(226,34,39,0.45)] transition-all duration-200"
+          className="pointer-events-none fixed z-[69] rounded-xl border-2 transition-all duration-200"
           style={{
             top: visibleHighlight.top,
             left: visibleHighlight.left,
             width: visibleHighlight.width,
             height: visibleHighlight.height,
+            borderColor: "var(--theme-accent)",
+            boxShadow:
+              "0 0 0 3px var(--theme-glow-soft), 0 0 20px var(--theme-glow-strong)",
           }}
         />
       )}
@@ -587,16 +590,16 @@ export default function FirstTimeClientGuide() {
         aria-modal="false"
         aria-label={copy.eyebrow}
         data-testid="first-time-client-guide"
-        className={`pointer-events-auto fixed z-[70] w-[min(calc(100vw-2rem),260px)] rounded-xl p-3 text-slate-100 shadow-[0_14px_38px_rgba(0,0,0,0.55)] ${
+        className={`pointer-events-auto fixed z-[70] w-[min(calc(100vw-2rem),260px)] rounded-xl p-3 text-slate-100 shadow-[0_14px_38px_rgba(0,0,0,0.45)] ${
           dragging ? "" : "transition-[left,top] duration-200 ease-out"
         }`}
         style={{
           left: finalLeft,
           top: finalTop,
-          backgroundColor: "rgba(10, 10, 14, 0.72)",
+          backgroundColor: "var(--theme-guide-bg)",
           backdropFilter: "blur(10px)",
           WebkitBackdropFilter: "blur(10px)",
-          border: "1px solid rgba(255, 255, 255, 0.14)",
+          border: "1px solid var(--theme-guide-border)",
         }}
       >
         {/* Draggable header / grip area */}
@@ -678,7 +681,7 @@ export default function FirstTimeClientGuide() {
                 }
               }}
               data-testid="client-guide-next"
-              className="cursor-pointer rounded-lg bg-gradient-to-r from-[#E22227] to-[#C7080C] px-2.5 py-1 text-[11px] font-black text-white shadow-[0_4px_12px_rgba(226,34,39,0.35)] transition hover:brightness-110"
+              className="theme-cta-gradient cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-black text-white shadow-[0_4px_12px_var(--theme-glow-soft)] transition hover:brightness-110"
             >
               {isLast ? copy.finishBtn : copy.nextBtn}
             </button>

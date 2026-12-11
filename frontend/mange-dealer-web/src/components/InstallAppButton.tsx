@@ -4,11 +4,6 @@ import { useEffect, useState } from "react";
 import { useExtraTranslations } from "../lib/i18nExtra";
 import { usePWAInstall } from "../lib/pwaInstall";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-};
-
 type InstallAppButtonProps = {
   variant?: "hero" | "navbar" | "mobileMenu";
   onAction?: () => void;
@@ -80,10 +75,7 @@ export default function InstallAppButton({
       <button
         type="button"
         onClick={handleClick}
-        className={buttonClassName}
-        style={{
-          background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-        }}
+        className={`theme-cta-gradient ${buttonClassName}`}
       >
         <svg
           aria-hidden="true"
@@ -155,10 +147,7 @@ export default function InstallAppButton({
                 setShowGuide(false);
                 onAction?.();
               }}
-              className="mt-5 w-full cursor-pointer rounded-xl px-4 py-2.5 text-center text-sm font-black text-white transition hover:brightness-110"
-              style={{
-                background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-              }}
+              className="theme-cta-gradient mt-5 w-full cursor-pointer rounded-xl px-4 py-2.5 text-center text-sm font-black text-white transition hover:brightness-110"
             >
               {copy.close}
             </button>

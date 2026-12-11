@@ -46,10 +46,26 @@ const themeInitScript = `
 (function() {
   try {
     var root = document.documentElement;
-    root.dataset.theme = 'dark';
-    root.classList.add('dark');
-    root.style.colorScheme = 'dark';
-    try { localStorage.setItem('mengistuTheme', 'dark'); } catch (e) {}
+    var allowed = [
+      'mengistu-red',
+      'graphite',
+      'midnight-slate',
+      'charcoal-grey',
+      'rouge-cognac',
+      'slate-white',
+      'moonlight-blue'
+    ];
+    var saved = null;
+    try { saved = localStorage.getItem('mange-dealer-theme'); } catch (e) {}
+    var active = allowed.indexOf(saved) !== -1 ? saved : 'mengistu-red';
+    root.dataset.theme = active;
+    if (active === 'slate-white') {
+      root.classList.remove('dark');
+      root.style.colorScheme = 'light';
+    } else {
+      root.classList.add('dark');
+      root.style.colorScheme = 'dark';
+    }
     var lang = null;
     try { lang = localStorage.getItem('mengistuLanguage'); } catch (e) {}
     if (!lang) { try { lang = sessionStorage.getItem('mengistuLanguage'); } catch (e) {} }
@@ -65,8 +81,9 @@ const themeInitScript = `
     else if (lang === 'አማርኛ') root.lang = 'am';
     else root.lang = 'en';
   } catch (e) {
-    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.theme = 'mengistu-red';
     document.documentElement.classList.add('dark');
+    document.documentElement.style.colorScheme = 'dark';
   }
 })();
 `;
@@ -77,11 +94,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="bg-black text-white antialiased">
+      <body className="antialiased">
         <LanguageProvider>
           <ThemeLanguageSync />
           <ServiceWorkerRegister />

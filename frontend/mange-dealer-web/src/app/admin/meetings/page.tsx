@@ -55,12 +55,6 @@ import {
   loadRecordedEmailReplies,
 } from "../../../lib/sendClientReply";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 function getTodayDateString(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -711,13 +705,14 @@ function AdminMeetingsContent() {
       <section className="relative overflow-hidden px-5 py-10 sm:px-8 md:px-10 md:py-14">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_16%_22%,rgba(226,34,39,0.2),transparent_30%),radial-gradient(circle_at_88%_18%,rgba(199,8,12,0.16),transparent_28%),linear-gradient(135deg,#08080a_0%,#171b22_56%,#350203_100%)]"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: "var(--theme-hero-bg)" }}
         />
 
         <div className="relative z-10 mx-auto max-w-7xl">
           <p
             className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-            style={{ color: colors.brightRed }}
+            style={{ color: "var(--theme-accent)" }}
           >
             {t.meetings.adminEyebrow}
           </p>
@@ -746,7 +741,7 @@ function AdminMeetingsContent() {
             <section className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl sm:p-7">
               <p
                 className="text-xs font-black uppercase tracking-[0.25em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {t.meetings.newAppointmentEyebrow}
               </p>
@@ -1001,10 +996,7 @@ function AdminMeetingsContent() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="w-full rounded-xl px-5 py-3 text-xs font-black uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:opacity-50"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
+                  className="theme-cta-gradient-deep w-full rounded-xl px-5 py-3 text-xs font-black uppercase tracking-wider shadow-[0_8px_24px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:opacity-50"
                 >
                   {creating ? t.meetings.saving : t.meetings.scheduleMeetingHeading}
                 </button>

@@ -5,12 +5,6 @@ import { useState } from "react";
 import PublicNavbar from "../../components/PublicNavbar";
 import { useExtraTranslations } from "../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 const requestTypes = [
   "House",
   "Apartment",
@@ -34,12 +28,7 @@ export default function BookPage() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 18% 20%, rgba(226,34,39,0.20), transparent 30%),
-              radial-gradient(circle at 88% 15%, rgba(199,8,12,0.18), transparent 30%),
-              radial-gradient(circle at 70% 80%, rgba(85,96,110,0.14), transparent 30%),
-              linear-gradient(135deg, #08080a 0%, #222831 55%, #440101 100%)
-            `,
+            background: "var(--theme-hero-bg-alt)",
           }}
         />
 
@@ -48,7 +37,7 @@ export default function BookPage() {
             <div>
               <p
                 className="text-sm font-black uppercase tracking-[0.35em]"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.eyebrow}
               </p>
@@ -93,7 +82,7 @@ export default function BookPage() {
               <div className="mb-8">
                 <p
                   className="text-sm font-black uppercase tracking-[0.35em]"
-                  style={{ color: colors.brightRed }}
+                  style={{ color: "var(--theme-accent)" }}
                 >
                   {copy.formEyebrow}
                 </p>
@@ -206,10 +195,7 @@ export default function BookPage() {
 
                 <Link
                   href="/login?mode=signup"
-                  className="block w-full rounded-full px-6 py-4 text-center text-sm font-black text-white shadow-[0_0_35px_rgba(226,34,39,0.35)] transition hover:scale-[1.02]"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.darkRed})`,
-                  }}
+                  className="theme-cta-gradient-deep block w-full rounded-full px-6 py-4 text-center text-sm font-black shadow-[0_0_35px_rgba(226,34,39,0.35)] transition hover:scale-[1.02]"
                 >
                   {copy.submitCta}
                 </Link>

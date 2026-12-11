@@ -14,6 +14,7 @@ import {
   useTranslations,
   type Language,
 } from "../lib/i18n";
+import ThemePicker from "./ThemePicker";
 
 type LanguageSwitcherProps = {
   id?: string;
@@ -214,39 +215,49 @@ export default function LanguageSwitcher({
           role="menu"
           aria-label={t.nav.languageLabel}
           onClick={(event) => event.stopPropagation()}
-          className={`absolute top-full z-[90] mt-2 min-w-[172px] rounded-2xl border border-white/20 bg-[#121318] p-1.5 shadow-[0_20px_60px_rgba(0,0,0,0.85)] ${
+          className={`absolute top-full z-[90] mt-2 max-h-[min(78dvh,560px)] w-[min(calc(100vw-1.5rem),268px)] overflow-y-auto rounded-2xl border border-white/20 bg-[#121318] p-2 shadow-[0_20px_60px_rgba(0,0,0,0.85)] ${
             align === "left" ? "left-0" : "right-0"
           }`}
         >
-          {SUPPORTED_LANGUAGES.map((lang, idx) => {
-            const active = lang === language;
-            return (
-              <button
-                key={lang}
-                ref={(el) => {
-                  optionRefs.current[idx] = el;
-                }}
-                type="button"
-                role="menuitemradio"
-                aria-checked={active}
-                onClick={(event) => handleSelect(lang, event)}
-                onKeyDown={(event) => handleOptionKeyDown(idx, event)}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition sm:text-sm ${
-                  active
-                    ? "bg-[#E22227]/25 text-white"
-                    : "text-gray-200 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span>{lang}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 rounded-full bg-[#E22227]"
-                  />
-                )}
-              </button>
-            );
-          })}
+          <div className="space-y-0.5">
+            {SUPPORTED_LANGUAGES.map((lang, idx) => {
+              const active = lang === language;
+              return (
+                <button
+                  key={lang}
+                  ref={(el) => {
+                    optionRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={(event) => handleSelect(lang, event)}
+                  onKeyDown={(event) => handleOptionKeyDown(idx, event)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-xs font-bold transition sm:text-sm ${
+                    active
+                      ? "bg-[#E22227]/25 text-white"
+                      : "text-gray-200 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <span>{lang}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-[#E22227]"
+                      style={{ backgroundColor: "var(--theme-accent)" }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="mt-2 border-t pt-2"
+            style={{ borderColor: "var(--theme-border-subtle)" }}
+          >
+            <ThemePicker compact />
+          </div>
         </div>
       )}
     </div>

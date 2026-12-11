@@ -366,7 +366,7 @@ function AdminStatisticsContent() {
           key: "approved",
           label: s.statusApproved,
           value: reqApproved,
-          color: "#E22227",
+          color: "var(--theme-accent)",
         },
         {
           key: "pending",
@@ -501,11 +501,7 @@ function AdminStatisticsContent() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 18% 12%, rgba(226,34,39,0.22), transparent 34%),
-              radial-gradient(circle at 86% 24%, rgba(199,8,12,0.16), transparent 32%),
-              linear-gradient(155deg, #08080a 0%, #11131a 55%, #240406 100%)
-            `,
+            background: "var(--theme-stats-hero-bg)",
           }}
         />
 
@@ -625,7 +621,7 @@ function AdminStatisticsContent() {
                       cy="80"
                       r={donutRadius}
                       fill="none"
-                      stroke="rgba(255,255,255,0.08)"
+                      stroke="var(--theme-border-subtle)"
                       strokeWidth="16"
                     />
                     {donutArcs.map((arc, idx) =>
@@ -720,7 +716,8 @@ function AdminStatisticsContent() {
                   <span className="flex items-center gap-1.5 text-gray-200">
                     <span
                       aria-hidden="true"
-                      className="h-2.5 w-2.5 rounded-sm bg-white"
+                      className="h-2.5 w-2.5 rounded-sm"
+                      style={{ backgroundColor: "var(--theme-text-primary)" }}
                     />
                     {s.seriesMeetings}
                   </span>
@@ -736,8 +733,8 @@ function AdminStatisticsContent() {
                 >
                   <defs>
                     <linearGradient id="reqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#E22227" stopOpacity="0.45" />
-                      <stop offset="100%" stopColor="#E22227" stopOpacity="0.02" />
+                      <stop offset="0%" stopColor="var(--theme-accent)" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="var(--theme-accent)" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
 
@@ -752,14 +749,14 @@ function AdminStatisticsContent() {
                           y1={y}
                           x2={chartW - padX}
                           y2={y}
-                          stroke="rgba(255,255,255,0.08)"
+                          stroke="var(--theme-border-subtle)"
                           strokeDasharray="3 4"
                         />
                         <text
                           x={padX - 10}
                           y={y + 4}
                           textAnchor="end"
-                          fill="#9CA3AF"
+                          fill="var(--theme-chart-muted)"
                           fontSize="10"
                           fontFamily="monospace"
                         >
@@ -777,19 +774,19 @@ function AdminStatisticsContent() {
                     <path
                       d={reqLinePath}
                       fill="none"
-                      stroke="#E22227"
+                      stroke="var(--theme-accent)"
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
                   )}
 
-                  {/* Crisp white line for Meetings */}
+                  {/* Crisp line for Meetings */}
                   {mtgLinePath && (
                     <path
                       d={mtgLinePath}
                       fill="none"
-                      stroke="#F3F4F6"
+                      stroke="var(--theme-text-primary)"
                       strokeWidth="2.5"
                       strokeDasharray="6 4"
                       strokeLinecap="round"
@@ -812,34 +809,35 @@ function AdminStatisticsContent() {
                           y1={padTop}
                           x2={pt.x}
                           y2={padTop + innerH}
-                          stroke={
-                            isFocused
-                              ? "rgba(226,34,39,0.45)"
-                              : "transparent"
-                          }
+                          stroke={isFocused ? "var(--theme-accent)" : "transparent"}
+                          strokeOpacity={isFocused ? 0.45 : 1}
                           strokeWidth="1.5"
                         />
                         <circle
                           cx={pt.x}
                           cy={pt.yReq}
                           r={isFocused ? 6 : 4.5}
-                          fill="#E22227"
-                          stroke="#08080a"
+                          fill="var(--theme-accent)"
+                          stroke="var(--background)"
                           strokeWidth="2"
                         />
                         <circle
                           cx={pt.x}
                           cy={pt.yMtg}
                           r={isFocused ? 5.5 : 4}
-                          fill="#FFFFFF"
-                          stroke="#08080a"
+                          fill="var(--theme-text-primary)"
+                          stroke="var(--background)"
                           strokeWidth="2"
                         />
                         <text
                           x={pt.x}
                           y={chartH - 10}
                           textAnchor="middle"
-                          fill={isFocused ? "#FFFFFF" : "#9CA3AF"}
+                          fill={
+                            isFocused
+                              ? "var(--theme-text-primary)"
+                              : "var(--theme-chart-muted)"
+                          }
                           fontSize="11"
                           fontWeight={isFocused ? "700" : "500"}
                         >
@@ -934,8 +932,8 @@ function AdminStatisticsContent() {
                           style={{
                             width: `${Math.max(bar.value > 0 ? 12 : 0, widthPct)}%`,
                             background: bar.accent
-                              ? "linear-gradient(90deg, #C7080C, #E22227)"
-                              : "linear-gradient(90deg, #4B5563, #9CA3AF)",
+                              ? "var(--theme-btn-gradient)"
+                              : "linear-gradient(90deg, var(--theme-border), var(--theme-chart-muted))",
                           }}
                         />
                       </div>

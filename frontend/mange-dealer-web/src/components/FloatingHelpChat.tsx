@@ -1066,7 +1066,10 @@ export default function FloatingHelpChat() {
           className="pointer-events-auto fixed right-4 bottom-20 z-[59] flex max-h-[78dvh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e1015] text-white shadow-[0_20px_55px_rgba(0,0,0,0.8)] sm:right-6 sm:bottom-22"
         >
           {/* Header */}
-          <header className="flex items-start justify-between gap-3 border-b border-white/10 bg-gradient-to-r from-[#180709] via-[#12141b] to-[#12141b] px-4 py-3.5">
+          <header
+            className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3.5"
+            style={{ background: "var(--theme-hero-bg)" }}
+          >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-sm font-black tracking-tight text-white">
@@ -1154,7 +1157,7 @@ export default function FloatingHelpChat() {
                 <Link
                   href={`/login?mode=login&next=${nextTarget}`}
                   onClick={() => setOpen(false)}
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-gradient-to-r from-[#E22227] to-[#C7080C] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110"
+                  className="theme-cta-gradient inline-flex min-h-[40px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition hover:brightness-110"
                 >
                   {c.signInBtn}
                 </Link>

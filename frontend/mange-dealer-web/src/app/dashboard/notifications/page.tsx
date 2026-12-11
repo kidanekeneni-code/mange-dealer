@@ -32,12 +32,6 @@ import {
 import { useTranslations } from "../../../lib/i18n";
 import { useExtraTranslations } from "../../../lib/i18nExtra";
 
-const colors = {
-  brightRed: "#E22227",
-  mainRed: "#C7080C",
-  darkRed: "#6C0102",
-};
-
 function priorityTone(priority: ApiNotification["priority"]): string {
   switch (priority) {
     case "high":
@@ -352,11 +346,7 @@ function NotificationsContent() {
         <div
           className="absolute inset-0"
           style={{
-            background: `
-              radial-gradient(circle at 16% 22%, rgba(226,34,39,0.2), transparent 30%),
-              radial-gradient(circle at 88% 18%, rgba(199,8,12,0.16), transparent 28%),
-              linear-gradient(135deg, #08080a 0%, #171b22 56%, #350203 100%)
-            `,
+            background: "var(--theme-hero-bg)",
           }}
         />
 
@@ -372,7 +362,7 @@ function NotificationsContent() {
             <div>
               <p
                 className="text-xs font-black uppercase tracking-[0.3em] sm:text-sm"
-                style={{ color: colors.brightRed }}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {copy.notificationsEyebrow}
               </p>
@@ -393,10 +383,7 @@ function NotificationsContent() {
                   type="button"
                   disabled={markingAll || clearingAll}
                   onClick={handleMarkAllRead}
-                  className="cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black text-white shadow-[0_0_24px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:opacity-50"
-                  style={{
-                    background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                  }}
+                  className="theme-cta-gradient cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black shadow-[0_0_24px_rgba(226,34,39,0.28)] transition hover:brightness-110 disabled:opacity-50"
                 >
                   {markingAll ? copy.marking : copy.markAllRead}
                 </button>
@@ -633,10 +620,7 @@ function NotificationsContent() {
                 type="button"
                 disabled={clearingAll}
                 onClick={handleConfirmClearAll}
-                className="cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black text-white shadow-[0_6px_20px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:opacity-50"
-                style={{
-                  background: `linear-gradient(135deg, ${colors.brightRed}, ${colors.mainRed})`,
-                }}
+                className="theme-cta-gradient cursor-pointer rounded-xl px-4 py-2.5 text-xs font-black shadow-[0_6px_20px_rgba(226,34,39,0.3)] transition hover:brightness-110 disabled:opacity-50"
               >
                 {clearingAll ? copy.clearing : copy.confirmClearAll}
               </button>
