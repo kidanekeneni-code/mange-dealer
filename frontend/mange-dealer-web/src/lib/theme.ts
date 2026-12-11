@@ -40,10 +40,8 @@ export const THEMES: readonly ThemeDefinition[] = [
     swatches: [
       "#0E0E10",
       "#232327",
-      "#3E3E45",
       "#63636E",
-      "#9A9AA6",
-      "#C9C9D2",
+      "#E8A33D",
       "#F2F2F5",
     ],
   },
@@ -66,7 +64,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     name: "Charcoal Grey",
     isLight: false,
     themeColor: "#2B2B2B",
-    swatches: ["#2B2B2B", "#565656", "#848484", "#B3B3B3", "#E0E0E0"],
+    swatches: ["#2B2B2B", "#565656", "#848484", "#D97D4E", "#E0E0E0"],
   },
   {
     id: "rouge-cognac",
@@ -80,7 +78,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     name: "Slate Blue & White",
     isLight: true,
     themeColor: "#FFFFFF",
-    swatches: ["#FFFFFF", "#6C7A89"],
+    swatches: ["#FFFFFF", "#6C7A89", "#2F5D8A", "#E3EDF6"],
   },
   {
     id: "moonlight-blue",
